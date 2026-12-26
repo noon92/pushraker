@@ -532,7 +532,8 @@ A message is JSON data. For example:
 
 - `event` says which notification it is. The names are those in
   [Notification files](notification-files.md#a-stock-notifications-settings).
-  **Send Test** sends `test`.
+  A custom notification has `custom_` in front of its name. **Send Test**
+  sends `test`.
 - `state` is what the printer was doing when the notification was sent:
   `idle`, `printing`, `paused`, `complete`, `cancelled`, `error` or
   `offline`. It isn't updated between notifications.

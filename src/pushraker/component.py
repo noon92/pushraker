@@ -12107,7 +12107,10 @@ class PushNotifications:
                 discord.link(t, u)
                 for t, u in self._links(rid, False) + rest))
         elif dest.channel == "mqtt":
-            body = json.dumps(dict(FACTS.get() or {}, event=rid,
+            # (each mark of Progress, and each priority of the incoming ones,
+            # is a row of its own in here)
+            body = json.dumps(dict(FACTS.get() or {}, event=re.sub(
+                                       r"^(progress|macro)_.*", r"\1", rid),
                                    title=title, message=body),
                               ensure_ascii=False)
         elif dest.channel in services.TEXT_LINKS:
