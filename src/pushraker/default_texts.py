@@ -623,6 +623,11 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
                "srv.tpl.status_report.left")]),
     "upcoming_pause": (
         [("[[srv.tpl.upcoming_pause.title_skipped]]", _NAME),
+         ("[[srv.tpl.upcoming_pause.title_time]]",
+          dict(_NAME, minutes="{{ event.minutes_left|plural("
+               "[[n:srv.tpl.upcoming_pause.title_minutes]]) }}"),
+          "🔜 {{ machine.name }} pause in {{ event.minutes_left }} minute"
+          "{% if event.minutes_left != 1 %}s{% endif %}"),
          ("[[srv.tpl.upcoming_pause.title]]",
           dict(_NAME, layers="{{ event.layers_left|plural("
                "[[n:srv.tpl.upcoming_pause.title_layers]]) }}"),
@@ -636,6 +641,12 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           "happen: the printer can't pause while the nozzle is inside an "
           "excluded object."),
          ("[[srv.tpl.upcoming_pause.goes_on]]", {}),
+         ("[[srv.tpl.upcoming_pause.coming_time]]",
+          {"minutes": "{{ event.minutes_left|plural("
+                      "[[n:srv.tpl.upcoming_pause.minutes]]) }}"},
+          "Upcoming pause or filament change in about "
+          "{{ event.minutes_left }} minute{% if event.minutes_left != 1 %}s"
+          "{% endif %}."),
          ("{% if job.pauses.count > 1 %}"
           "[[srv.tpl.upcoming_pause.coming_of]]{% else %}"
           "[[srv.tpl.upcoming_pause.coming]]{% endif %}",

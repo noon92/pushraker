@@ -691,6 +691,16 @@ class Printer:
         sensors, the console)."""
         return None
 
+    # Upcoming pause by time, 5 minutes before: for a printer that says how
+    # long it is to the next pause (pause_ahead), but has no layers
+    pause_by_time = False
+
+    def pause_ahead(self, status: Dict[str, Dict[str, Any]]
+                    ) -> Optional[float]:
+        """Seconds to the next planned pause or filament change, where the
+        printer itself says so (pause_by_time); None: it doesn't now."""
+        return None
+
     def print_ids(self, status: Dict[str, Dict[str, Any]]
                   ) -> Dict[str, str]:
         """The printer's own ids for the print it has (name: id), where it

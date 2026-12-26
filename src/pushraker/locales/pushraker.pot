@@ -677,6 +677,11 @@ msgctxt "stock.js1.upcoming"
 msgid "{count} layers before each pause planned in the print job"
 msgstr ""
 
+#. Stock notifications: when the notification about a coming pause is sent, on a printer that says how long it is until then.
+msgctxt "stock.js1.upcoming.time"
+msgid "5 minutes before each pause or filament change planned in the print job"
+msgstr ""
+
 #. Stock notifications, Progress: spoken by screen readers for a tick box: this percentage of the print sends a notification. {percent}: 25, 50 or 75.
 msgctxt "stock.js1.progress.mark"
 msgid "Mark {percent}"
@@ -4231,6 +4236,11 @@ msgctxt "gen.js2.harness.none.marlin"
 msgid "None: generic Marlin connector"
 msgstr ""
 
+#. A printer's General tab, the list of harnesses: none, only the connection to a Prusa printer.
+msgctxt "gen.js2.harness.none.prusa"
+msgid "None: generic Prusa connector"
+msgstr ""
+
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
 msgctxt "gen.js2.harness.none.klipper"
 msgid "None: generic Moonraker connector (Klipper)"
@@ -6484,6 +6494,21 @@ msgctxt "backup.in.okey.note"
 msgid "In OctoPrint: Settings › Application Keys. It isn't in a backup."
 msgstr ""
 
+#. Restore a backup, a Prusa printer that is added again: the label of a text box. PrusaLink is the web server in the printer.
+msgctxt "backup.in.prusa"
+msgid "PrusaLink password"
+msgstr ""
+
+#. The same text box, spoken by screen readers. {printer}: the printer's name.
+msgctxt "backup.in.prusa.box"
+msgid "{printer}: PrusaLink password"
+msgstr ""
+
+#. Under that text box. Settings, Network and PrusaLink are the names of menus on the printer's screen.
+msgctxt "backup.in.prusa.note"
+msgid "On the printer's screen: Settings › Network › PrusaLink. It isn't in a backup."
+msgstr ""
+
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 msgctxt "backup.in.warning"
 msgid "Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are."
@@ -8061,14 +8086,34 @@ msgctxt "home.add.octoprint.key.tip"
 msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate. Pushraker only reads: it never sends the printer a command."
 msgstr ""
 
+#. Add a printer (standalone), a Prusa printer: the label of a text box. PrusaLink is the web server in the printer.
+msgctxt "home.add.prusa.password"
+msgid "PrusaLink password"
+msgstr ""
+
+#. Add a printer (standalone), a Prusa printer: the ? of that text box. Settings, Network, PrusaLink and Password are what the printer's screen says, in English.
+msgctxt "home.add.prusa.password.tip"
+msgid "On the printer's screen, open Settings › Network › PrusaLink. PrusaLink has to be enabled there; its password is under Password. Pushraker only reads: it never sends the printer a command."
+msgstr ""
+
 #. Add a printer (standalone), a printer that runs Marlin: after Test connection.
 msgctxt "home.add.octoprint.ok"
 msgid "OctoPrint accepts the API key"
 msgstr ""
 
+#. Add a printer (standalone), a Prusa printer: after Test connection.
+msgctxt "home.add.prusa.ok"
+msgid "The printer accepts the password"
+msgstr ""
+
 #. Add a printer (standalone), a printer that runs Marlin: red text when Add printer is pressed without it.
 msgctxt "home.add.need.octoprint.key"
 msgid "Enter OctoPrint's API key"
+msgstr ""
+
+#. Add a printer (standalone), a Prusa printer: red text when Add printer is pressed without it.
+msgctxt "home.add.need.prusa.password"
+msgid "Enter the PrusaLink password"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab: a button: checks that a printer answers at the address.
@@ -9228,6 +9273,11 @@ msgctxt "home.printers.marlin"
 msgid "Marlin printer"
 msgstr ""
 
+#. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Prusa is a maker.
+msgctxt "home.printers.prusa"
+msgid "Prusa printer"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 msgctxt "home.printers.klipper"
 msgid "Klipper printer"
@@ -9396,6 +9446,11 @@ msgctxt "home.add.harness.none.marlin"
 msgid "None: generic Marlin connector"
 msgstr ""
 
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to a Prusa printer.
+msgctxt "home.add.harness.none.prusa"
+msgid "None: generic Prusa connector"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 msgctxt "home.add.detected"
 msgid "Detected: <b>{model}</b>"
@@ -9414,6 +9469,11 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
 msgctxt "home.add.detected.anycubic"
 msgid "Found an Anycubic printer; model not recognised"
+msgstr ""
+
+#. Add a printer (standalone): what answers at the address. Its model is only known with its password, and with newer firmware.
+msgctxt "home.add.detected.prusa"
+msgid "Found a Prusa printer"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. Klipper is a printer firmware.
@@ -11640,6 +11700,18 @@ msgid_plural "{n} layers"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Default text of the notification "Upcoming pause": its title on a printer that says how long it is until then. {name} is the printer's name, {minutes} the text after this one.
+msgctxt "srv.tpl.upcoming_pause.title_time"
+msgid "🔜 {name} pause in {minutes}"
+msgstr ""
+
+#. Default text of the notification "Upcoming pause": {minutes} in the title "pause in {minutes}".
+msgctxt "srv.tpl.upcoming_pause.title_minutes"
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
 #. Default text of the notification "Upcoming pause": an excluded object is one left out during the print.
 msgctxt "srv.tpl.upcoming_pause.skipped_at"
 msgid "The pause at layer {layer} didn't happen: the printer can't pause while the nozzle is inside an excluded object."
@@ -11654,6 +11726,18 @@ msgstr ""
 msgctxt "srv.tpl.upcoming_pause.goes_on"
 msgid "The print carries on."
 msgstr ""
+
+#. Default text of the notification "Upcoming pause", on a printer that says how long it is until then. {minutes} is the text "5 minutes".
+msgctxt "srv.tpl.upcoming_pause.coming_time"
+msgid "Upcoming pause or filament change in about {minutes}."
+msgstr ""
+
+#. Default text of the notification "Upcoming pause": {minutes} in "in about {minutes}".
+msgctxt "srv.tpl.upcoming_pause.minutes"
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Default text of the notification "Upcoming pause": {layers} is the text "3 layers".
 msgctxt "srv.tpl.upcoming_pause.coming_of"
@@ -12096,6 +12180,21 @@ msgstr ""
 #. Standalone, Add a printer or Restore a backup, red text. Marlin is a printer's firmware, OctoPrint a program.
 msgctxt "srv.host.add.octoprint.only"
 msgid "Printers that run Marlin are only reached through OctoPrint"
+msgstr ""
+
+#. Standalone, Add a printer, red text: the printer refused the password of PrusaLink, its web server.
+msgctxt "srv.host.add.prusa.password"
+msgid "The printer doesn't accept this password"
+msgstr ""
+
+#. Standalone, Add a printer, red text: a Prusa printer's PrusaLink, its web server.
+msgctxt "srv.host.add.prusa.none"
+msgid "PrusaLink doesn't answer at this address"
+msgstr ""
+
+#. Standalone, Add a printer, red text: a Prusa printer without its password.
+msgctxt "srv.host.add.prusa.need"
+msgid "Enter the PrusaLink password"
 msgstr ""
 
 #. Standalone, a line of the console while a printer is added: the user chose no harness (the part of Pushraker that knows a printer model).
@@ -14483,6 +14582,11 @@ msgstr ""
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_marlin"
 msgid "No harness: the generic Marlin connector"
+msgstr ""
+
+#. The console, a printer that is added: no harness, only the connection to a Prusa printer.
+msgctxt "srv.ext.harness_prusa"
+msgid "No harness: the generic Prusa connector"
 msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
@@ -18353,6 +18457,11 @@ msgstr ""
 #. The notification editor: the ? of a value a template can use (event.layers_before). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.l_before"
 msgid "How many layers ahead of a pause this notification is set to come."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.minutes_left). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.m_left"
+msgid "Minutes remaining until the planned pause or filament change. Only on Prusa printers."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (custom:event.layer, upcoming_pause:event.layer). Words of the template language and values in quotes or after a colon stay in English.
