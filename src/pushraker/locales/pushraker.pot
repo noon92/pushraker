@@ -18847,7 +18847,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.quad_replenish.where, event.issues[].quad_replenish.where). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.q_where"
-msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE."
+msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE. Empty when the filament in one of the slots isn't known."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.issues[].blockers). Words of the template language and values in quotes or after a colon stay in English.

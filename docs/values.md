@@ -185,7 +185,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.problems` | list |  | The updates that can't be installed yet, each with why. For a loop. Empty when there are none. Each item has: `name`, `kind`, `text`, `version`, `remote`, `why`. In: `updates`. |
 | `event.progress` |  | `50` | The percentage of the print that has just been reached. In: custom (evaluate `progress`), `progress`. |
 | `event.quad_replenish.on` |  | `yes` | Yes when Quad Replenish is on: the Anycubic ACE then goes on with a matching spool from another slot. Empty when the spool isn't in an ACE. In: `slot_empty`. |
-| `event.quad_replenish.where` |  | `ACE 1` | Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE. In: `slot_empty`. |
+| `event.quad_replenish.where` |  | `ACE 1` | Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE. Empty when the filament in one of the slots isn't known. In: `slot_empty`. |
 | `event.reason` |  | `Alerts are muted for this print in Obico.` | In `obico_unwatched`: Why Obico isn't watching the print. Empty while it is watching. <br>In `paused`: Why the print paused, for example Filament ran out. Empty when nothing says why. |
 | `event.reason_detail` |  | `filament_sensor` | More about why the print paused, such as the name of the sensor. Empty when there is nothing more to say. In: `paused`. |
 | `event.reason_source` |  | `runout_sensor` | What said why the print paused, for example runout_sensor, macro or console. Empty when nothing says why. In: `paused`. |

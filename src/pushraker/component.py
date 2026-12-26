@@ -21217,20 +21217,25 @@ class PushNotifications:
 
     def _ace_none_lines(self, ch: int) -> List[str]:
         """Why Quad Replenish has nothing for head `ch` (an ACE-fed head
-        only)."""
+        only); only that it is on when it could have (a slot whose
+        filament the ACE doesn't tell)."""
         qr = self._qr_event(ch)
         if qr is None:
             return []
         if not qr["on"]:
             return [i18n.t("srv.pic.quad_off")]
-        return [i18n.t("srv.pic.quad_on"),
-                i18n.t("srv.pic.no_slot", where=qr["where"])]
+        return [i18n.t("srv.pic.quad_on")] + (
+            [i18n.t("srv.pic.no_slot", where=qr["where"])]
+            if qr["where"] else [])
 
     def _qr_event(self, ch: int) -> Optional[Dict[str, Any]]:
         """event.*.quad_replenish for an ACE-fed head: on, and where it
-        looks for a matching slot ("ACE 1", or "the other ACEs")."""
+        looks for a matching slot ("ACE 1", or "the other ACEs"; empty
+        when it isn't known whether one matches)."""
         m = self.printer.ace_mod
-        return m.quad_replenish(self._ace(), ch) if m else None
+        qr = m.quad_replenish(self._ace(), ch) if m else None
+        return qr and {"on": qr["on"], "where": None if qr["on"]
+                       and qr.get("unsure") else qr["where"]}
 
     def _next_event(self, ch: int) -> List[Dict[str, Any]]:
         """The slots Quad Replenish would load next for head `ch`."""
@@ -21440,7 +21445,8 @@ class PushNotifications:
                     "exact match."
                     for n, b in enumerate(self._ace_backups(ch))]
         none = self._ace_none_lines(ch)
-        if none:
+        qr = self._qr_event(ch)
+        if none and not (qr and qr["on"] and not qr["where"]):
             none[-1] = none[-1].rstrip(".") + f": {runs_out}"
         return none
 

@@ -26282,8 +26282,8 @@ msgstr "Quad Replenish chu'lu'pu'chugh, HIja'. ACEDaq 'oHbe'chugh tlhegh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.q_where"
-msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE."
-msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm."
+msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE. Empty when the filament in one of the slots isn't known."
+msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm. ACEDaq tlhegh Sovlu'be'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.issues[].blockers). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
