@@ -1118,7 +1118,7 @@
    "files": {
     "__init__.py": "eea4b17a9c76473c3ca9ad4ec26dbc23cd9a09400e4911e2101d2d90fb27f7f4",
     "locales/tlh.po": "c4618b1887b80f6407de2f8c7165a56ab55fb7edd537c85a6b289e1349d6ae71",
-    "plugin.json": "7d9a3be300d7ceafd1e3b0d3b429511265b65fe4ff9e12194fe9e30e5ba6231c"
+    "plugin.json": "922a75db537813bc46f5d52f7799ff976b180c2b8d27eb0d3f48cb542569ace5"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -1138,7 +1138,7 @@
    },
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
-   "version": "1.3.6"
+   "version": "1.3.7"
   },
   {
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
