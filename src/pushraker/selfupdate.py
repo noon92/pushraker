@@ -15,8 +15,8 @@ How it can be updated depends on how it was installed (method()):
              pushraker doesn't load
   pip        pip (on a printer, or standalone): pip installs the new
              version, then Moonraker (or standalone pushraker) restarts.
-             One that can't be loaded, or with which standalone doesn't
-             start, is taken back (putback.py)
+             One that can't be loaded, or with which standalone or
+             Moonraker doesn't start, is taken back (putback.py)
   docker     pushraker's Docker image: the commands to run
   source     a checkout of the repository: git
 
@@ -26,15 +26,16 @@ install this can't tell apart (another firmware's package, say).
 
 from __future__ import annotations
 
+import ast
+import hashlib
 import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.request
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
                versions)
@@ -72,6 +73,8 @@ AUTO_FIRST = 120.       # after start: not while the printer is starting up
 HOW = {"pip": "srv.upd.how.pip", "installer": "srv.upd.how.pip",
        "docker": "srv.upd.how.docker", "bespok3d": "srv.upd.how.bespok3d",
        "source": "srv.upd.how.git"}
+# Why an update by pip was taken back on a printer (putback.py)
+WHY = {"srv.upd.why.cut", "srv.upd.why.early", "srv.upd.why.hung"}
 RX_VERSION = re.compile(r"^\d+(\.\d+){1,3}$")
 
 log = logging.getLogger(__name__)
@@ -149,6 +152,8 @@ failed: Tuple[str, str] = ("", "")
 # The update that a restart is to bring in, and whether it is a security
 # one: kept in the data folder, for the start that finds it taken back
 tried_file = ""
+# (a printer, pip: what putback.py wrote about an update it took back)
+told_file = ""
 tried: Tuple[str, bool] = ("", False)
 # ...taken back by the installer's loader: its reason is in update.log
 _undone = ""
@@ -167,13 +172,18 @@ def load_auto(folder: str) -> None:
     notified_file = os.path.join(folder, "update_notified")
     auto = not os.path.exists(auto_file)
     global closed, closed_file, failed, tried_file, tried, _undone
+    global told_file
     global back_due, _back_said
     back_due = _back_said = False
     tried_file = os.path.join(folder, "update_tried")
     tried, _undone = _read_tried(), ""
-    told = os.environ.pop(putback.TOLD, "")
+    if method() == "pip":
+        # (done before an update can be asked for)
+        putback.tidy(os.path.dirname(package_dir()))
+    told_file = os.path.join(folder, putback.TOLD_FILE)
+    told = os.environ.pop(putback.TOLD, "") or _read_told()
     if told:
-        # (standalone, started again after an update that didn't start)
+        # (started again after an update by pip that didn't start)
         failed = (told.partition("\n")[0], told.partition("\n")[2])
         log.warning("[pushraker] update to %s: it didn't start, so the "
                     "version before is back: %s", *failed)
@@ -197,6 +207,22 @@ def _read_tried() -> Tuple[str, bool]:
         return version, kind == "security"
     except (OSError, ValueError):
         return "", False
+
+
+def _read_told() -> str:
+    try:
+        with open(told_file, encoding="utf-8", errors="replace") as f:
+            return f.read(1000).strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def _forget_told() -> None:
+    try:
+        if told_file:
+            os.remove(told_file)
+    except OSError:
+        pass
 
 
 def _keep_tried(version: str) -> None:
@@ -228,6 +254,7 @@ def back_said() -> None:
     global _back_said
     _back_said = True
     forget_tried()
+    _forget_told()
 
 
 def taken_back() -> Tuple[str, str]:
@@ -398,16 +425,72 @@ def status(latest_version: str = "", error: str = "",
 _kept: Tuple[str, str] = ("", "")
 
 
-def _keep() -> str:
-    """This version copied beside itself ("": nothing of pip's to keep, or
+def _keep(version: str = "") -> str:
+    """This version kept beside itself ("": nothing of pip's to keep, or
     a folder only another user can write to, where pip puts the new one
-    elsewhere)."""
+    elsewhere). version: the update's, where Moonraker's file for Pushraker
+    puts this one back (_moonrakers_file)."""
     if method() != "pip":
         return ""
     try:
-        return putback.keep(os.path.dirname(package_dir()))
+        return putback.keep(os.path.dirname(package_dir()), version)
     except PermissionError:
         return ""
+
+
+_RX_PATHS = re.compile(r"^for _p in (\[.*\]):$", re.M)
+_RX_BEFORE = re.compile(r"^BEFORE = .*$", re.M)
+# The file's text up to 0.5.0b2, without its paths (sha256)
+_FILE_BEFORE = ("e1ff391802aa190982c8f0d4db1b6d5a"
+                "315a02f1493f89b8bef2c742caa756f0")
+
+
+def _file_paths(there: str) -> Optional[List[str]]:
+    """The paths in Moonraker's file for Pushraker. None: somebody changed
+    it, or it is a firmware's: it stays."""
+    from .__main__ import shim_text
+    paths = _RX_PATHS.search(there)
+    if paths is None:
+        return None
+
+    def bare(text: str) -> str:
+        return _RX_BEFORE.sub("", _RX_PATHS.sub("", text))
+    if bare(there) != bare(shim_text([])) and hashlib.sha256(
+            bare(there).encode("utf-8")).hexdigest() != _FILE_BEFORE:
+        return None
+    return list(ast.literal_eval(paths.group(1)))
+
+
+def _moonrakers_file() -> bool:
+    """Moonraker's file for Pushraker, as `python -m pushraker install` of
+    an earlier version wrote it, brought up to this one's, which knows the
+    way back (putback.load): on the disk, for the next time the printer is
+    switched on, and in this process, which Moonraker's restart keeps.
+    Whether it is this one's now."""
+    if method() != "pip":
+        return False
+    try:
+        from .__main__ import shim_text, write
+        mod = next((m for n, m in list(sys.modules.items())
+                    if n.split(".")[-2:] == ["components", "pushraker"]),
+                   None)
+        path = str(getattr(mod, "__file__", None) or "")
+        if mod is None or not os.path.isfile(path) or os.path.islink(path):
+            return False
+        with open(path, encoding="utf-8") as f:
+            there = f.read()
+        paths = _file_paths(there)
+        if paths is None:
+            return False
+        text = shim_text(paths)
+        code = compile(text, path, "exec")
+        write(path, text)
+        exec(code, mod.__dict__)
+        return True
+    except Exception as e:
+        log.warning("[pushraker] update: no way back for Moonraker: %s",
+                    i18n.in_english(e))
+        return False
 
 
 class _Refused(Exception):
@@ -441,15 +524,29 @@ def _pip(version: str, standalone: bool = False) -> None:
     # (Python's packages, and the version before kept beside the data)
     diskroom.need(package_dir())
     diskroom.need()
+    if not standalone and method() == "pip" and not putback.before_another(
+            os.path.join(os.path.dirname(package_dir()), putback.FOLDER)):
+        raise RuntimeError(i18n.t("srv.cmp.upd.running"))
     failed, _kept = ("", ""), ("", "")
-    kept, done = _keep(), False
+    _forget_told()
+    # On a printer Moonraker's file for Pushraker puts this version back,
+    # whatever happens from here on (putback.load)
+    guarded = not standalone and _moonrakers_file()
+    kept, done = _keep(version if guarded else ""), False
+    guarded = guarded and bool(kept)
+    held = putback.hold(kept) if guarded else None
     # (with what standalone needs: a version can need more than the one
     # before)
     extra = "[standalone]" if standalone else ""
     try:
-        _pip_run(version, extra)
+        if guarded:
+            _keep_tried(version)
+        _pip_run(version, extra, held)
         done = True
         _loads(standalone)
+        if guarded:
+            putback.written(os.path.dirname(kept))
+            putback.now_at(kept, "new")
     except BaseException as e:
         if kept:
             putback.put_back(kept)
@@ -464,18 +561,31 @@ def _pip(version: str, standalone: bool = False) -> None:
             key, why = e.args
             raise RuntimeError(i18n.t(key, version=version, why=why))
         raise
+    finally:
+        if held is not None:
+            held.close()
     if standalone:
         _kept = (kept, version)
-    elif kept:
-        shutil.rmtree(kept, ignore_errors=True)
+    elif kept and not guarded:
+        putback.discard(kept)
 
 
-def _pip_run(version: str, extra: str) -> None:
+def _pip_run(version: str, extra: str, held: Any = None) -> None:
+    """held: the copy's lock (putback.hold), which pip has too, with its
+    process number in it: a start after Moonraker was killed ends a pip
+    that is still at work."""
+    how: Dict[str, Any] = dict(**lowprio.started())
+    if held is not None:
+        def first() -> None:
+            lowprio.preexec()
+            os.write(held.fileno(), b"%d\n" % os.getpid())
+        how.update(preexec_fn=first, start_new_session=True,
+                   pass_fds=(held.fileno(),))
     r = subprocess.run(
         [sys.executable, "-m", "pip", "install", "--upgrade",
          "--disable-pip-version-check", f"pushraker{extra}=={version}"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        universal_newlines=True, timeout=900, **lowprio.started())
+        universal_newlines=True, timeout=900, **how)
     if r.returncode != 0:
         tail = " ".join(r.stdout.strip().splitlines()[-3:])
         raise _Refused("srv.upd.pip", tail)
@@ -499,6 +609,8 @@ def installer_running() -> bool:
 def _not_updated() -> Tuple[str, str]:
     """The version the last update was to and why it didn't work, or two
     empty texts."""
+    if failed[1] in WHY:
+        return failed[0], i18n.t(failed[1])
     if _installer is None and _undone:
         _word, _version, why = _update_state()
         if why:
