@@ -89,6 +89,11 @@ python3 -m venv ~/pushraker-env && \
 
 - On a Mac or another kind of Linux, leave out the first line. On
   Windows, use Docker.
+- pip installs the newest finished version. To install a beta version, or
+  to update to one with pip, add `--pre` after `pip install`. If the last
+  line answers "invalid choice: 'standalone'", the newest finished version
+  is older than version 0.5, the first one that can run standalone: run the
+  command again with `--pre`.
 - The command installs Pushraker in a folder of its own,
   `~/pushraker-env`, together with a copy of Python. Debian, Ubuntu and
   Raspberry Pi OS don't allow pip to install software outside such a
