@@ -2192,6 +2192,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
         "# A setting with a # before it was never changed: it is at its",
         "# default, also when a later version has another one. To change it,",
         "# take the # away and write another value.",
+        "# To remove Pushraker from a printer: the [pushraker] section of its",
+        "# moonraker.conf and the top of its pushraker.cfg say how.",
         f"format: {SETTINGS_FORMAT}",
     ]
     for key in BOOL_FIELDS + STRING_FIELDS + INT_FIELDS:

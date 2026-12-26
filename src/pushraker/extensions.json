@@ -678,9 +678,9 @@
     "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
     "client.py": "949d7839336e8c1c01fdf619563ddf48900619448776a1cd923f7d59f7f137d6",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
-    "harness.json": "d9870ce719e4d21b1260ab01bdf0d483dbe76c8d2293e3487f8dbacfdd0a66fa",
+    "harness.json": "eb3da8487bd556abc54ac0d7a1771bc845226d4ae0723e03c41993d5980c6990",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
-    "pushraker.cfg": "1983d86e0ee33bf71072230dd2a81edf99e9d10c90197ca1140f67745f5a7a89",
+    "pushraker.cfg": "58de77c4171ee2455674d1727cb978bc04c4b67488f8fdf783a106a796ea4596",
     "shim.py": "d35335e1c08b0cd285b7d5c91aa1530cb2e5eb1d67551ef3448df3a9ad78265e",
     "tornado_http.py": "b6e789bc9d9321dc8a74373498b3038378b41dfdcec2c3ce935b6e0f1b6e04f7",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 160005,
+   "size": 161683,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.38"
+   "version": "1.6.39"
   },
   {
    "connector": "prusa",
@@ -1146,8 +1146,8 @@
    "files": {
     "__init__.py": "b3034fc61a53cedff38cf2c56fa7d347fc5c023235b94855818736ee462e64dd",
     "locales/tlh.po": "e9e7f227e44b89667d5f9b1c698264d77d7193b1df93ac01020dbd6b762d4d7a",
-    "plugin.json": "01b2f656cecbf6e037f60b70ad0831359ededbd8d75857c5174b63ba2a95f436",
-    "screen/main.lua": "1ba70db44373e76812ee9c0d61a39346a03751aeeac335a7a1fb43a213d5a4db",
+    "plugin.json": "725c1bc6ebcc3e8921ec6f5b0c1a3332db15d7f1b67f5bf1cd3d623d6ddc1b27",
+    "screen/main.lua": "e07059467e4999fcff7805f316b6c345e8dfaff5b053a0a72e44e9ecce122b6f",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
     "screen/ui/pushraker__page.xml": "2b567a4579212bda2ec2b5553b09681e462c5370bfff361b2465e4c073232145",
@@ -1159,7 +1159,7 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 51734,
+   "size": 51999,
    "translations": {
     "tlh": {
      "helixscreen.manifest.description": "chenmoHwI' HaStaDaq Pushraker SeHlaw, HelixScreen ghajbogh chenmoHwI'meyvaD.",
@@ -1168,7 +1168,7 @@
    },
    "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
-   "version": "1.0.8"
+   "version": "1.0.9"
   },
   {
    "description": "Your printers in Home Assistant, through its MQTT broker: print state, what needs attention, and every notification as an event.",
