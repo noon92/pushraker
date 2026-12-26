@@ -32,7 +32,7 @@ import shutil
 import sys
 from typing import List, Optional
 
-from . import __version__
+from . import __version__, putback
 from . import settings as cfgmod
 from . import sidebar
 from . import webpage
@@ -58,12 +58,47 @@ KLIPPER_INCLUDE_AS = "pushraker.cf?"
 KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
+# While an update is being tried, the version before is in BEFORE, and is
+# put back when the new one doesn't work (pushraker/putback.py).
+import logging
+import os
 import sys
 for _p in {paths!r}:
     if _p and _p not in sys.path:
         sys.path.append(_p)
-from pushraker.component import load_component  # noqa: E402,F401
+BEFORE = {before!r}
+
+
+def installed(config):
+    try:
+        from pushraker.component import load_component as load
+    except Exception as e:
+        e.pushraker_import = True
+        raise
+    return load(config)
+
+
+def load_component(config):
+    way = {{"__name__": "pushraker_putback",
+           "__file__": os.path.join(BEFORE, "putback.py")}}
+    try:
+        if os.path.isfile(way["__file__"]):
+            with open(way["__file__"], encoding="utf-8") as f:
+                exec(compile(f.read(), way["__file__"], "exec"), way)
+    except Exception as e:
+        logging.warning("[pushraker] update: %s", e)
+        way = {{}}
+    if "load" in way:
+        return way["load"](config, installed)
+    return installed(config)
 '''
+
+
+def shim_text(paths: List[str]) -> str:
+    """Moonraker's file for this package."""
+    return SHIM.format(paths=list(paths), before=os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        putback.FOLDER))
 
 
 def home(sub: str) -> str:
@@ -423,7 +458,7 @@ def cmd_install(a: argparse.Namespace) -> int:
     before = os.path.isfile(p["shim"]) or any(
         is_header(ln, SECTION) for ln in read_lines(
             p["moonraker_include"] or p["moonraker_conf"]))
-    if write(p["shim"], SHIM.format(paths=list(a.site_packages)),
+    if write(p["shim"], shim_text(a.site_packages),
              owner=a.owner):
         changed.append(p["shim"])
     # 0.1.x's names: the old shim and section would load the component a
@@ -521,6 +556,9 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     for path in (p["shim"], p["old_shim"], p["moonraker_include"]):
         if path and remove(path):
             removed.append(path)
+    # (an update that waits for Moonraker's restart, or is being tried)
+    putback.discard(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), putback.FOLDER))
     # The Klipper macros: left as do-nothing stand-ins (macros.STUB), still
     # included, so a PRINT_END that still calls them keeps working
     stubbed = False
