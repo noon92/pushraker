@@ -103,6 +103,8 @@ Pushraker.
   on a real printer yet. See [Marlin](docs/printers/marlin.md).
 
 [Features by printer](docs/printers.md) shows what works on each printer.
+[Compare destinations](docs/compare-destinations.md) shows what each
+notification service can do.
 If your printer is missing, or some notifications don't work on it, see
 [Adding support for your printer](docs/adding-support.md).
 

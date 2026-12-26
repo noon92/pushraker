@@ -89,6 +89,9 @@ errors everywhere and progress reports to one quiet place.
 
 ## Choosing a destination
 
+[Compare destinations](compare-destinations.md) shows which types can show
+pictures and buttons, which are free, and more.
+
 | Destination | What you need | Who can read the notifications |
 |---|---|---|
 | [Discord](#discord), direct message | A Discord bot of your own | You |
