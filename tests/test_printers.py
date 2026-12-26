@@ -1049,18 +1049,23 @@ async def test_on_the_page():
         await pg.wait_for_timeout(1500)
         await restore_on_page(w, pg, bundle)
         for _ in range(60):
-            # (onboarding's questions: No to each)
+            # (onboarding's questions: No to each. The page goes from
+            # Pushraker's own to a printer's meanwhile)
             await pg.wait_for_timeout(500)
-            await pg.evaluate("""() => document.querySelectorAll(
-                '.pr-modal.open button, .hm-modal.open button').forEach(b => {
-                if (/skip/i.test(b.textContent) && !b.disabled) b.click(); })
-            """)
-            if "/p/" in pg.url and await pg.evaluate(
-                    "(() => { const c = document.getElementById("
-                    "'pr-run-close'); return !!c && !c.disabled &&"
-                    " document.getElementById('pr-run').classList"
-                    ".contains('open'); })()"):
-                break
+            try:
+                await pg.evaluate("""() => document.querySelectorAll(
+                    '.pr-modal.open button, .hm-modal.open button').forEach(b => {
+                    if (/skip/i.test(b.textContent) && !b.disabled) b.click(); })
+                """)
+                if "/p/" in pg.url and await pg.evaluate(
+                        "(() => { const c = document.getElementById("
+                        "'pr-run-close'); return !!c && !c.disabled &&"
+                        " document.getElementById('pr-run').classList"
+                        ".contains('open'); })()"):
+                    break
+            except Exception as e:
+                if "context was destroyed" not in str(e):
+                    raise
         got = {w.stored(p)["name"]: w.stored(p)["driver_temp"]
                for p in w.host.printers}
         check("two of one name in the backup: both added, each with its own "

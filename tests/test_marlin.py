@@ -998,8 +998,9 @@ async def test_diagnostics():
         await octo.play("complete", until=printing(40))
         await parts.pause(.5)
 
+        ended = []
+
         async def talk():
-            await parts.pause(.5)
             cur = dict(octo.last, logs=[
                 "Recv: FIRMWARE_NAME:Marlin 2.0.9.7 MACHINE_TYPE:Ender-3 "
                 "V2 EXTRUDER_COUNT:1 UUID:cede2a2f-41a2-4748-9b12-"
@@ -1008,18 +1009,26 @@ async def test_diagnostics():
                 "if00, baudrate 115200", "Send: M117 " + cam,
                 "Recv: echo: mail steve@example.com"])
             await octo.say({"current": octo.stamped(cur)})
-            await octo.say({"event": {"type": "ClientAuthed", "payload": {
-                "username": "steveexample", "remoteAddress": "192.168.7.77"}}})
-            await octo.say({"event": {"type": "PrintPaused", "payload": {
-                "path": "complete.gcode", "owner": "steveexample",
-                "user": "steveexample"}}})
+            # (for as long as it is gathered: a fast computer records before
+            # a slow one has begun)
+            while not ended:
+                await octo.say({"event": {"type": "ClientAuthed", "payload": {
+                    "username": "steveexample",
+                    "remoteAddress": "192.168.7.77"}}})
+                await octo.say({"event": {"type": "PrintPaused", "payload": {
+                    "path": "complete.gcode", "owner": "steveexample",
+                    "user": "steveexample"}}})
+                await parts.pause(.2)
         t = asyncio.ensure_future(talk())
+        # (what it says of itself is there before the gathering begins)
+        await parts.pause(1.)
 
         async def thread(fn, *a):
             return await asyncio.get_event_loop().run_in_executor(
                 None, fn, *a)
         name, data = await diag.collect(
             w.mr, {"harness": "marlin_generic"}, "0", "Ender", thread)
+        ended.append(1)
         await t
         z = zipfile.ZipFile(io.BytesIO(data))
         files = {n: z.read(n).decode() for n in z.namelist()}

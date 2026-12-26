@@ -369,8 +369,7 @@ async def updated(site, tag, no_own=False, restarted=False):
         fake.state = "printing"
         await fake.push("notify_status_update", [{"print_stats": {
             "state": "printing", "filename": "benchy.gcode"}}, 2.0])
-        await wait_for(lambda: any(b"rint" in g[2] or "/myprinter" in g[0]
-                                   for g in got), 30)
+        await wait_for(lambda: any(b"started" in g[2] for g in got), 30)
         check("...and a print's start is sent, to the topic and with the "
               "token from before",
               ready and any("myprinter" in g[0] or b"myprinter" in g[2]
@@ -378,7 +377,9 @@ async def updated(site, tag, no_own=False, restarted=False):
               and any("tk_example" in str(g[1]) for g in got),
               (ready, got, child.log()))
         await asyncio.sleep(1)
-        check("...once", len(got) == 1, got)
+        # (a computer that was just switched on is told of too: GitHub's)
+        started = [g for g in got if b"booted" not in g[2]]
+        check("...once", len(started) == 1, got)
         restarts = [m for m in fake.calls if "restart" in m]
         check("...nothing was restarted for it", not restarts, restarts)
         child.tell("stop")
