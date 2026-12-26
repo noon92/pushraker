@@ -2448,6 +2448,17 @@ def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
     return out
 
 
+def legacy_secrets(secrets: Dict[str, str]) -> Dict[str, str]:
+    """The secrets from before destinations, for migrate_destinations. Also
+    by the names they get as destinations: the power went in the middle of
+    the first save, after the secrets and before the settings."""
+    ids = {"email_password": "email", "email_password_for": "email",
+           "webhook_url": "webhook"}
+    out = {k: secrets.get(k) or secrets.get(f"{ids.get(k, 'push')}.{k}")
+           for k in SECRET_FIELDS + SECRET_SCOPES}
+    return {k: v for k, v in out.items() if v}
+
+
 def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
                  legacy: bool = False) -> None:
     """The secrets for each destination; a migrated one (legacy) takes the
@@ -3176,8 +3187,7 @@ class Store(_Files):
             own = parse_destinations(cfg)
             quiet = dnd_read(cfg, own)
             if not own:
-                legacy.update({k: secrets[k] for k in SECRET_FIELDS
-                               + SECRET_SCOPES if secrets.get(k)})
+                legacy.update(legacy_secrets(secrets))
                 own = migrate_destinations(legacy)
             fill_secrets(own, secrets, legacy=not parse_destinations(cfg))
             if own:
@@ -3194,8 +3204,7 @@ class Store(_Files):
             old = not dests and not any(
                 n.startswith(DEST_SECTION) for n in cfg.sections())
             if old:
-                legacy.update({k: secrets[k] for k in SECRET_FIELDS
-                               + SECRET_SCOPES if secrets.get(k)})
+                legacy.update(legacy_secrets(secrets))
                 dests = migrate_destinations(legacy)
             fill_secrets(dests, secrets, legacy=old)
             s["destinations"] = dests
