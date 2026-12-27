@@ -2514,6 +2514,19 @@ async def test_plugin_printers():
                   hx["printers"] and not any(p["fits"]
                                              for p in hx["printers"]),
                   hx["printers"])
+            link = host.printers[ida].client.connected
+            up = link.is_set()
+            link.clear()
+            for go in ("install", "uninstall"):
+                r = await client.post("/api/plugins", json={
+                    "action": "printers", "id": "helixscreen", go: [ida]})
+                jo = await r.json()
+                check(f"...{go} on the screen of one that is off: said, not "
+                      "taken for done", any(
+                          x.startswith("!! ") and "offline" in x
+                          for x in jo.get("lines") or []), jo)
+            if up:
+                link.set()
             # A printer printing: plugin changes refused; a check never
             # works every printer's plugins out again
             calls = []

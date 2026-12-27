@@ -357,6 +357,11 @@ msgctxt "about.js1.run.yes"
 msgid "Update"
 msgstr ""
 
+#. About, Updates: Update was pressed with unsaved changes on the page.
+msgctxt "about.js1.run.unsaved"
+msgid "⚠️ Save or discard your changes first"
+msgstr ""
+
 #. About, Updates: beside the progress bar while Pushraker is updated. {percent}: a number.
 msgctxt "about.js1.run.installing"
 msgid "Installing {percent}%"
@@ -9343,6 +9348,11 @@ msgctxt "home.updates.ask.go"
 msgid "Update"
 msgstr ""
 
+#. Standalone, Updates: Update was pressed with unsaved changes on the page.
+msgctxt "home.updates.unsaved"
+msgid "⚠️ Save or discard your changes first"
+msgstr ""
+
 #. Standalone, Pushraker › About tab: progress of an update.
 msgctxt "home.updates.installing"
 msgid "Installing {percent}%"
@@ -10090,6 +10100,11 @@ msgstr ""
 #. Standalone, Pushraker › Plugins and harnesses tab, a plugin's row: a tag: Save & Apply will install it.
 msgctxt "home.px.wait.install"
 msgid "Installed when you save"
+msgstr ""
+
+#. Standalone, Plugins and harnesses: beside the name of an installed plugin that Save & Apply will uninstall.
+msgctxt "home.px.wait.removed"
+msgid "Removed when you save"
 msgstr ""
 
 #. Standalone, Pushraker › Plugins and harnesses tab, a plugin's row: a tag: Save & Apply will install the version chosen.

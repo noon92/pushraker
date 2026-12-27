@@ -857,6 +857,8 @@ if (!EMBED) el('hm-up-check').onclick = async () => {
     } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
 };
 async function upRun(v) {
+    // (an update reloads the page: what's unsaved would go with it, unasked)
+    if (anyChange()) { el('hm-up-status').classList.add('bk-red'); el('hm-up-status').textContent = T('home.updates.unsaved'); return; }
     if (!await confirmBox(T('home.updates.ask.title', {version: v}), T('home.updates.ask.text'), T('home.updates.ask.go'), null, true)) return;
     upBusy = true;
     const bar = el('hm-up-bar'), st = el('hm-up-status');
@@ -873,7 +875,12 @@ async function upRun(v) {
         const pct = Math.min(95, 50 + Math.round((Date.now() - t0) / wait * 45));
         step(pct, T('home.updates.restarting', {percent: pct}));
         await new Promise(r => setTimeout(r, 3000));
-        try { const d = await upCall(); if (d.version === v) { step(100, T('home.updates.done', {percent: 100})); location.reload(); return; } if (d.failed) { failed = d.failed; break; } } catch (e) { /* restarting */ }
+        try { const d = await upCall(); if (d.version === v) {
+            step(100, T('home.updates.done', {percent: 100}));
+            // (changed meanwhile: opened again once that is saved or discarded)
+            while (anyChange()) await new Promise(r => setTimeout(r, 1000));
+            location.reload(); return;
+        } if (d.failed) { failed = d.failed; break; } } catch (e) { /* restarting */ }
     }
     upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
     st.classList.add('bk-red'); st.textContent = failed || T('home.updates.slow');
@@ -1624,7 +1631,7 @@ function pickChanged(user) {
     if (user) addrMoved();
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
-        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); if (!harnessPicked) setKind(''); el('hm-test').disabled = true; addr.focus(); }
+        if (user && v === 'manual') { addr.value = ''; nameFound(''); showDetected(null); if (!harnessPicked) setKind(''); el('hm-test').disabled = true; addr.focus(); }
         return;
     }
     const f = scanned[Number(v)];
@@ -1857,10 +1864,10 @@ function renderPlugins() {
             (x.error ? `<span class="px-tag err">${TH('home.px.failed')}</span>` : x.installed ? `<span class="px-tag on">${x.version || x.build ? TH('home.px.installed.version', {version: [x.version, x.build].filter(Boolean).join(' ')}) : TH('home.px.installed')}</span>` : '') +
             (x.custom ? `<span class="px-tag custom">${TH('home.px.custom')}</span>` : '') +
             (x.installed && x.update ? `<span class="px-tag up">${x.update.held ? TH('home.px.held.update', {version: x.update.latest}) : x.update.ok ? TH('home.px.update', {version: 'v' + x.update.latest + (x.build ? ' ' + x.build : '') + (x.size_text ? ', ' + x.size_text : '')}) : TH('home.px.needs', {version: x.update.latest, needs: x.update.requires})}</span>` : x.held ? `<span class="px-tag">${TH('home.px.held')}</span>` : '') +
-            (w && w.action !== 'remove' ? `<span class="px-tag">${TH('home.px.wait.install')}</span>` : '') +
+            (w ? `<span class="px-tag">${w.action === 'remove' ? TH('home.px.wait.removed') : TH('home.px.wait.install')}</span>` : '') +
             (pxPending.find(a => a.id === x.id && ['version', 'release', 'revert'].includes(a.action)) ? `<span class="px-tag">${TH('home.px.wait.version')}</span>` : '') +
             (wUp ? `<span class="px-tag">${TH('home.px.wait.update')}</span>` : '') +
-            (wPr ? `<span class="px-tag">${TH('home.px.wait.settings')}</span>` : '');
+            (wPr && !(w && w.action === 'remove') ? `<span class="px-tag">${TH('home.px.wait.settings')}</span>` : '');
         // The plugin is current here, a printer's copy isn't
         const late = x.installed ? (x.printers || []).filter(p => p.behind) : [];
         const behind = late.map(p => `<span class="px-note warn">${p.version ? TH('home.px.behind.version', {name: p.name, version: p.version}) : TH('home.px.behind', {name: p.name})}</span>`).join('');
@@ -2251,6 +2258,7 @@ function dirty() {
     const any = anyChange();
     el('save').disabled = el('discard').disabled = !any;
     el('unsaved').style.display = any ? '' : 'none';
+    if (!any && el('hm-up-status').textContent === T('home.updates.unsaved')) upLoad();
 }
 for (const id of ['hm-port', 'hm-pw']) el(id).addEventListener('input', dirty);
 // A space at an end of it can't be seen; it belongs to the password
@@ -2358,7 +2366,11 @@ async function apply(say, rep, lines) {
             if (window.PushrakerPage && window.PushrakerPage.hxLoad) window.PushrakerPage.hxLoad();
             // Once, in the console (no summary line repeating it)
             // (the last one says what came of it)
-            (d.lines || []).forEach((l, i, all) => say(i === all.length - 1 && !/^(\+\+|!!) /.test(l) ? '++ ' + l : l));
+            // (what failed goes in the report, as any other failure)
+            const bad = (d.lines || []).filter(l => l.startsWith('!! '));
+            (d.lines || []).filter(l => !bad.includes(l)).forEach((l, i, all) => say(i === all.length - 1 && !/^\+\+ /.test(l) ? '++ ' + l : l));
+            bad.forEach(l => rep('err', esc(l.slice(3))));
+            if (bad.length && a.action === 'printers') pxFailed.push(a);
             if (a.action === 'install') {
                 pxOpenAfter.push(a.id);
                 if (EMBED && P.afterClose) P.afterClose(() => loadPlugins().then(pxGlow));
