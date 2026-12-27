@@ -20609,6 +20609,13 @@ msgctxt "srv.tmpl.looks"
 msgid "a template may read up to {max} of Pushraker's values (a loop reading the same one?)"
 msgstr "'aqroS {max}logh pushraker De' laDlaH chovnatlh (De' rap laDtaH'a' bavmeH mIw?)"
 
+#. An error message about a notification's template.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.memory"
+msgid "a template that takes too much memory (a loop that adds too much?)"
+msgstr "qawHaq law' poQ chenmoHmeH nuH"
+
 #. A mistake in a notification's template, shown in the notification editor.
 # Machine translated.
 #, fuzzy

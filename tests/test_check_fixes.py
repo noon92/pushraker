@@ -57,7 +57,8 @@ async def test_zone_and_address():
     async with gs.standalone() as (host, client, alpha):
         srv, beta = await second(client, host)
         try:
-            await ts.wait_for(lambda: beta.component.env.known)
+            await ts.wait_for(lambda: beta.component.env.known
+                              and beta.component.settings.get("remote_host"))
             s = beta.component.settings
             check("nobody's browser yet: its address, no time zone",
                   s["remote_host"] == "127.0.0.1"
