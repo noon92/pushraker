@@ -19,7 +19,7 @@ for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY",
 import apprise                                              # noqa: E402
 import requests                                             # noqa: E402
 
-from pushraker import (addresses, mqtt, services,           # noqa: E402
+from pushraker import (addresses, applite, mqtt, services,           # noqa: E402
                        servicesend, webhook, webhooksend)
 from pushraker import discord as discordmod                 # noqa: E402
 from pushraker import ntfy, settings as st                  # noqa: E402,F401
@@ -61,6 +61,10 @@ def test_addresses():
             ("Http://192.168.1.5/", "http://192.168.1.5"),
             ("http://[fd00::1]:80", "http://[fd00::1]:80"),
             ("http://münchen.example", "http://xn--mnchen-3ya.example"),
+            # (another domain than strasse.example, which an older rule made
+            # of it)
+            ("http://straße.example", "http://xn--strae-oqa.example"),
+            ("http://_x.example", ""),
             ("https://кат.рф/a", "https://xn--80atz.xn--p1ai/a"),
             ("http://例え.テスト", "http://xn--r8jz45g.xn--zckzah"),
             ("http://مثال.إختبار", "http://xn--mgbh0fb.xn--kgbechtv"),
@@ -87,6 +91,9 @@ def test_addresses():
             ("a@пример.рф", "a@xn--e1afmkfd.xn--p1ai"),
             ("jürgen@d.example", ""), ("o'brien@d.example", ""), ("c@d..example", ""),
             (".c@d.example", ""), ("c.@d.example", ""), ("c@-d.example", ""),
+            ("a+b@d.example", "a+b@d.example"), ("+ab@d.example", ""),
+            ("a++b@d.example", ""), ("j@straße.example",
+                                     "j@xn--strae-oqa.example"),
             ("root@localhost", ""), ("c@10.0.0.1", ""), ("c", "")):
         check(f"email {typed!r}", addresses.email(typed) == want,
               addresses.email(typed))
@@ -149,15 +156,23 @@ def test_other_server():
         check(f"{server}: there", ok and len(asked) == 1
               and asked[0][1].startswith(d["server"]), (d, asked))
         s, d = saved("gotify", gotify_server=server, secret="A" * 15)
+        if "[" in server:
+            # (an older Apprise would send it to http://[fd00::]:8080)
+            check("...Gotify: not taken", "gotify_server" in problems(d))
+            continue
         asked, ok = sent(st.row_url(st.view(s, d), "complete", "high",
                                     st.Env()))
         check("...Gotify too", ok and len(asked) == 1
               and asked[0][1].startswith(d["gotify_server"] + "/message"),
               (problems(d), asked))
-    _, d = saved("ntfy", "x" * 16, server="http://me:pw@a.example")
-    check("a login in the address: said, and never kept",
-          "user name" in problems(d).get("server", "")
-          and "pw" not in json.dumps(d), d)
+    for dtype, field in (("ntfy", "server"), ("gotify", "gotify_server"),
+                         ("matrix", "service_server")):
+        try:
+            saved(dtype, **{field: "http://me:pw@a.example"})
+            check(f"{dtype}: a login in the address: refused", False)
+        except st.ConfigError as e:
+            check(f"{dtype}: a login in the address: refused, at its field",
+                  e.field == field and "user name" in str(e), str(e))
 
 
 def test_fields():
@@ -216,7 +231,9 @@ def test_fields():
              "11111111-2222-3333-4444-aaaaaaaaaaaa"),
             ("homeassistant", "notify.ALL_DEVICES", "notify.all_devices"),
             ("mqtt", "/home/printer/", "/home/printer/"),
-            ("mqtt", "дом/принтер", "дом/принтер")):
+            ("mqtt", "дом/принтер", "дом/принтер"),
+            # (Persian, with the joiner it is written with)
+            ("mqtt", "/a/خانه\u200cها/", "/a/خانه\u200cها/")):
         got = st.tidy_field(kind, "service_channel", typed)
         check(f"{kind} {typed}", got == want
               and services.channel_ok(kind, got), got)
@@ -233,6 +250,9 @@ def test_fields():
     s, d = saved("bark", secret="https://api.day.app/AbCdEf123/")
     check("Bark: the key out of the app's address",
           d["secret"] == "AbCdEf123" and not d.get("problem"), problems(d))
+    s, d = saved("bark", secret="https://bark.example/AbCdEf123/")
+    check("...not out of one's own server's: it would go to the public one",
+          "secret" in problems(d), problems(d))
 
 
 def test_links_of_services():
@@ -243,6 +263,8 @@ def test_links_of_services():
             "2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=" + "S" * 43,
             "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=kkk"
             "&token=ttt"):
+        if "azure" in link and not applite.has("workflows"):
+            continue            # (Apprise 1.2.0, the Creality Hi's)
         s, d = saved("apprise", secret=link)
         check(f"{link[:40]}: taken", not d.get("problem")
               and "://" in d["secret"] and not d["secret"].startswith("http"),
@@ -346,6 +368,22 @@ def test_email():
         check(f"{odd} can't be sent to: refused, and named",
               problems(d).get("email_to", "").startswith(odd + ": before"),
               problems(d))
+    # Stored by an earlier version with one that can't be sent to
+    s["destinations"][0].update(email_to="a@x.example, jürgen@x.example",
+                                email_password_for="")
+    s["dest_channels"] = {"d1": "a@x.example, jürgen@x.example"}
+    got = st.validate({}, s)
+    views = st.email_views(got)
+    check("...stored: said in red, and the others still get theirs",
+          "email_to" in problems(got["destinations"][0]) and len(views) == 1
+          and "a%40x.example" in st.email_url(views[0])
+          and "rgen" not in st.email_url(views[0]),
+          (got["destinations"], len(views)))
+    for host in ("my_mail", "[fd00::1]", "fd00::1"):
+        _, d = saved("email", "a@x.example", **dict(
+            base, email_host=host, email_username="me@b.example"))
+        check(f"a server Apprise can't read, {host}: refused",
+              "email_host" in problems(d), problems(d))
     for field, value in (("email_from", "jürgen@x.example"),
                          ("email_username", "имя"),
                          ("email_password", "пароль"),
@@ -364,6 +402,61 @@ def test_email():
     check("...elsewhere: that there is something unseen in it",
           "can't be seen" in problems(d).get("email_password", ""),
           problems(d))
+
+
+def test_kept_secret():
+    print("A token stays with the server it was entered for")
+    tok = {"ntfy": "tk_" + "a" * 29, "gotify": "A" * 15,
+           "homeassistant": "h" * 40, "matrix": "m" * 40, "mqtt": "pw"}
+    for host in ("münchen.example", "Example.COM", "a.example.",
+                 "[fd00:0:0::5]", "straße.example"):
+        for dtype, field in (("ntfy", "server"), ("gotify", "gotify_server"),
+                             ("homeassistant", "service_server"),
+                             ("matrix", "service_server"),
+                             ("mqtt", "service_server")):
+            if dtype == "gotify" and "[" in host:
+                continue
+            at = ("mqtt" if dtype == "mqtt" else "http") + "://" + host
+            s, d = saved(dtype, **{field: at, "secret": tok[dtype],
+                                   "auth": "token", "service_user":
+                                   "me" if dtype == "mqtt" else ""})
+            for _ in range(2):
+                s = st.validate({"name": "New"}, json.loads(json.dumps(s)))
+            d = s["destinations"][0]
+            check(f"{dtype}, {host}: kept after two more saves",
+                  d["secret"] == tok[dtype] and not problems(d).get("secret"),
+                  (d[field], d["secret_for"], problems(d)))
+    s, d = saved("ntfy", "x" * 16, server="http://münchen.example",
+                 auth="token", secret=tok["ntfy"])
+    s = st.validate({"destinations": [dict(
+        id="d1", type="ntfy", name="Phone", auth="token",
+        server="http://other.example")]}, s)
+    check("...and never goes to another", not s["destinations"][0]["secret"])
+
+
+def test_astray():
+    print("The last word: an address Apprise reads as another server's")
+    for url, bad in (
+            ("ntfy://192.168.1.300/t", True), ("ntfy://ntfy-/t", True),
+            ("ntfy://192.168.1.30:8080/t", False), ("ntfys://ntfy.sh/t", False),
+            ("mailto://me%40b.example:pw@my_mail:587?from=me@b.example"
+             "&to=a@x.example", True),
+            ("mailtos://me:pw@smtp.example.com:587?from=me@b.example"
+             "&to=a@x.example", False),
+            ("json://127.0.0.1:80/x", False), ("gotify://a.example/" + "A" * 15,
+                                               False)):
+        ap = apprise.Apprise()
+        added = ap.add(url)
+        went = [getattr(x, "smtp_host", None) or getattr(x, "host", None)
+                for x in ap]
+        # (which Apprise reads one wrong differs: never both sent and wrong)
+        if bad:
+            want = urllib.parse.urlsplit("x" + url[url.index(":"):]).hostname
+            check(f"{url[:34]}: not sent elsewhere", not added
+                  or applite.astray(url, ap) or went == [want], went)
+        else:
+            check(f"{url[:34]}: sent", added and not applite.astray(url, ap),
+                  went)
 
 
 def test_unseen():
@@ -419,7 +512,8 @@ def test_causes():
 def main():
     assert webhook and webhooksend and mqtt and discordmod
     for t in (test_addresses, test_other_server, test_fields,
-              test_links_of_services, test_webhook, test_email, test_unseen,
+              test_links_of_services, test_webhook, test_email, test_kept_secret,
+              test_astray, test_unseen,
               test_causes):
         t()
     print(f"\n{COUNT[0] - len(FAILS)} passed, {len(FAILS)} failed")

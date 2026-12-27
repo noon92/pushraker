@@ -13039,6 +13039,11 @@ msgctxt "srv.host.printer.login.needed"
 msgid "This printer needs a user name and password"
 msgstr ""
 
+#. Under User name on a printer's General tab, after it was emptied.
+msgctxt "srv.host.printer.login.offline"
+msgid "The printer doesn't answer, so the user name was kept"
+msgstr ""
+
 #. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Bambu Lab or Elegoo printer refused it.
 msgctxt "srv.host.printer.login.code"
 msgid "The printer refused this access code"
@@ -13631,7 +13636,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages): the sender's address has a letter such as ü before the @.
 msgctxt "srv.set.mail.from_letters"
-msgid "Before the @, an address can only have English letters, digits and signs (no ')."
+msgid "Before the @, an address can only have English letters, digits and signs (no ', at most one +)."
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): To is the box for the recipients.
@@ -13641,7 +13646,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages): a recipient's address has a letter such as ü before the @. {address}: as it was typed.
 msgctxt "srv.set.mail.to_letters"
-msgid "{address}: before the @, an address can only have English letters, digits and signs (no ')"
+msgid "{address}: before the @, an address can only have English letters, digits and signs (no ', at most one +)"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): one of the recipients. {address}: as it was typed.

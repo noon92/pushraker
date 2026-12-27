@@ -18192,6 +18192,13 @@ msgctxt "srv.host.printer.login.needed"
 msgid "This printer needs a user name and password"
 msgstr "pong ngoq je poQ janvam"
 
+#. Under User name on a printer's General tab, after it was emptied.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.offline"
+msgid "The printer doesn't answer, so the user name was kept"
+msgstr "jangbe' jan, vaj pong polta'"
+
 #. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Bambu Lab or Elegoo printer refused it.
 # Machine translated.
 #, fuzzy
@@ -19022,7 +19029,7 @@ msgstr "De'wI' QIn Daq 'oHnIS «ngeHwI'»'e'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.mail.from_letters"
-msgid "Before the @, an address can only have English letters, digits and signs (no ')."
+msgid "Before the @, an address can only have English letters, digits and signs (no ', at most one +)."
 msgstr "@ nungDI' DIvI' Hol ngutlh, mI', Degh je neH ghajlaH Daq"
 
 #. Shown when settings can't be saved (settings pages): To is the box for the recipients.
@@ -19036,7 +19043,7 @@ msgstr "HevwI': rav 1, 'aqroS {max} De'wI' QIn Daq; chevmeH ',' yIlo'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.mail.to_letters"
-msgid "{address}: before the @, an address can only have English letters, digits and signs (no ')"
+msgid "{address}: before the @, an address can only have English letters, digits and signs (no ', at most one +)"
 msgstr "{address}: @ nungDI' DIvI' Hol ngutlh, mI', Degh je neH ghajlaH Daq"
 
 #. Shown when settings can't be saved (settings pages): one of the recipients. {address}: as it was typed.

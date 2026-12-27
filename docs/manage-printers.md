@@ -96,7 +96,7 @@ When one of these changes, Pushraker can't connect to the printer any more:
 | Printer | What it has |
 |---|---|
 | Bambu Lab, Elegoo Centauri Carbon 2 and Centauri 2 | An access code |
-| Klipper printers that require a login | An API key, or a password |
+| Klipper printers that require a login | An API key, or a user name and password |
 | Printers that run Marlin | OctoPrint's API key |
 | Prusa | The PrusaLink password |
 

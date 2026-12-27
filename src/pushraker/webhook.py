@@ -49,9 +49,3 @@ def unpack(text: str) -> str:
 def url(address: str, fields: Dict[str, str]) -> str:
     return (f"{SCHEMA}://webhook?at={_pack(address)}"
             f"&fields={_pack(json.dumps(fields, ensure_ascii=False))}")
-
-
-def address_of(sender_url: str) -> str:
-    """The webhook's address in one of these ("": it isn't one)."""
-    m = re.match(SCHEMA + r"://webhook\?at=([A-Za-z0-9_-]+)", sender_url)
-    return unpack(m.group(1)) if m else ""

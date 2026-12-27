@@ -173,6 +173,13 @@ async def test_moonraker_login():
         status, said = await login(user="", login="")
         check("no login any more, on a printer that needs one: refused",
               status == 400 and conf() == right, (status, said))
+        port = w.servers[0].port
+        await w.servers[0].close()
+        status, said = await login(user="", login="")
+        check("...while it is off: kept, as it can't say", status == 400
+              and conf() == right, (status, said))
+        w.servers[0] = TestServer(w.fakes[0].app(), port=port)
+        await w.servers[0].start_server()
         w.fakes[0].login = False
         status, said = await login(user="", login="")
         check("...on one that doesn't: taken off, and connected",
