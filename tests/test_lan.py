@@ -319,6 +319,20 @@ def test_camera_that_trickles():
 HELLO = b"\x16\x03\x03\x40\x00\x02\x00\x3f\xfc"
 
 
+def test_ending():
+    print("Pushraker ends while an answer is waited for")
+    from pushraker import within
+
+    def ask(url):
+        with within.urlopen(url, 20, 30) as r:
+            return r.read(9999)
+    with dribbler(BODY) as url:
+        threading.Timer(.5, within.soon, (.5,)).start()
+        got = quick("...", ask, url, most=5)
+        check("...over soon, not after its half minute",
+              isinstance(got, within.TooLong), repr(got))
+
+
 def test_files_and_tls_that_trickle():
     print("An encrypted connection that never gets going")
     from pushraker import extensions, within

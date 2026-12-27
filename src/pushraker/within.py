@@ -16,7 +16,11 @@ import socket
 import ssl
 import threading
 import urllib.request
+import weakref
 from typing import Any, Iterator, Optional
+
+# Those going on now (soon)
+_going: "weakref.WeakSet[Limit]" = weakref.WeakSet()
 
 
 class TooLong(TimeoutError):
@@ -37,9 +41,11 @@ class Limit:
 
     def __enter__(self) -> "Limit":
         self._timer.start()
+        _going.add(self)
         return self
 
     def __exit__(self, *_a: Any) -> None:
+        _going.discard(self)
         self._timer.cancel()
         with self._lock:
             self._sock = None
@@ -62,6 +68,12 @@ class Limit:
             if self.late:
                 self._shut()
 
+    def sooner(self, seconds: float) -> None:
+        self._timer.cancel()
+        self._timer = threading.Timer(seconds, self._cut)
+        self._timer.daemon = True
+        self._timer.start()
+
     def _cut(self) -> None:
         with self._lock:
             self.late = True
@@ -78,6 +90,14 @@ class Limit:
                 socket.socket.shutdown(sock, socket.SHUT_RDWR)
             else:
                 sock.shutdown(socket.SHUT_RDWR)
+
+
+def soon(seconds: float = 5.) -> None:
+    """Pushraker (or Moonraker with it) is ending: what is still waited for
+    has only this long. The process ends when its threads have, and a server
+    that takes a message and says nothing would keep it for half a minute."""
+    for limit in list(_going):
+        limit.sooner(seconds)
 
 
 def _connection(base: Any, limit: Limit) -> Any:

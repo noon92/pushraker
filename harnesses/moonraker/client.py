@@ -418,7 +418,7 @@ class MoonrakerClient:
                 log.info("[pushraker] %s: %s", self.url, in_english(
                     e if isinstance(e, RpcError) else web_client.why(e)))
             finally:
-                self._ws = None
+                self._ws = self._queue = None
                 was = self.connected.is_set()
                 self.connected.clear()
                 for fut in self._pending.values():
@@ -506,7 +506,9 @@ class MoonrakerClient:
             log.warning("[pushraker] couldn't answer a relayed request")
 
     async def _work(self, queue: "asyncio.Queue") -> None:
-        while True:
+        # (while it is this connection's: before Python 3.12 the cancel at
+        # its end gets lost in the call the handler waits for)
+        while queue is self._queue:
             fn, args, size = await queue.get()
             await self._dispatch(fn, args, {})
             if queue is self._queue:

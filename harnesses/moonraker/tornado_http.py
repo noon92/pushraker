@@ -450,12 +450,25 @@ class ClientWebSocketResponse:
     async def close(self) -> None:
         if not self.closed:
             self.closed = True
-            self._conn.close()
+            let_go(self._conn)
+
+
+def let_go(conn: Any) -> None:
+    """Closes a websocket nobody reads any more (its end not read yet).
+    Tornado goes on reading until the other side has closed too, one
+    message ahead: with two more on their way it would wait for a reader
+    for ever, so they are read here."""
+    conn.close()
+
+    async def rest() -> None:
+        while await conn.read_message() is not None:
+            pass
+    asyncio.ensure_future(rest())
 
 
 def _close_unwanted(coming: "asyncio.Future[Any]") -> None:
     if not coming.cancelled() and coming.exception() is None:
-        coming.result().close()
+        let_go(coming.result())
 
 
 class ClientSession:

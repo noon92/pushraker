@@ -45,6 +45,23 @@ except ImportError:
             _many if _many and str(values.get("n")) != "1" else _english)
 
 
+def _let_go(ws: Any) -> None:
+    """Closed, and read to its end: Tornado's own reading waits for ever
+    behind two messages that nobody takes."""
+    ws.close()
+
+    async def rest() -> None:
+        while await ws.read_message() is not None:
+            pass
+    asyncio.ensure_future(rest())
+
+
+def _unwanted(coming: Any) -> None:
+    """Given up on while it was being made: Tornado goes on connecting."""
+    if not coming.cancelled() and coming.exception() is None:
+        _let_go(coming.result())
+
+
 class Words:
     """An attribute whose texts are looked up each time it's read: in the
     language Pushraker is in then."""
@@ -391,10 +408,16 @@ class Creality(Printer):
         from pushraker import discover
 
         async def talk() -> bool:
-            ws = await websocket_connect(
+            over = False
+            coming = asyncio.ensure_future(websocket_connect(
                 f"ws://{discover.netloc(self.remote_host or '127.0.0.1')}:"
                 f"{LIGHT_PORT}/", connect_timeout=wait,
-                max_message_size=LIGHT_MESSAGE_MAX)
+                max_message_size=LIGHT_MESSAGE_MAX))
+            try:
+                ws = await asyncio.shield(coming)
+            except asyncio.CancelledError:
+                coming.add_done_callback(_unwanted)
+                raise
             try:
                 if want is not None:
                     await ws.write_message(json.dumps(
@@ -402,6 +425,7 @@ class Creality(Printer):
                 while True:
                     said = await ws.read_message()
                     if said is None:
+                        over = True
                         raise OSError("the printer closed the connection")
                     try:
                         d = json.loads(said)
@@ -413,7 +437,8 @@ class Creality(Printer):
                     if want is None or on == want:
                         return on
             finally:
-                ws.close()
+                if not over:
+                    _let_go(ws)
         return await asyncio.wait_for(talk(), wait)
 
     async def light_read(self) -> Optional[bool]:
