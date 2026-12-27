@@ -699,8 +699,11 @@ async def test_kept():
     del Ntfy.got[:]
     await c._send("started", "x", "", filename="Real.gcode")
     await parts.pause(2.5)
-    check("a real one never reads them", len(Ntfy.got) == 1 and "Only this"
-          not in str(message(Ntfy.got[0])), Ntfy.got)
+    # (the custom one above can turn true meanwhile, on a slow computer)
+    began = [m for m in map(str, map(message, Ntfy.got))
+             if "print started" in m]
+    check("a real one never reads them", len(began) == 1 and "Only this"
+          not in began[0], Ntfy.got)
 
     async def bk(**args):
         return await call(server, "backup", **args)

@@ -406,7 +406,7 @@
    "connector": "elegoo",
    "description": "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on.",
    "files": {
-    "NOTICE.md": "c39fad07796f075679bd89f5180249e8db53a3907eb9994ea6b9f773a2f101cd",
+    "NOTICE.md": "a3632e86ae0a349755489c7fad8b8c38a1fe3e3ce420b34d5ee0bb18bca91659",
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "72b5eee28a08e12cc652677a0a2b0bccedd09cc97eaf8dcb3421b11da350d995",
     "camera.py": "dbe0ea015e70f8b0376b828152b5b023e484fb95bd9fb96d2ba1670850d86cfc",
@@ -423,7 +423,7 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 156557,
+   "size": 156783,
    "standalone_requires": [
     {
      "import": "paho",

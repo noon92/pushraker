@@ -64,11 +64,14 @@ code is from a public source. Facts of a protocol only: no code was copied.
 - Centauri Carbon, Centauri: Cmd 0 (the status), 1 (what the printer is) and
   321 (how one print ended), and a ping that keeps the connection. Cmd 386
   switches the camera on when a picture is wanted and none comes. Cmd 403
-  switches the light.
+  switches the light. The picture of the print's file is fetched over HTTP
+  (`GET`). To find a printer, and in a diagnostics download, `M99999` to UDP
+  port 3000.
 - Centauri Carbon 2, Centauri 2: the registration, a PING every 10 s, and the
   methods 1001 (what the printer is), 1002 (the status), 1036 (how prints
   ended), 1045 and 1046 (a print's picture and details) and 2005 (the
-  Canvas). Method 1029 switches the light.
+  Canvas). Method 1029 switches the light. To find a printer, and in a
+  diagnostics download, method 7000 to UDP port 52700.
 
 The light is switched only where somebody set **Turn on light for pictures**
 to Yes, and only around a picture. The camera's stream is opened for a picture

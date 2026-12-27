@@ -82,6 +82,22 @@ def run():
               and sorted(os.listdir(logs)) == [
                   "moonraker.log", "pushraker-notes.txt"], (said, os.listdir(
                       logs)))
+        # Moonraker down: from what install.py recorded
+        os.makedirs(kept)
+        os.makedirs(idir)
+        stubs = inst.recorded_installs, inst.take_out, inst.show
+        inst.recorded_installs = lambda a: [m]
+        inst.take_out = inst.show = lambda *a: None
+        try:
+            for purge, left in ((False, True), (True, False)):
+                a = type("A", (), {"no_restart": True, "purge": purge})()
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    rc = inst.uninstall_offline(a, "")
+                check(f"Moonraker down, --purge {purge}: the history "
+                      + ("stays" if left else "goes"), rc == 0
+                      and os.path.isdir(kept) == left, out.getvalue())
+        finally:
+            inst.recorded_installs, inst.take_out, inst.show = stubs
     finally:
         inst.pushraker_loaded, inst.restart = saved
     return _failures

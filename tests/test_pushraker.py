@@ -11303,8 +11303,9 @@ async def test_data():
     job = {n["name"]: n for n in cats["job"]["children"]}
     rem = {n["name"]: n for n in job["time"]["children"]}["remaining"]
     check("time: remaining (default first, then alphabetical), elapsed, "
-          "eta, started, sliced",
-          names(job["time"]["children"]) == ["remaining", "elapsed", "eta",
+          "estimated, eta, started, sliced",
+          names(job["time"]["children"]) == ["remaining", "elapsed",
+                                             "estimated", "eta",
                                              "prep", "first_layer",
                                              "prep_took", "prep_usual",
                                              "started", "sliced"]

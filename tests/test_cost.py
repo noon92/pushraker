@@ -382,12 +382,14 @@ async def test_week_late():
     real, clock = time.time, [0.]
     path = os.path.join(tp.WORK, "data", "pushraker", "custom.json")
 
-    async def start(at, c=None, notes=cust):
+    async def start(at, c=None, notes=cust, zone="UTC"):
         """Pushraker (or the one that runs, c) looks at `at`: what it sends."""
         clock[0] = at
+        if c is not None:
+            c._custom_sent.clear()      # (its gap goes by another clock)
         if c is None:
             tp.reset_world()
-            _server, c = tp.make({"timezone": "UTC"}, {
+            _server, c = tp.make({"timezone": zone}, {
                 rid: [("ntfy", tp.FakeService(log, "ntfy"), False)]})
             c._custom_path = path
             c.settings = dict(c.settings or tp.pn.cfgmod.defaults("U1"),
@@ -398,9 +400,12 @@ async def test_week_late():
         return c, [e["title"] for e in log]
     log = []
     time.time = lambda: clock[0]
-    try:
+
+    def fresh():
         with contextlib.suppress(OSError):
             os.remove(path)
+    try:
+        fresh()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         c, got = await start(when - 2 * 86400)
         check("written on a Friday: nothing yet", not got, got)
@@ -417,15 +422,42 @@ async def test_week_late():
         check("...and not again after a restart", not got, got)
         c, got = await start(when + 16 * 86400)
         check("off until Tuesday: sent on Tuesday", len(got) == 1, got)
-        c._custom_sent.clear()      # (a week has passed)
         _c, got = await start(when + 23 * 86400, c)
         check("asleep for a week, and the same Pushraker goes on: sent",
               len(got) == 1, got)
-        os.remove(path)
+        fresh()
         _c, got = await start(when + 28 * 86400 + 4 * 3600)
         check("written on a Sunday afternoon: not that Sunday's", not got, got)
+        # Its time isn't on a half hour of UTC
+        for zone, off, text in (("Asia/Kathmandu", -(5 * 3600 + 2700), ""),
+                                ("UTC", 900, " and event.time.minute >= 15")):
+            part = [dict(cust[0], when=cust[0]["when"].replace(
+                ">= 9", "== 9") + text)] if text else cust
+            fresh()
+            c, got = await start(when + off - 60, notes=part, zone=zone)
+            _c, got = await start(when + off + 3, c)
+            check(f"{zone}{text}: on time", len(got) == 1, got)
+            for later in (3600, 2 * 3600, 3 * 3600, 5 * 3600):
+                _c, got = await start(when + off + later, notes=part,
+                                      zone=zone)
+                check(f"...{later // 3600} h later, restarted: not again",
+                      not got, got)
+        # Switched off that Sunday, Pushraker running
+        fresh()
+        c, _got = await start(when - 86400)
+        rows, c.rows = c.rows, {}
+        await start(when + 60, c)
+        c.rows = rows
+        _c, got = await start(when + 3 * 86400, c)
+        check("switched off on Sunday, on again on Wednesday: not sent late",
+              not got, got)
+        _c, got = await start(when + 7 * 86400 + 5, c)
+        check("...the next Sunday's is", len(got) == 1, got)
+        fresh()
+        c, _got = await start(when, notes=[dict(cust[0], when="")])
+        c._custom_save(True)        # (one without a When: no error)
         other = [dict(cust[0], title="Lights off", contents="")]
-        os.remove(path)
+        fresh()
         await start(when - 86400, notes=other)
         _c, got = await start(when + 5 * 3600, notes=other)
         check("another notification at a time: never late", not got, got)

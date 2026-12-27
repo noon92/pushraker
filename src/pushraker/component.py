@@ -16075,8 +16075,9 @@ class PushNotifications:
                 d["when"], d["print"] = self._custom_before[name]
             elif self._custom_was.get(name) and "job" in c["when"]:
                 d["when"], d["print"] = c["when"], self._print_id()
-            if self._week_rose.get(name, ("",))[0] == c["when"]:
-                d["rose"] = list(self._week_rose[name])
+            rose = self._week_rose.get(name)
+            if rose and rose[0] == c["when"]:
+                d["rose"] = list(rose)
             if d:
                 data[name] = d
         at = time.monotonic()
@@ -16197,6 +16198,14 @@ class PushNotifications:
         for name in list(self._custom_was):
             if name not in live:
                 del self._custom_was[name]
+        # (a week's sum that is switched off isn't late once it is on again)
+        self._custom_load()
+        off = [n for n in self._week_rose if n not in live]
+        for name in off:
+            del self._week_rose[name]
+            self._week_seen.pop(name, None)
+        if off:
+            self._custom_save(True)
         if self.settings is not None:
             self._holds_prune({c["name"]: c["when"] for c in items})
         items = [c for c in items if not self._custom_waits(c) and (
@@ -16329,10 +16338,11 @@ class PushNotifications:
             return False
         if seen is not None and 0 <= now - seen < WEEK_GAP:
             return False
-        # Back from now, each half hour: the last time it turned true
+        # Back from now, each half hour: the last time it turned true. The
+        # first is `since` itself, never before it: that one was told
         since = max(rose, now - costlog.WEEK)
         at, later = now, False
-        while at > since - WEEK_STEP:
+        while True:
             try:
                 true = await self._render(text, dict(ctx, event=dict(
                     ctx["event"], name=name, trigger="condition",
@@ -16345,10 +16355,11 @@ class PushNotifications:
                 self._week_rose[name] = (c["when"], now)
                 self._custom_save(True)
                 return True
+            if at <= since:
+                return False
             later = true
-            at = at // WEEK_STEP * WEEK_STEP - (
-                0. if at % WEEK_STEP else WEEK_STEP)
-        return False
+            at = max(since, at // WEEK_STEP * WEEK_STEP - (
+                0. if at % WEEK_STEP else WEEK_STEP))
 
     # "for 3 minutes" in a When (engine.Holds)
 
