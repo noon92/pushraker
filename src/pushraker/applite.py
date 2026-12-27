@@ -351,7 +351,9 @@ def astray(url: str, services: Any) -> bool:
         return True
     for service in services:
         got = getattr(service, "smtp_host" if kind.startswith("mailto")
-                      else "host", None)
+                      else "host", ...)
+        if got is ...:
+            continue            # (it doesn't say: no reason to stop it)
         if not got and not kind.startswith("mailto"):
             # (ntfy: its public server)
             if want in ("ntfy.sh", "www.ntfy.sh"):
