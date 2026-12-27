@@ -1048,6 +1048,29 @@ async def run_plain_ready():
     await c._includes_right()
     check("a printer that saves with patterns: as it was",
           p.files["printer.cfg"] == was)
+    # A Creality whose harness isn't the one running (not chosen yet, not
+    # downloaded, an older one): known by what the printer has
+    p, c = await before()
+    c.printer.plain_include, c.printer.objects = False, ("box", "extruder",
+                                                         "motor_control")
+    ok, cfg = await ready(p, c)
+    check("no harness, but a Creality's box: put right all the same", ok,
+          (saves(p), cfg))
+    await c._includes_right()
+    await macros.install(p)
+    check("...and a new Add macros keeps them plain", "?" not in
+          p.files["printer.cfg"].decode() and not saves(p),
+          p.files["printer.cfg"])
+    calls, was = [], p.call
+
+    async def call(method, params=None):
+        calls.append(method)
+        return {"state": "ready"} if method == "printer.info" else None
+    p.call = call
+    await macros.restart(p, c.printer)
+    p.call = was
+    check("...and is restarted the way it can home after",
+          calls[0] == "printer.firmware_restart", calls)
 
 
 def run_versions():

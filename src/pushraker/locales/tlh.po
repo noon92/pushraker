@@ -17256,6 +17256,13 @@ msgctxt "srv.host.door.host.printer"
 msgid "Pushraker doesn't know the name {name}, and stays closed under it to keep other websites out. To use this name, open Pushraker by the printer's IP address, enter {name} in the printer's General tab under Remote access IP or hostname, then press Save & Apply."
 msgstr "{name} pong Sovbe' Pushraker, vaj SoQtaH. pongvam Dalo'meH, IP mI' yIlo'taHvIS Pushraker yIpoSmoH, General › Remote access IP or hostnameDaq {name} yIghItlh, ngugh Save & Apply yI'uy."
 
+#. Standalone, an error message: a login or a link that sends far more than it needs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.door.large"
+msgid "Refused: too large"
+msgstr "lajQo'lu': tInqu'"
+
 #. Standalone, an error message: another website tried to change something in Pushraker.
 # Machine translated.
 #, fuzzy

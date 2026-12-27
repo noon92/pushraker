@@ -15,6 +15,7 @@ import os
 import ssl
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -276,6 +277,22 @@ async def test_own_login():
             check(f"{word}: {'in' if want == 302 else 'not in'}",
                   (r.status == 302) == (want == 302) and r.status < 500,
                   r.status)
+        # (800 KB of small fields: a minute of the event loop to read)
+        for path, body in (("/login", b"a=1&" * 200000),
+                           ("/p/1/server/pushraker/mute_press",
+                            b"[" + b"{}," * 9000 + b"{}]")):
+            t0 = time.monotonic()
+            r = await client.post(path, data=body, headers={
+                "Content-Type": "application/x-www-form-urlencoded"})
+            check(f"{path}, far more than it needs: refused at once",
+                  r.status == 413 and time.monotonic() - t0 < 2,
+                  (r.status, time.monotonic() - t0))
+
+            async def pieces():
+                yield body
+            r = await client.post(path, data=pieces())
+            check("...also when it doesn't say how much it sends",
+                  r.status == 413, r.status)
 
 
 async def test_new_code():

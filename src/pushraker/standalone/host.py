@@ -180,6 +180,9 @@ LOGIN_ALERT_WINDOW = 180.
 LOGIN_ALERT_PER_HOUR = 3
 LOGIN_ALERT_GAP = 3600. / LOGIN_ALERT_PER_HOUR
 HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
+OPEN_BODY = 16 * 1024      # what anybody may send without the password: the
+                           # login's form, a link's key. (800 KB of small
+                           # form fields took the loop a minute to read)
 LOGIN_QUEUE_MAX = 30.0     # an address's logins already waiting this long:
                            # refuse more from it
 LOGIN_ADDRESSES = 4096     # addresses remembered at most (the oldest go)
@@ -1627,6 +1630,12 @@ class Host:
                     not door.from_here(request.headers, request.host):
                 return web.json_response({"error": {
                     "message": i18n.t("srv.host.door.site")}}, status=403)
+        if OPEN.match(request.path) and not hook and \
+                request.method not in door.READS and (
+                    request.content_length is None
+                    or request.content_length > OPEN_BODY):
+            return web.json_response({"error": {
+                "message": i18n.t("srv.host.door.large")}}, status=413)
         if OPEN.match(request.path) or self.authorised(request):
             # (?lang=: from a page opened as ?klingon; its answer's texts
             # in it, i18n.asked)

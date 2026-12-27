@@ -863,6 +863,9 @@ async def restart(client: Any, printer: Any = None) -> None:
     need to reset the MCUs), or what the printer's harness says
     (Printer.restart_call)."""
     how = getattr(printer, "restart_call", "") or "printer.restart"
+    if how == "printer.restart":
+        # (a printer that needs the other one, without its harness)
+        how = getattr(client, "restart_call", "") or how
     await client.call(how)
     if how == "printer.firmware_restart":
         # Now and then a board isn't back in time (1 of 14 on a Hi, 26 Dec
