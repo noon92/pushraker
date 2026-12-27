@@ -213,7 +213,9 @@ def _slack(job: Job) -> None:
     if r.status_code != 200:
         raise Fail(code=r.status_code)
     done = {"files": [{"id": slot.get("file_id"), "title": job.title[:200]}],
-            "channel_id": channel, "initial_comment": text}
+            "initial_comment": text}
+    # (a person has no channel until something was sent to them)
+    done["channels" if channel[0] in "UW" else "channel_id"] = channel
     if thread:
         done["thread_ts"] = thread
     ask("files.completeUploadExternal", json=done)
@@ -234,7 +236,7 @@ def _matrix(job: Job) -> None:
             return _answer(r)
         got = _data(r)
         code = str(got.get("errcode") or "")
-        cause = {"M_UNKNOWN_TOKEN": "token", "M_MISSING_TOKEN": "token",
+        cause = {"M_UNKNOWN_TOKEN": "expired", "M_MISSING_TOKEN": "token",
                  "M_NOT_FOUND": "channel", "M_FORBIDDEN": "invite",
                  "M_INVALID_PARAM": "channel" if "/join/" in path else "",
                  "M_LIMIT_EXCEEDED": "busy", "M_TOO_LARGE": "large"}.get(
@@ -394,7 +396,7 @@ def _homeassistant(job: Job) -> None:
         except ValueError:
             raise Fail("odd", again=False)
         return
-    raise Fail({401: "token", 400: "action", 404: "action"}.get(
+    raise Fail({401: "token", 400: "action", 404: "address"}.get(
         r.status_code, ""), r.status_code, str(_data(r).get("message") or ""))
 
 

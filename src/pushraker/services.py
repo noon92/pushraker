@@ -43,7 +43,7 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlparse
 
-from . import applite, i18n, mqtt
+from . import addresses, applite, i18n, mqtt
 
 SCHEMA = "psvc"
 OTHER = "apprise"
@@ -83,19 +83,24 @@ RX_SECRET = {
     "matrix": re.compile(r"[\x21-\x7e]{8,2000}"),
     "homeassistant": re.compile(r"[A-Za-z0-9_.-]{20,1000}"),
     "bark": re.compile(r"[A-Za-z0-9_-]{4,64}")}
-RX_PHONE = re.compile(r"\+\d{6,15}")
+RX_PHONE = re.compile(r"\+[0-9]{6,15}")
 RX_USER = {"signal": RX_PHONE}
 RX_LOGIN = re.compile(r"[^\x00-\x1f\x7f]{0,500}")
-RX_SLACK_ID = re.compile(r"[CGD][A-Z0-9]{6,20}")
+# (U and W: a person, who gets it as a direct message)
+RX_SLACK_ID = re.compile(r"[CGDUW][A-Z0-9]{6,20}")
 RX_SLACK_LINK = re.compile(
     r"https://[a-z0-9.-]+\.slack\.com/archives/([CGD][A-Z0-9]{6,20})/"
     r"p(\d{10})(\d{6})(?:\?(\S*))?", re.I)
-_ROOM = r"[!#][^\s/?]+"
-RX_ROOM = re.compile(_ROOM)
-RX_ROOM_LINK = re.compile(r"https://matrix\.to/#/(" + _ROOM
-                          + r")(?:/(\$[^\s/?]+))?/?(?:\?\S*)?")
-RX_SIGNAL_TO = re.compile(r"\+\d{6,15}|group\.[A-Za-z0-9+/=_-]{8,200}|"
-                          r"[A-Za-z_]\w{2,31}\.\d{2,9}")
+# (a name can have anything but a colon in it. Without a server only a
+# room's ID, of a room version 12)
+RX_ROOM = re.compile(r"#[^:\x00-\x1f\x7f]+:\S+|![^\s\x00]+")
+# Each part of it percent-encoded, or as it is
+RX_ROOM_LINK = re.compile(
+    r"https://(?:matrix\.to|app\.element\.io)/#/(?:room/)?"
+    r"((?:[!#]|%21|%23)[^\s/?]+)(?:/((?:\$|%24)[^\s?]+?))?/?(?:\?\S*)?", re.I)
+RX_SIGNAL_TO = re.compile(r"\+[0-9]{6,15}|group\.[A-Za-z0-9+/=_-]{8,200}|"
+                          r"[A-Za-z_][A-Za-z0-9_]{2,31}\.[0-9]{2,9}|"
+                          r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 RX_ACTION = re.compile(r"(?:notify\.)?[a-z0-9_]{1,120}")
 MAX_TO = 5
 RX_MENTION = {
@@ -109,6 +114,9 @@ RX_MENTION = {
 # its text's key; {service} isn't in them: the line they are in names it
 CAUSES = {
     "token": "srv.svc.why.token",
+    "expired": "srv.svc.why.expired",
+    "address": "srv.svc.why.address",
+    "thread": "srv.svc.why.thread",
     "login": "srv.svc.why.login",
     "certificate": "srv.svc.why.certificate",
     "scope": "srv.svc.why.scope",
@@ -124,8 +132,9 @@ CAUSES = {
     "moved": "srv.svc.why.moved",
     "odd": "srv.svc.why.odd"}
 # Those that waiting doesn't put right: not tried again
-FINAL = frozenset(("token", "login", "certificate", "scope", "channel", "join", "invite", "number",
-                   "recipient", "action", "device", "moved"))
+FINAL = frozenset(("token", "expired", "address", "thread", "login",
+                   "certificate", "scope", "channel", "join", "invite",
+                   "number", "recipient", "action", "device", "moved"))
 NO_PICTURE = "sent without the picture"
 
 
@@ -142,6 +151,11 @@ def cause_of(messages: Sequence[str]) -> str:
             if text.endswith(": " + said):
                 return said
     return ""
+
+
+def cause(name: str) -> str:
+    """A reason as it is logged (cause_of finds it after a colon)."""
+    return i18n.t(CAUSES[name], i18n.ENGLISH)
 
 
 def no_picture(messages: Sequence[str]) -> bool:
@@ -283,12 +297,93 @@ def slack_channel(to: str) -> Tuple[str, str]:
 
 def matrix_room(to: str) -> Tuple[str, str]:
     """(room, the thread's first message) of a room or a matrix.to link."""
-    m = RX_ROOM_LINK.fullmatch(unquote(to))
-    return (m.group(1), m.group(2) or "") if m else (to, "")
+    m = RX_ROOM_LINK.fullmatch(to)
+    return (unquote(m.group(1)), unquote(m.group(2) or "")) if m \
+        else (to, "")
 
 
 def people(to: str) -> List[str]:
     return [x.strip() for x in to.split(",") if x.strip()]
+
+
+def tidy(kind: str, field: str, text: str) -> str:
+    """settings.tidy_field, for the types here: what was pasted, as the
+    service wants it."""
+    if field == "service_mention":
+        m = re.fullmatch(r"<(?:@|!subteam\^|!)([A-Za-z0-9]+)(?:\|[^>]*)?>", text)
+        text = m.group(1) if m else text.lstrip("@")
+        return text.lower() if text.lower() in (
+            "here", "channel", "everyone") else text
+    if field == "secret":
+        if kind == "bark":
+            # (the app shows the whole address: https://api.day.app/<key>/)
+            m = re.fullmatch(r"https?://[^/\s]+/([A-Za-z0-9_-]{4,64})(?:/\S*)?",
+                             text)
+            return m.group(1) if m else text
+        if kind == OTHER:
+            return native_address(text)
+        return text
+    if field == "service_server":
+        return re.sub(r"(?i)^(https?://api\.day\.app)/.*", r"\1", text)
+    if kind == "slack":
+        m = re.fullmatch(r"https://(?:app\.slack\.com/client/T[A-Z0-9]+|"
+                         r"[a-z0-9.-]+\.slack\.com/archives)/"
+                         r"([CGD][A-Z0-9]{6,20})/?(?:\?\S*)?", text, re.I) or \
+            re.fullmatch(r"<[#@]([A-Z0-9]+)(?:\|[^>]*)?>", text)
+        return m.group(1).upper() if m else text
+    if kind == "matrix":
+        m = re.fullmatch(r"matrix:(r|roomid)/([^\s?/]+)(?:\?\S*)?", text)
+        return ("#" if m.group(1) == "r" else "!") + unquote(m.group(2)) \
+            if m else text
+    if kind == "signal":
+        # (one a line, or with a ; between them)
+        out = []
+        for x in re.split(r"[,;]", text):
+            x = x.strip()
+            if re.fullmatch(r"\+[\s\d().-]+", x):
+                x = re.sub(r"[\s().-]", "", x)
+            elif re.fullmatch(r"[0-9A-Fa-f-]{36}", x):
+                x = x.lower()
+            out += [x] if x else []
+        return ", ".join(out)
+    if kind == "homeassistant":
+        # (Home Assistant looks its actions up in lower case)
+        return text.lower()
+    return text
+
+
+# A service's own link, and the file of Apprise's that reads it: only
+# those that Pushraker has no type of its own for
+NATIVE = (
+    (re.compile(r"(?i)https://[a-z0-9_.-]+\.(?:logic\.azure\.[a-z]{2,12}|"
+                r"(?:power|apps)platform(?:\.[a-z0-9-]{2,24}){1,3})[:/]"),
+     "workflows"),
+    (re.compile(r"(?i)https://chat\.googleapis\.com/"), "gchat"))
+
+
+def native_address(text: str) -> str:
+    """The Apprise address of a link as the service gives it (Microsoft
+    Teams, Google Chat), as Apprise reads it. Another: as it is."""
+    kind = next((k for rx, k in NATIVE if rx.match(text)), "")
+    if not kind or not applite.has(kind):
+        return text
+    # (what Apprise logs about it can hold the link)
+    was, log.disabled = log.disabled, True
+    try:
+        # (its own service asked, not every one there is, which would load
+        # them all)
+        service = applite.service(kind)
+        found = service.parse_native_url(text)
+        out = str(service(**found).url(privacy=False)) if found else ""
+    except Exception:
+        out = ""
+    finally:
+        log.disabled = was
+    if "://" not in out or out.startswith("http"):
+        return text
+    # (Pushraker chooses this one itself: row_url)
+    out = re.sub(r"(?<=[?&])overflow=[^&]*&?", "", out)
+    return out.rstrip("?&")
 
 
 # ---- checking the settings ------------------------------------------------
@@ -297,8 +392,7 @@ def channel_ok(kind: str, to: str) -> bool:
     if kind == "slack":
         return bool(RX_SLACK_ID.fullmatch(to) or RX_SLACK_LINK.fullmatch(to))
     if kind == "matrix":
-        return bool(RX_ROOM.fullmatch(to)
-                    or RX_ROOM_LINK.fullmatch(unquote(to)))
+        return bool(RX_ROOM.fullmatch(matrix_room(to)[0]))
     if kind == "signal":
         all_ = people(to)
         return 0 < len(all_) <= MAX_TO and all(
@@ -365,16 +459,17 @@ def check_address(address: str) -> str:
     return ""
 
 
-def problem(v: Dict[str, Any], server_ok: Callable[[str], bool]
+def problem(v: Dict[str, Any], server: Callable[[str], str]
             ) -> Optional[Tuple[str, str]]:
     """The first of what's wrong with a destination's settings, or None."""
-    return next(iter(problems(v, server_ok)), None)
+    return next(iter(problems(v, server)), None)
 
 
-def problems(v: Dict[str, Any], server_ok: Callable[[str], bool]
+def problems(v: Dict[str, Any], server: Callable[[str], str]
              ) -> List[Tuple[str, str]]:
     """All that's wrong with a destination's settings, one a field: (text,
-    field). v: settings.view; tidied in place."""
+    field). v: settings.view; tidied in place. server: an address as it is
+    stored, "" when it isn't one."""
     t = v["provider"]
     if t == OTHER:
         why = check_address(v["secret"]) if v["secret"] else \
@@ -397,10 +492,15 @@ def problems(v: Dict[str, Any], server_ok: Callable[[str], bool]
         if v["service_user"] and not v["secret"]:
             # (one restored from a backup: a backup has no passwords)
             out.append((i18n.t("srv.svc.bad.login.password"), "secret"))
-    elif t in SERVERS and not (t in PUBLIC and not v["service_server"]) \
-            and not server_ok(v["service_server"]):
-        out.append((i18n.t("srv.svc.bad.server", service=label,
-                           example=EXAMPLES[t]), "service_server"))
+    elif t in SERVERS and not (t in PUBLIC and not v["service_server"]):
+        at = server(v["service_server"])
+        if at:
+            v["service_server"] = at
+        elif addresses.has_login(v["service_server"]):
+            out.append((i18n.t("srv.set.dest.login"), "service_server"))
+        else:
+            out.append((i18n.t("srv.svc.bad.server", service=label,
+                               example=EXAMPLES[t]), "service_server"))
     if t in USERS:
         if t == "signal":
             v["service_user"] = re.sub(r"[\s().-]", "", v["service_user"])
@@ -433,7 +533,7 @@ def channel_problem(t: str) -> str:
     if t == "signal":
         return i18n.t("srv.svc.bad.channel.signal", max=MAX_TO)
     if t == "mqtt":
-        return i18n.t("srv.svc.bad.channel.mqtt")
+        return i18n.t("srv.svc.bad.channel.mqtt", max=mqtt.TOPIC_MAX)
     return i18n.t("srv.svc.bad.channel.homeassistant")
 
 

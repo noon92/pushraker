@@ -42,7 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-from . import compat, i18n
+from . import compat, i18n, services
 
 API = "https://discord.com/api/v10"
 USER_AGENT = ("DiscordBot (https://github.com/paxx12-snapmaker-u1/"
@@ -59,6 +59,7 @@ TEXT_MAX = 4096
 # Error codes: https://discord.com/developers/docs/topics/opcodes-and-status-codes
 CANNOT_DM = 50007
 UNKNOWN_WEBHOOK = 10015
+NEEDS_THREAD = 220001
 SUPPRESS_NOTIFICATIONS = 1 << 12
 FIELD_VALUE_MAX = 1024
 # The status card: each printer state's sign, text (its key: i18n.py) and
@@ -338,7 +339,9 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
     if qsd.get("name") and not re.search("clyde|discord", qsd["name"], re.I):
         payload["username"] = qsd["name"][:80]
     try:
-        r = _post(f"{API}/webhooks/{hook_id}/{token}?wait=true", {},
+        thread = "".join(re.findall("[0-9]", qsd.get("thread", "")))
+        r = _post(f"{API}/webhooks/{hook_id}/{token}?wait=true"
+                  + (f"&thread_id={thread}" if thread else ""), {},
                   payload, attach)
     except requests.RequestException as e:
         log.warning("Discord: could not connect (%s)", _why(e))
@@ -351,7 +354,9 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
                     "wrong; copy it again from the channel's Integrations "
                     "settings (error=%d)", r.status_code)
     else:
-        log.warning("Discord: error=%d, %s", r.status_code, msg or "error")
+        log.warning("Discord: error=%d: %s", r.status_code,
+                    services.cause("thread")
+                    if code == NEEDS_THREAD else msg or "error")
     return False
 
 

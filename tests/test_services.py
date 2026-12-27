@@ -516,7 +516,7 @@ def t_settings():
                   and st.dest_secrets(got)["d1.secret"] == d["secret"])
         if field:
             for bad in ("no way", "https://example.com/x y") \
-                    if kind != "mqtt" else ("a/#", "/a"):
+                    if kind != "mqtt" else ("a/#", "$SYS/a"):
                 w = st.validate(dict(enabled=True, destinations=[page],
                                      dest_channels={"d1": bad}),
                                 st.defaults("U1"), ENV)["destinations"][0]

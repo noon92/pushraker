@@ -68,7 +68,7 @@ def view(d):
 
 def problem(d):
     v = view(d)
-    return services.problem(v, st._server_ok), v
+    return services.problem(v, st.addresses.server), v
 
 
 def url(d, prio="high"):
@@ -100,8 +100,8 @@ def test_settings():
         check(f"{typed!r} isn't a broker's address", wrong is not None
               and wrong[1] == "service_server", wrong)
     for topic, good in (("printers", True), ("a/b c/d", True), ("a/+", False),
-                        ("a/#", False), ("$SYS/x", False), ("/a", False),
-                        ("a/", False), ("a" * 300, False)):
+                        ("a/#", False), ("$SYS/x", False), ("/a", True),
+                        ("a/", True), ("a" * 300, False)):
         check(f"topic {topic[:12]}: {'fine' if good else 'said'}",
               services.channel_ok("mqtt", topic) == good)
     check("no login needed", problem(dest("h", service_user="",

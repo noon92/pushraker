@@ -124,6 +124,13 @@ except Exception as e:
     logging.warning("[pushraker] Discord unavailable: %s", e)
     discord = None  # type: ignore
 
+try:
+    # Registers pjson://: a webhook's address exactly as it was entered
+    from . import webhooksend
+except Exception as e:
+    logging.warning("[pushraker] own webhook sender unavailable: %s", e)
+    webhooksend = None  # type: ignore
+
 from . import answers
 from . import arrived as arrivedmod
 
@@ -1528,7 +1535,7 @@ APPRISE_SOURCES = (("discord.py", "discord"),
                    ("email", "email"), ("ntfy", "ntfy"),
                    ("gotify", "gotify"), ("pushover", "pushover"),
                    ("telegram", "telegram"), ("discord", "discord"),
-                   ("json", "webhook"))
+                   ("json", "webhook"), ("webhooksend.py", "webhook"))
 SMTP_PHRASES = {421: "server busy", 450: "mailbox busy", 451: "server busy",
                 530: "login required", 534: "login rejected",
                 535: "login rejected", 550: "rejected", 553: "rejected",
@@ -2686,7 +2693,7 @@ class PushNotifications:
                            "gotifys": "gotify",
                            "tgram": "telegram", "discordwh": "discord",
                            "discorddm": "discord", "json": "webhook",
-                           "jsons": "webhook"}.get(
+                           "jsons": "webhook", "pjson": "webhook"}.get(
                     channel, channel)
                 image = image or kind
                 dests.append(Destination(channel, ap, email, dname, url))
@@ -6306,7 +6313,8 @@ class PushNotifications:
                 raise self.server.error(targets["email"], 400)
             on = cfgmod.view(dict(s, enabled=True),
                              dict(dest[targets["email_dest"]], enabled=True))
-            if not cfgmod.RX_EMAIL.fullmatch(to):
+            to = cfgmod.addresses.email(to)
+            if not to:
                 raise self.server.error(i18n.t(
                     "srv.cmp.file.to_notification"
                     if what_kind == "notification"
@@ -7137,7 +7145,7 @@ class PushNotifications:
                         srv.socket_read_timeout, SEND_READ_TIMEOUT)
                 channel = services.kind_of(url) or (
                     "email" if url.startswith("mailto") else
-                    "webhook" if url.startswith("json") else
+                    "webhook" if url.startswith(("json", "pjson")) else
                     {"pntfy": "ntfy", "ntfys": "ntfy"}.get(
                         url.split(":", 1)[0], url.split(":", 1)[0]))
                 mine = AppriseLog.tag(ap)
@@ -10472,6 +10480,10 @@ class PushNotifications:
                                 seconds=f"{SNAPSHOT_TOTAL:.0f}")
         except Exception as e:
             why = str(e)
+            if getattr(e, "code", 0) == 401:
+                # (it did answer. Only the plain kind of login is sent, not
+                # Digest, which some makers' cameras ask for)
+                return None, i18n.t("srv.cmp.cam.login")
             if secret:
                 why = why.replace(secret, "…")
             if "@" in url.split("://", 1)[-1].partition("/")[2] or \

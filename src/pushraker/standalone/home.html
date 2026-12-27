@@ -141,7 +141,7 @@
                 <span class="pr-status" id="hm-scanmsg" role="status"></span>
             </div>
             <div class="nt-grid" style="margin:12px 0 0">
-                <div class="nt-field"><label for="hm-addr">[[t:home.add.ip]]</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>[[t:home.add.test]]</button></div></div>
+                <div class="nt-field"><label for="hm-addr">[[t:home.add.ip]]</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>[[t:home.add.test]]</button></div></div>
                 <div class="nt-field"><label for="hm-harness">[[t:home.add.harness]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.harness.tip]]" aria-label="[[t:home.info]]">?</button></label><select class="nt-input" id="hm-harness"></select></div>
                 <input type="hidden" id="hm-kind" value="">
                 <div class="nt-field"><label for="hm-name">[[t:home.add.name]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.name.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-name" maxlength="60" placeholder="[[t:home.add.name.example]]" style="font-family:inherit"></div>
@@ -1192,15 +1192,15 @@ async function warnings() {
 // IP addresses only (a port may follow)
 function ipOk(a) {
     const portOk = p => p === undefined || (+p >= 1 && +p <= 65535);
-    let m = a.match(/^((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?::(\d{1,5}))?$/);
+    let m = a.match(/^((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?::(\d{1,5}))?$/);
     if (m) return portOk(m[2]);
     m = a.match(/^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$/);
     if (m) return m[1].includes(':') && portOk(m[2]);
     return /^[0-9a-fA-F:]+$/.test(a) && a.split(':').length > 2;
 }
-// The address typed: also one copied from the browser (http://.../), and
-// localhost, this computer
-const typedAddr = () => el('hm-addr').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^localhost(?=$|:)/i, '127.0.0.1');
+// The address typed: also one copied from the browser (http://.../), with
+// what a copy brings along unseen, and localhost, this computer
+const typedAddr = () => el('hm-addr').value.replace(/[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').replace(/^https?:\/\//i, '').replace(/[\/?#].*$/, '').replace(/\.$/, '').replace(/^localhost(?=$|:)/i, '127.0.0.1');
 const auth = () => ({kind: el('hm-kind').value === 'marlin' ? 'marlin' : '', address: typedAddr(), api_key: (el('hm-kind').value === 'marlin' ? el('hm-okey') : el('hm-key')).value.trim(), username: el('hm-user').value.trim(), password: el('hm-pass').value, prusa_password: el('hm-kind').value === 'prusa' ? el('hm-ppass').value.trim() : ''});
 function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
 // Add printer's own check: everything missing or wrong for this kind of
@@ -1211,8 +1211,11 @@ function addOk(...wrong) {
     wrong.filter(Boolean).forEach(([id, text]) => Fields.mark(el(id), text));
     return !Fields.go(el('hm-new'));
 }
-const RX_IPV4 = /^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-const nameTaken = name => state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase());
+const RX_IPV4 = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+// (as settings.tidy_name and same_name)
+const tidyName = v => { const s = v.replace(/[\u202a-\u202e\u2066-\u2069\ud800-\udfff]/gu, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim(); return /^[\s\u00ad\u200b-\u200f\u2060-\u206f\ufe00-\ufe0f\ufeff\u3164]*$/.test(s) ? '' : s; };
+const plainName = n => n.normalize('NFC').toUpperCase().toLowerCase();
+const nameTaken = name => state.printers.concat(pending).some(p => plainName(p.name) === plainName(name));
 const takenBad = name => nameTaken(name) && ['hm-name', T('home.add.taken', {name})];
 function addWrong(kind, address, typed) {
     const v = id => el(id).value.trim();
@@ -1305,12 +1308,7 @@ async function addPrusa(address, typed) {
     if (!addOk(takenBad(name))) return;
     pending.push({kind: 'prusa', address, prusa_password: key, name, model, harness: picked || r.harness || '', macros: false});
     addMsg('');
-    showDetected(null);
-    harnessPicked = false;
-    for (const id of ['hm-addr', 'hm-name', 'hm-ppass']) el(id).value = '';
-    setKind('');
-    fillPick();
-    render(); dirty();
+    addedOne('hm-ppass');
 }
 // Marlin: OctoPrint's address and API key
 function addMarlin(address, typed) {
@@ -1495,7 +1493,13 @@ el('hm-test').onclick = async () => {
         return r.key_ok === false ? addOk(['hm-okey', r.error || T('home.add.need.octoprint.key')]) : r.key_ok ? addMsg(TH('home.add.octoprint.ok'), '') : el('hm-okey').focus();
     }
     nameFound(r.model);
-    if (r.login) { el('hm-auth').open = true; addMsg(TH('home.add.need.login'), 'warn'); }
+    if (r.login) {
+        el('hm-auth').open = true;
+        // (one was typed: that it is wrong, not that one is needed)
+        const key = el('hm-key').value.trim(), user = el('hm-user').value.trim();
+        if (r.error && (key || user && el('hm-pass').value)) addOk([key && !user ? 'hm-key' : 'hm-pass', r.error]);
+        else addMsg(TH('home.add.need.login'), 'warn');
+    }
     showDetected(r);
     if (r.kind === 'elegoo') elegooFound(r);
     if (r.kind === 'anycubic') setKind('anycubic');
@@ -1508,12 +1512,17 @@ function elegooFound(r) {
 }
 // Add printer: checks it answers, then lists it to be added on Save & Apply
 el('hm-add').onclick = async () => {
-    const address = typedAddr(), typed = el('hm-name').value.trim();
+    const address = typedAddr(), typed = tidyName(el('hm-name').value);
     // One printer, once: not at an address already added or waiting to be
     // (the same IP and port: Klipper instances on one machine differ by port)
     // (a typed address without a port matches any port on that machine;
     // OctoPrint beside a Klipper printer's Moonraker is another printer)
-    const where = u => (u || '').replace(/^\w+:\/\//, '').replace(/\/.*$/, '').toLowerCase().split(':');
+    // (fd00::5 as it is, or [fd00::5]:7125)
+    const where = u => {
+        const a = (u || '').replace(/^\w+:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+        const m = a.split(':').length > 2 && a[0] !== '[' ? [a, a] : /^(\[[^\]]*\]|[^:]*)(?::(\d+))?/.exec(a);
+        return [m[1].replace(/^\[|\]$/g, ''), m[2]];
+    };
     const [h0, p0] = where(address);
     const kind = el('hm-kind').value || 'moonraker';
     const dup = [...state.printers.map(p => [p.name, where(p.url), thing(p)]), ...pending.map(q => [q.name, where(q.address || q.url), thing(q)])]
@@ -1538,7 +1547,9 @@ el('hm-add').onclick = async () => {
     try { r = await look(TH('home.add.checking'), () => api('/api/probe', 'POST', auth())); }
     catch (e) { if (!e.message) return; return addMsg('' + esc(e.message)); }
     if (!r.found) return addMsg('' + esc(r.error || T('home.add.nothing')));
-    if (r.kind === 'bambu' && !harnessPicked) {
+    // (a harness chosen for another kind of printer isn't this one's)
+    if (harnessPicked && (el('hm-harness').selectedOptions[0] || {dataset: {}}).dataset.conn !== (r.kind || 'moonraker')) harnessPicked = false;
+    if (r.kind === 'bambu') {
         // A Bambu Lab printer after all: its access code is needed
         setKind('bambu');
         el('hm-serial').value = r.serial || '';
@@ -1559,7 +1570,7 @@ el('hm-add').onclick = async () => {
         addOk(['hm-ppass', T('home.add.need.prusa.password')]);
         return;
     }
-    if (r.kind === 'marlin' && !harnessPicked) {
+    if (r.kind === 'marlin') {
         // OctoPrint after all: its API key is needed
         setKind('marlin');
         showDetected(r);
@@ -1618,7 +1629,7 @@ function fillPick() {
     el('hm-pick').innerHTML = live.length
         ? `<option value="" disabled selected hidden>${TH('home.add.pick.found')}</option>` +
           // Every one alike: the model (or what's known), then its address
-          live.map(([f, i]) => `<option value="${i}">${TH('home.add.pick.entry', {printer: f.model || (f.login ? T('home.add.pick.login', {name: f.hostname || T('home.add.pick.printer')}) : f.objects ? T('home.add.pick.unknown', {name: f.hostname || T('home.add.pick.klipper')}) : T('home.add.pick.stopped', {name: f.hostname || T('home.add.pick.printer')})), address: f.kind === 'marlin' ? shortUrl(f.url) : f.address})}</option>`).join('') +
+          live.map(([f, i]) => `<option value="${i}">${TH('home.add.pick.entry', {printer: f.model || (f.kind === 'prusa' ? T('home.add.pick.prusa') : f.login ? T('home.add.pick.login', {name: f.hostname || T('home.add.pick.printer')}) : f.objects ? T('home.add.pick.unknown', {name: f.hostname || T('home.add.pick.klipper')}) : T('home.add.pick.stopped', {name: f.hostname || T('home.add.pick.printer')})), address: f.kind === 'marlin' ? shortUrl(f.url) : f.address})}</option>`).join('') +
           `<option value="manual">${TH('home.add.pick.manual')}</option>`
         : `<option value="manual">${TH('home.add.pick.manual')}</option>`;
     el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">${scanRange ? TH('home.add.pick.range', {range: scanRange}) : TH('home.add.pick.range.none')}</option>`);
@@ -2429,7 +2440,11 @@ function fieldsOk(why, mark) {
         const mb = Number(el('hm-debug-mb').value);
         Fields.mark(el('hm-debug-mb'), dbgMbChanged() && !(Number.isInteger(mb) && mb >= 10 && mb <= 5000) ? T('home.logging.size.bad') : '', {at: el('hm-debug-mb').closest('.ab-mb')});
     }
-    const bad = [!addrCheck() && ['hm-own-addr', addrError(el('hm-own-addr').value)],
+    // (a printer typed in and not added would be gone after the save)
+    const typedIn = el('hm-addr') && !!el('hm-addr').value.trim();
+    Fields.mark(el('hm-addr'), typedIn ? T('home.add.not_added') : '');
+    const bad = [typedIn && ['hm-addr', T('home.add.not_added')],
+        !addrCheck() && ['hm-own-addr', addrError(el('hm-own-addr').value)],
         portChanged && !portCheck() && ['hm-port', T('home.general.port.bad')],
         noPw && ['hm-pw', T('home.ready.password')],
         !EMBED && el('hm-debug-mb') && el('hm-debug-mb').classList.contains('nt-live-bad') && ['hm-debug-mb', T('home.logging.size.bad')],

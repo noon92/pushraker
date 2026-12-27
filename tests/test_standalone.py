@@ -139,8 +139,9 @@ class FakeMoonraker:
         body = await request.json()
         if body.get("username") == "robin" and body.get("password") == "pw":
             return web.json_response({"result": {"token": "TOKEN"}})
-        return web.json_response({"error": {"message": "Invalid"}},
-                                 status=401)
+        # (what the real one answers to a wrong password: 400)
+        return web.json_response({"error": {"message": "Bad Request"}},
+                                 status=400)
 
     async def h_oneshot(self, request):
         if not self.authorised(request):
@@ -323,9 +324,14 @@ class FakeMoonraker:
                                     "params": params})
 
 
-async def add_printer(client, **body):
+async def apply_printers(client, printers):
+    """POST /api/apply (Save & Apply), then the job to its end."""
+    return await add_printer(client, _path="/api/apply", printers=printers)
+
+
+async def add_printer(client, _path="/api/printers", **body):
     """POST /api/printers, then the job to its end: (status, job)."""
-    r = await client.post("/api/printers", json=body)
+    r = await client.post(_path, json=body)
     d = await r.json()
     if r.status != 200:
         return r.status, d
@@ -385,8 +391,8 @@ async def asked_language_test(client, pid):
         "?lang=tlh", "", "?lang=tlh", "")))
     check("...two pages at once: each its own",
           both == [klingon, english] * 2, both)
-    r = await client.post("/api/apply?lang=tlh", json={"printers": [
-        {"name": "", "address": "x"}]})
+    r = await client.post("/api/printers?lang=tlh", json={
+        "name": "", "address": "x"})
     said = (await r.json())["error"]["message"]
     check("...a request that changes something: in Pushraker's own "
           "language, which stays what it was",

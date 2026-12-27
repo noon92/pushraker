@@ -42,6 +42,7 @@ import socket
 import tempfile
 import threading
 import time
+import unicodedata
 import zlib
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
@@ -49,7 +50,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import diskroom, door, wholefile
+from .. import addresses, diskroom, door, wholefile
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -931,7 +932,7 @@ class Host:
 
     def name_taken(self, name: str, but: str = "") -> bool:
         """Whether a printer other than `but` (an id) has this name."""
-        return any(self._name_of(c).casefold() == name.casefold()
+        return any(cfgmod.same_name(self._name_of(c), name)
                    for c in self.conf["printers"] if c.get("id") != but)
 
     def _check_free(self, name: str, url: str) -> None:
@@ -1963,10 +1964,10 @@ class Host:
               "prusa": ("password", r"\S{1,64}"),
               "octoprint": ("api_key", r"[\x21-\x7e]{8,200}"),
               "key": ("api_key", r"[\x21-\x7e]{1,200}"),
-              "user": ("password", r"[^\x00-\x1f]{1,200}")}
+              "user": ("password", r"(?s).{1,1000}")}
 
     async def _new_login_refused(self, p: Printer, kind: str,
-                             word: str) -> str:
+                                 word: str, user: str = "") -> str:
         """Why the printer refuses this new code, key or password, asked
         before it is stored; "": it takes it, it doesn't answer now, or
         only its own connection can tell (Bambu Lab, Elegoo)."""
@@ -1992,7 +1993,7 @@ class Host:
             try:
                 await self._auth_headers({
                     "address": scan.address_of(at), "password": word,
-                    "username": p.conf.get("username")})
+                    "username": user or p.conf.get("username")})
             except ValueError:
                 return i18n.t("srv.host.printer.login.user")
         return ""
@@ -2016,8 +2017,16 @@ class Host:
         added already (its General tab, on Save & Apply): one that the
         printer refuses isn't kept. The stored one is never given out."""
         p = self._printer(request)
-        word = str((await request.json()).get("login") or "")
+        body = await request.json()
+        word = str(body.get("login") or "")
         kind = p.login()
+        # A Moonraker user's name, changed or (empty) no login any more
+        user = str(body.get("user", p.conf.get("username") or "")).strip() \
+            if kind == "user" else ""
+        if kind == "user" and not user:
+            return await self._no_login(p)
+        if kind == "user" and not word:
+            word = str(p.conf.get("password") or "")
         if kind != "user" or not word.strip():
             # (a password stays as it was typed)
             word = word.strip()
@@ -2029,27 +2038,59 @@ class Host:
         field, like = self.LOGINS[kind]
         if not re.fullmatch(like, word):
             return no(i18n.t("srv.host.printer.login.bad"))
-        why = await self._new_login_refused(p, kind, word)
+        why = await self._new_login_refused(p, kind, word, user)
         if why:
             return no(why)
         was = p.conf.get(field) or ""
-        p = await self._again(p.id, **{field: word})
+        p = await self._again(p.id, **dict(
+            {field: word}, **({"username": user} if user else {})))
         up = p.client.connected
-        for _ in range(100):
-            # (its first try over, one way or the other)
-            if up.is_set() or p.client.last_error:
-                break
-            await asyncio.sleep(.2)
-        said = p.client.last_error or ""
+        said = await self._first_try(p)
         if not up.is_set() and kind in ("bambu", "cc2") and \
                 "refused the access code" in i18n.in_english(said):
             if was and was != word:
                 await self._again(p.id, **{field: was})
             return no(i18n.t("srv.host.printer.login.code"))
+        return self._login_line(p, said)
+
+    @staticmethod
+    async def _answered(p: Printer) -> None:
+        """Until a printer just added is connected. Raises TimeoutError at
+        once when it refuses its access code: waiting changes nothing."""
+        while not p.client.connected.is_set():
+            if "refused the access code" in i18n.in_english(
+                    p.client.last_error or ""):
+                raise asyncio.TimeoutError
+            await asyncio.sleep(.2)
+
+    @staticmethod
+    async def _first_try(p: Printer) -> str:
+        """A printer just reconnected: until its first try is over, one way
+        or the other. Why it isn't connected, "" when it is."""
+        for _ in range(100):
+            if p.client.connected.is_set() or p.client.last_error:
+                break
+            await asyncio.sleep(.2)
+        return p.client.last_error or ""
+
+    @staticmethod
+    def _login_line(p: Printer, said: str) -> web.Response:
         return web.json_response({"line": i18n.t(
-            "srv.host.printer.login.connected") if up.is_set() else i18n.t(
+            "srv.host.printer.login.connected")
+            if p.client.connected.is_set() else i18n.t(
                 "srv.host.printer.login.waiting", error=said or i18n.t(
                     "srv.host.printer.login.trying"))})
+
+    async def _no_login(self, p: Printer) -> web.Response:
+        """The user name emptied: the printer is reached without a login,
+        if it takes that."""
+        r = await scan.probe(self.session, scan.address_of(
+            str(p.conf["url"])), {})
+        if r.get("login"):
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.printer.login.needed")}}, status=400)
+        p = await self._again(p.id, username="", password="")
+        return self._login_line(p, await self._first_try(p))
 
     async def h_same(self, request: web.Request) -> web.Response:
         """"It's the same printer" (its General tab): what answers at its
@@ -2969,7 +3010,10 @@ class Host:
 
     async def _auth_headers(self, body: Dict[str, Any]) -> Dict[str, str]:
         """A connection test's login: an API key, or a user's token."""
-        key = str(body.get("api_key") or "").strip()
+        key = addresses.seen(body.get("api_key"))
+        if key and not re.fullmatch(self.LOGINS["key"][1], key):
+            # (letters no key has: Moonraker's answer to one says nothing)
+            raise ValueError(i18n.t("srv.host.add.key.wrong"))
         user = str(body.get("username") or "").strip()
         if user and body.get("kind") != "marlin":
             urls = scan.base_urls(str(body.get("address") or ""))
@@ -2982,7 +3026,7 @@ class Host:
                     await c.login()
                     return c.headers()
                 except mr.RpcError as e:
-                    if e.code in (401, 403):
+                    if e.code in (400, 401, 403):
                         raise ValueError(i18n.t(
                             "srv.host.add.login.wrong")) from None
                 except Exception:
@@ -3094,6 +3138,11 @@ class Host:
         return web.json_response({"job": jid})
 
     def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
+        for key in ("access_code", "serial"):
+            # (full-width digits, and what a copy brings along unseen)
+            if body.get(key):
+                body[key] = unicodedata.normalize(
+                    "NFKC", addresses.seen(body[key]))
         name = cfgmod.clean_name(body.get("name"))
         address = scan.bare(body.get("address") or body.get("url"))
         if not name or not scan.is_ip_address(address):
@@ -3120,6 +3169,10 @@ class Host:
             if not re.fullmatch(r"[\x21-\x7e]{8,200}", str(
                     body.get("api_key") or "").strip()):
                 return i18n.t("srv.host.add.octoprint.need")
+        if not body.get("kind") and body.get("api_key") and \
+                not re.fullmatch(self.LOGINS["key"][1],
+                                 addresses.seen(body.get("api_key"))):
+            return i18n.t("srv.host.add.key.wrong")
         if body.get("kind") == "prusa" and not re.fullmatch(
                 r"\S{1,64}", str(body.get("prusa_password") or "").strip()):
             return i18n.t("srv.host.add.prusa.need")
@@ -3203,7 +3256,7 @@ class Host:
             harness=chosen if chosen != scan.MARLIN_HARNESS else "")
         say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
-            await asyncio.wait_for(p.client.connected.wait(), 30)
+            await asyncio.wait_for(self._answered(p), 30)
             say(i18n.t("srv.host.add.connected"))
         except asyncio.TimeoutError:
             say(i18n.t("srv.host.add.waiting", error=p.client.last_error
@@ -3242,7 +3295,7 @@ class Host:
             word, harness=chosen if chosen != found else "", kind="prusa")
         say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
-            await asyncio.wait_for(p.client.connected.wait(), 30)
+            await asyncio.wait_for(self._answered(p), 30)
             say(i18n.t("srv.host.add.connected"))
         except asyncio.TimeoutError:
             say(i18n.t("srv.host.add.waiting", error=p.client.last_error
@@ -3284,7 +3337,7 @@ class Host:
                                    harness=chosen, kind="bambu")
         say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
-            await asyncio.wait_for(p.client.connected.wait(), 30)
+            await asyncio.wait_for(self._answered(p), 30)
             say(i18n.t("srv.host.add.connected"))
         except asyncio.TimeoutError:
             say(i18n.t("srv.host.add.waiting", error=p.client.last_error
@@ -3319,7 +3372,7 @@ class Host:
             harness=chosen if chosen != found else "", kind="anycubic")
         say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
-            await asyncio.wait_for(p.client.connected.wait(), 30)
+            await asyncio.wait_for(self._answered(p), 30)
             say(i18n.t("srv.host.add.connected"))
         except asyncio.TimeoutError:
             say(i18n.t("srv.host.add.waiting", error=p.client.last_error
@@ -3351,9 +3404,15 @@ class Host:
                                or i18n.t("srv.host.add.nothing"))
         if r.get("login") and not headers:
             raise RuntimeError(r.get("error"))
+        if r.get("kind") not in (None, "", "moonraker"):
+            # (another kind of printer, which has its own way to be added)
+            raise RuntimeError(i18n.t("srv.host.probe.other"))
         url = r["url"]
         await self.ensure_connector(say)
         found = r.get("harness") or ""
+        if chosen and ((reg.manifest(chosen) or reg.catalog.get(chosen) or {})
+                       .get("connector") or CONNECTOR) != CONNECTOR:
+            chosen = ""         # (a harness for another kind of printer)
         harness = chosen or found
         if found:
             say(i18n.t("srv.host.add.found",
@@ -3420,11 +3479,6 @@ class Host:
         [{"name", "ok", "error", "macros"}]."""
         body = await request.json()
         todo = body.get("printers") or []
-        for b in todo:
-            err = self._check_new(b)
-            if err:
-                return web.json_response({"error": {"message": err}},
-                                         status=400)
 
         async def run(say: Any) -> Any:
             report = []
@@ -3436,6 +3490,10 @@ class Host:
                 item = {"name": name, "ok": False, "error": "",
                         "macros": "skipped"}
                 try:
+                    # (one that can't be added says why itself: the others are)
+                    err = self._check_new(b)
+                    if err:
+                        raise RuntimeError(err)
                     p = await self._add_one(b, say)
                     item["ok"] = True
                     item["id"] = p.id
@@ -4731,6 +4789,8 @@ class Host:
                         # Which box its General tab has for its access
                         # code, key or password (never what is stored)
                         "login": x.login(),
+                        "login_user": str(x.conf.get("username") or "")
+                        if x.login() == "user" else "",
                         "login_saved": bool(x.conf.get("api_key")
                                             or x.conf.get("password")),
                         # Not connected: the harness it will run with,

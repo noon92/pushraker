@@ -174,7 +174,7 @@ async def test_dest_names():
             except st.ConfigError as e:
                 got = e
         check(f"{name}: stored and read as it is", got == name, got)
-    for name in ("x" * 33, "a\nb"):
+    for name in ("x" * 33, "y" * 40):
         try:
             got = st.validate_destinations([dict(
                 st.new_destination("ntfy", "a1"), name=name)], [], {})

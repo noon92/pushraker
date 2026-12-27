@@ -40,10 +40,10 @@ from typing import Any, Dict, Iterable, Optional, Set
 
 log = logging.getLogger(__name__)
 
-# Pushraker's own kinds (ntfy.py, discord.py, services.py), registered by Apprise's
+# Pushraker's own kinds (ntfy.py, discord.py, services.py, webhook.py), registered by Apprise's
 # decorator, which first asks whether the kind is taken: not a reason to
 # load everything
-OWN = {"pntfy", "discordwh", "discorddm", "psvc"}
+OWN = {"pntfy", "discordwh", "discorddm", "psvc", "pjson"}
 
 _lock = threading.RLock()
 _local = threading.local()
@@ -328,6 +328,11 @@ def has(kind: str) -> bool:
     if _installed and not _full:
         return dict.__contains__(_mgr._schema_map, kind) or kind in index()
     return kind in _table()
+
+
+def service(kind: str) -> Any:
+    """The installed Apprise's class for this kind of address, loaded."""
+    return _table()[kind]
 
 
 def usable(kind: str) -> bool:

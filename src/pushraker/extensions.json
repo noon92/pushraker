@@ -677,10 +677,10 @@
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
     "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
-    "client.py": "949d7839336e8c1c01fdf619563ddf48900619448776a1cd923f7d59f7f137d6",
+    "client.py": "9d41a871f89ded6e64b7be6d05c0f01f23bcd53d63079b2bdb0e41812896c783",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
-    "harness.json": "d768658ded8741bf184a7a3bcc29fda47d8ee28f3353e6cbb3f0a25cb849eb4b",
-    "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
+    "harness.json": "12e164b5d99c1a0bbfee9f31241c4fbe5e4f7412b52f7a5385c1547bb07d8d6a",
+    "locales/tlh.po": "b364f9155e0393d5c47a6fb64894470f957a5f2777c942cea200dafcb7962faf",
     "pushraker.cfg": "58de77c4171ee2455674d1727cb978bc04c4b67488f8fdf783a106a796ea4596",
     "shim.py": "dd73654966dd990bd1766332d2e9741fd1d6df6e467bb493cec0c6ed8ed4888c",
     "tornado_http.py": "b6e789bc9d9321dc8a74373498b3038378b41dfdcec2c3ce935b6e0f1b6e04f7",
@@ -690,7 +690,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 164011,
+   "size": 164540,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -698,7 +698,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.44"
+   "version": "1.6.45"
   },
   {
    "connector": "prusa",
@@ -1177,9 +1177,9 @@
    "docs": "plugins.md#obico",
    "experimental": true,
    "files": {
-    "__init__.py": "04f77ce5616e94d0038198514ad939b43942a150642445462d3be5cb8f58686c",
+    "__init__.py": "e241bf0dd8a73e68ef07cf799137bd8f9c4f0d1f352c684c20722d238a514009",
     "locales/tlh.po": "ecf8b53b7771572ab765da066130b7e20f9471a187ece0306dcbd3ec753de4cb",
-    "plugin.json": "5023693c9576834f1e75b34ae559064299c34c33db99582c378f6cc0c346e5f4"
+    "plugin.json": "9ee93f7f312dd50628e6c89eedfcd683fbbb2b4ba9e786cce703434750102ffc"
    },
    "global": true,
    "id": "obico",
@@ -1218,7 +1218,7 @@
    ],
    "requires_pushraker": "0.5.0b2",
    "rows": [],
-   "size": 21401,
+   "size": 21700,
    "translations": {
     "tlh": {
      "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
@@ -1233,7 +1233,7 @@
    },
    "type": "software",
    "url": "https://www.obico.io",
-   "version": "1.1.1"
+   "version": "1.1.2"
   }
  ],
  "ref": "architecture"
