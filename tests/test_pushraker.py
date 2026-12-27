@@ -1493,6 +1493,58 @@ async def test_large_file():
     check("cancelled and started again while its file was being read: the "
           "new print job is followed", waited and c._job_active
           and len(c._job_pauses) == 1, (waited, c._job_active))
+    # ...and another file started, wherever the first one's start was
+    other = os.path.join(GCODES, "Other.gcode")
+    with open(other, "wb") as f:
+        f.write(b"M73\tP0 R7\nG1 X1\n;PAUSE_PRINT\nM601\nG1 X2\nm600\n")
+    wrong = []
+    for at in ("_meta", "_is_by_object", "_sliced_at", "_slicer_settings",
+               "_scan_m73", "_scan_pauses"):
+        gate, held = asyncio.Event(), []
+        own = getattr(c, at)
+
+        async def hold(fn, *a, own=own, gate=gate, held=held):
+            if not held and a[-1:] == ("Large.gcode",) and (
+                    fn == own or fn is own):
+                held.append(fn)
+                await gate.wait()
+            return await real(fn, *a)
+        c.eventloop.run_in_thread = hold
+        first = asyncio.ensure_future(changed(
+            JobEvent.STARTED, {}, ps("printing", "Large.gcode")))
+        await asyncio.sleep(.1)
+        await changed(JobEvent.CANCELLED, {}, ps("cancelled", "Large.gcode"))
+        STATE["print_stats"] = ps("printing", "Other.gcode")
+        await changed(JobEvent.STARTED, {}, STATE["print_stats"])
+        gate.set()
+        await first
+        if not (held and c._job_active and c._job_filename == "Other.gcode"
+                and [m[1] for m in c._job_m73] == [7.]
+                and [(p["offset"], p["kind"]) for p in c._job_pauses]
+                == [(16, "filament change")]):
+            wrong.append((at, bool(held), c._job_filename, c._job_m73,
+                          c._job_pauses))
+    c.eventloop.run_in_thread = real
+    check("...another file started: nothing of the first one's is taken for "
+          "its own", not wrong, wrong)
+    # Cancelled while being read, and nothing after it
+    gates[:] = []
+    c.eventloop.run_in_thread = slow
+    first = asyncio.ensure_future(changed(
+        JobEvent.STARTED, {}, ps("printing", "Large.gcode")))
+    await asyncio.sleep(.1)
+    await changed(JobEvent.CANCELLED, {}, ps("cancelled", "Large.gcode"))
+    gates[0].set()
+    await first
+    c.eventloop.run_in_thread = real
+    check("...cancelled while being read: no print is running",
+          not c._job_active)
+    import time
+    began = time.monotonic()
+    pn.RX_M73.match(b"M73" + b" " * 20000)
+    check("a long M73 line without a time: read at once",
+          time.monotonic() - began < .5)
+    os.remove(other)
     os.remove(name)
 
 
