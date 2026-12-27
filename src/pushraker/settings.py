@@ -920,8 +920,8 @@ DEST_FOLLOW = ("auth", "email_port", "email_security",
 # days: the days a rule starts on (one that ends at or before its start
 # runs into the next day); what: lower (the priority one step down; with
 # by2, by3 or by4 after it, that many steps), faults (only faults and
-# errors), off (nothing is sent), and with any of them or alone: dark (the
-# printer's light isn't turned on for pictures). The steps are a word of their own, so
+# errors), off (nothing is sent), and dark (the printer's light isn't
+# turned on for pictures), alone or with the first two. The steps are a word of their own, so
 # that a Pushraker that doesn't know them reads "lower,by3" as lower: the
 # rule isn't lost there, it lowers by 1. The times are the
 # printer's (time_zone), by the clock on the wall: 22:00 is 22:00 on a day
@@ -937,8 +937,9 @@ DEST_FOLLOW = ("auth", "email_port", "email_security",
 DND_KEY = "do_not_disturb"
 DND_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DND_WHAT = ("lower", "faults", "off")
-# Beside those: Dark mode, the light isn't turned on for pictures. About the
-# printer, not about notifications: it goes by on=, and to= changes nothing
+# With the first two or alone: Dark mode, the light isn't turned on for
+# pictures. About the printer, not about notifications: it goes by on=, and
+# to= changes nothing
 DND_DARK = "dark"
 DND_DOES = DND_WHAT + (DND_DARK,)
 DND_SECTION = "pushraker do_not_disturb"
@@ -1065,7 +1066,7 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
     return {"days": sorted(set(days)), "from": start, "to": end,
             "lower": 0 if off else _dnd_steps(r.get("lower")),
             "faults": bool(r.get("faults")) and not off, "off": off,
-            "dark": bool(r.get("dark")),
+            "dark": bool(r.get("dark")) and not off,
             "dests": _dnd_ids(r.get("dests")),
             "printers": _dnd_ids(r.get("printers")),
             "now": bool(r.get("now")), "hours": _dnd_hours(r.get("hours")),

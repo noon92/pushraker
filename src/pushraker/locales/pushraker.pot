@@ -2904,7 +2904,7 @@ msgctxt "dnd.js.nodays"
 msgid "Does nothing: no day chosen"
 msgstr ""
 
-#. Pushraker's Do not disturb tab: in red under one set of times when none of its checkboxes (Lower the priority by 1, Only faults and errors, Send nothing, Dark mode) is ticked.
+#. Pushraker's Do not disturb tab: in red under one set of times when none of its checkboxes (Lower the priority by 1, Only faults and errors, Dark mode, Send nothing) is ticked.
 msgctxt "dnd.js.nowhat"
 msgid "Does nothing: no box is ticked"
 msgstr ""
@@ -2971,7 +2971,7 @@ msgstr ""
 
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside Dark mode. "Turn on light for pictures" is a setting on a printer's General tab.
 msgctxt "dnd.js.dark.tip"
-msgid "The printer's light isn't turned on for pictures. For printers with Turn on light for pictures set to Yes."
+msgid "Disables Turn on light for pictures."
 msgstr ""
 
 #. Pushraker's Do not disturb tab: a heading over the lists of destinations and printers these times apply to.
@@ -14399,9 +14399,9 @@ msgctxt "srv.cmp.test.dnd.off"
 msgid "nothing is sent"
 msgstr ""
 
-#. Send Test, a line in the window: Do not disturb's Dark mode applies to the printer now.
+#. Send Test, a line in the window: Do not disturb's Dark mode or Send nothing applies to the printer now.
 msgctxt "srv.cmp.test.dark"
-msgid "Dark mode is on: the printer's light isn't turned on for the picture."
+msgid "Do not disturb: the printer's light isn't turned on for the picture."
 msgstr ""
 
 #. Send Test, a test notification, or a line about it in the window.

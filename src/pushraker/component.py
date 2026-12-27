@@ -7614,8 +7614,7 @@ class PushNotifications:
         problem: Optional[str] = None     # the camera's line (error, age)
         if cam and cam.get("snapshot"):
             if s.get("picture_light") and self.printer.light() and \
-                    cfgmod.dnd_dark(s.get(cfgmod.DND_KEY), self._local_now(),
-                                    self._dnd_who("")):
+                    self._dark():
                 lines.append(i18n.t("srv.cmp.test.dark"))
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
@@ -11175,11 +11174,13 @@ class PushNotifications:
         async with self._light.on(rush):
             yield
 
-    def _light_wanted(self, wanted: Optional[bool] = None) -> bool:
+    def _light_wanted(self, wanted: Optional[bool] = None,
+                      now: bool = True) -> bool:
+        """now: for a picture at this moment, not to look something up."""
         if wanted is None:
             wanted = self.lights_pictures()
         return wanted and bool(self.printer.light()) and \
-            not self._dark() and \
+            not (now and self._dark()) and \
             time.monotonic() >= self._light_deaf and \
             not getattr(self, "_closed", False) and self._light_ready()
 
@@ -11190,10 +11191,16 @@ class PushNotifications:
             bool(self.printer.light())
 
     def _dark(self) -> bool:
-        """Do not disturb's Dark mode applies to this printer now."""
-        raw = (self.settings or {}).get(cfgmod.DND_KEY)
-        return bool(raw) and cfgmod.dnd_dark(
-            raw, self._local_now(), self._dnd_who(""))
+        """Do not disturb keeps this printer's light from being turned on
+        now: Dark mode, or nothing is sent to any destination."""
+        s = self.settings or {}
+        raw = s.get(cfgmod.DND_KEY)
+        if not raw:
+            return False
+        now, who = self._local_now(), self._dnd_who("")
+        ids = [d["id"] for d in s.get("destinations") or []]
+        return cfgmod.dnd_dark(raw, now, who) or bool(ids) and all(
+            cfgmod.dnd_now(raw, now, i, who).get("off") for i in ids)
 
     def _light_ready(self) -> bool:
         """Klipper takes commands (while Pushraker closes too: the light
@@ -11366,7 +11373,7 @@ class PushNotifications:
         each start of Klipper, as soon as the setting is at Yes: the
         cameras' names, the light's colours and its own request. Never for
         a picture."""
-        if not self._light_wanted():
+        if not self._light_wanted(None, False):
             return
         self._spawn(self._light_config(self.printer.light()))
         for url in {self.snapshot_url, *self.snapshot_urls.values()} - {None}:

@@ -224,10 +224,10 @@ def test_by_hand():
 def test_dark():
     print("Dark mode: the light isn't turned on for pictures")
     night = "mon,tue,wed,thu,fri,sat,sun 22:00-07:00 "
-    check("alone, or with any of the others", [text(night + x) for x in (
+    check("alone, or with the first two; Send nothing replaces it", [text(night + x) for x in (
         "dark", "lower,by2,faults,dark", "off,dark")] == [
             night + x + " to=* on=*" for x in (
-                "dark", "lower,by2,faults,dark", "off,dark")])
+                "dark", "lower,by2,faults,dark", "off")])
     raw, late, noon = lines(night + "dark to=- on=u1"), at(
         2026, 12, 25, 23, 30), at(2026, 12, 25, 12)
     check("at its times, for its printer, whatever the destinations",

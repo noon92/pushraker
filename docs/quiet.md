@@ -75,15 +75,16 @@ For both:
     **Dryer faults**, connection lost and **Pushraker errors**. A custom
     notification or an incoming notification is sent only when its
     priority is Max.
-  - **Send nothing** sends nothing at all. The other two boxes can be
-    ticked together; this box replaces them.
-  - **Dark mode** keeps Pushraker from turning on the printer's light for
-    pictures, for example at night in a bedroom. A picture taken in the dark
-    is then black. It can be ticked alone or with any of the other boxes. It
-    is greyed out until a printer that it applies to has
-    [Turn on light for pictures](printer-settings.md#turn-on-light-for-pictures)
-    set to **Yes**. It goes by the printers that you choose below, whatever the
-    destinations are. A light that is already on stays on.
+  - **Dark mode** disables
+    [Turn on light for pictures](printer-settings.md#turn-on-light-for-pictures),
+    for example at night in a bedroom. A picture taken in the dark is then
+    black. A light that is already on stays on. The box is greyed out until
+    a printer that it applies to has **Turn on light for pictures** set to
+    **Yes**. Dark mode goes by the printers that you choose below, whatever
+    the destinations are.
+  - **Send nothing** sends nothing at all, and doesn't turn on the light
+    when it applies to every destination. The other boxes can be ticked
+    together; this box replaces them.
 - **What it applies to:**
   - Under **Destinations**, **All destinations** includes every
     destination, also one that you add later. Clear it to choose the

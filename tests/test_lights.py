@@ -1392,6 +1392,24 @@ async def test_dark():
               c.seen[-1] == FULL, c.seen)
         await c.close()
     server, c, log = await world()
+    c.settings["destinations"] = [{"id": "d1"}, {"id": "d2"}]
+    lit = []
+    for to in ("*", "d1", "d1+d2"):
+        c.settings[st.DND_KEY] = [f"now stay off to={to} on=* until=on"]
+        lit.append(c._light_wanted())
+    check("Send nothing: the light stays off too, unless some destination "
+          "still gets the picture", lit == [False, True, False], lit)
+    await c.close()
+    # Klipper started at night: what the light needs is looked up all the
+    # same, or the first picture of the day would go without it
+    server, c, log = await world(has=True)
+    c.settings[st.DND_KEY] = ["now stay dark to=* on=* until=on"]
+    c._light_looked = c._light_request = False
+    c._light_look()
+    await asyncio.sleep(.05)
+    check("looked up while Dark mode is on", c._light.direct())
+    await c.close()
+    server, c, log = await world()
     c.settings[st.DND_KEY] = ["now stay dark to=* on=another until=on"]
     await c._fetch_snapshot(key="complete")
     check("another printer's: not for this one", c.seen == [FULL], c.seen)

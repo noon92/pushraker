@@ -9167,8 +9167,8 @@ window.Restore = {
     // (dnChanged); its switch is stored at once (dnTurn)
     const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const DN_WHAT = ['lower', 'faults', 'off'];
-    // Beside those: Dark mode, the light isn't turned on for pictures. It
-    // goes by the printers, not by the destinations
+    // With the first two or alone: Dark mode, the light isn't turned on for
+    // pictures. It goes by the printers, not by the destinations
     const DN_DOES = DN_WHAT.concat('dark');
     const AMPM = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12;
     const DN_OWN = '@pushraker';
@@ -9401,7 +9401,7 @@ window.Restore = {
             const names = (ids, all, any) => !ids ? any : all.filter(x => ids.includes(x.id)).map(x => x.name).join(', ');
             const when = r.now ? r.stay ? T('dnd.js.stay') : T('dnd.js.hours.for', { n: r.hours })
                 : r.days.length === 7 ? T('dnd.js.every', { time: dnTime(r) }) : dnTime(r);
-            const what = [r.lower && T('dnd.js.lower', { steps: r.by }), r.faults && T('dnd.js.faults'), r.off && T('dnd.js.nothing'), r.dark && T('dnd.js.dark')].filter(Boolean).join(' · ');
+            const what = [r.lower && T('dnd.js.lower', { steps: r.by }), r.faults && T('dnd.js.faults'), r.dark && dnDark(r) && T('dnd.js.dark'), r.off && T('dnd.js.nothing')].filter(Boolean).join(' · ');
             const who = [names(r.dests, ds, T('dnd.js.dests.all')), dnPrinters().length > 1 ? names(r.printers, ps, T('dnd.js.printers.all')) : ''].filter(Boolean).join(' · ');
             const title = dnNamed(r.name) || when, left = r.now && on;
             const small = (t, c) => t ? `<small${c ? ` class="${c}"` : ''}>${esc(t)}</small>` : '';
@@ -9449,13 +9449,14 @@ window.Restore = {
                 + `<span class="dn-next"></span></div></div>`
                 + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> <span class="dn-lower">${slots(TH('dnd.js.lower'), { steps: `<input type="number" class="nt-input dn-by" min="1" max="${DN_STEPS}" step="1" inputmode="numeric" value="${r.by}" aria-label="${TH('dnd.js.lower.steps')}">` })}</span>${infoButton(T('dnd.js.lower.tip'))}</label>`
                 + `<div class="dn-faults"><label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label><span class="dn-max" hidden>${TH('dnd.js.faults.max')}</span></div>`
-                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label>`
-                + `<label><input type="checkbox" data-what="dark"> ${TH('dnd.js.dark')}${infoButton(T('dnd.js.dark.tip'))}</label></div><div class="dn-who"></div>`
+                + `<label><input type="checkbox" data-what="dark"> ${TH('dnd.js.dark')}${infoButton(T('dnd.js.dark.tip'))}</label>`
+                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label></div><div class="dn-who"></div>`
                 + `<button type="button" class="btn btn-secondary dn-del">${TH('dnd.js.delete')}</button></div>`;
-            // (Dark mode: greyed while none of its printers turns its light
-            // on; what was ticked stays)
+            // (Dark mode: greyed and unticked with Send nothing, and while
+            // none of its printers turns its light on: ticked again after)
             const dark = () => {
-                const c = q('[data-what=dark]'), grey = !dnDark(r);
+                const c = q('[data-what=dark]'), grey = r.off || !dnDark(r);
+                c.checked = r.dark && !grey;
                 c.disabled = grey;
                 c.closest('label').classList.toggle('dn-grey', grey);
             };
@@ -9463,11 +9464,11 @@ window.Restore = {
             div._idle = idle;
             const put = () => { idle(); markDirty(); };
             // (Send nothing unticked: what it had unticked is ticked again)
-            let before = { lower: r.lower || !r.faults, faults: r.faults };
-            // What it does: Send nothing unticks and greys two of the others
+            let before = { lower: r.lower || !r.faults && !r.dark, faults: r.faults, dark: r.dark };
+            // What it does: Send nothing unticks and greys the others
             const what = () => {
                 div.querySelectorAll('[data-what]').forEach(c => {
-                    if (c.dataset.what === 'dark') { c.checked = r.dark; return; }
+                    if (c.dataset.what === 'dark') return;
                     const grey = r.off && c.dataset.what !== 'off';
                     c.checked = !!r[c.dataset.what] && !grey;
                     c.disabled = grey;
@@ -9522,8 +9523,8 @@ window.Restore = {
                 r[c.dataset.what] = c.checked;
                 if (c.dataset.what === 'dark') { put(); return; }
                 if (r.off) {
-                    if (r.lower || r.faults) before = { lower: r.lower, faults: r.faults };
-                    r.lower = false; r.faults = false;
+                    if (r.lower || r.faults || r.dark) before = { lower: r.lower, faults: r.faults, dark: r.dark };
+                    r.lower = false; r.faults = false; r.dark = false;
                 } else if (c.dataset.what === 'off') Object.assign(r, before);
                 what(); put();
             });

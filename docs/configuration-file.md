@@ -256,8 +256,7 @@ format: 3
 # mon, tue, wed, thu, fri, sat, sun, with commas. What: lower (the priority
 # by 1; lower,by2 by 2, up to lower,by4), faults (only faults and errors),
 # off (nothing is sent), dark (Dark mode: the light isn't turned on for
-# pictures). lower and faults can go together, with a comma, and dark with
-# any of them.
+# pictures). lower, faults and dark can go together, with commas.
 # to: destinations' ids (above), joined by +. on: printers' ids, joined by
 # + (the printer itself is printer; standalone, the name in the printer's
 # address on the settings page), and @pushraker for Pushraker's own

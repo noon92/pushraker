@@ -280,7 +280,7 @@ def test_tab(url, p):
               and two.locator(".dn-to").is_disabled()
               and two.evaluate(colour) != one.evaluate(colour))
         two.locator("[data-what=off]").check()
-        check("Send nothing unticks and greys the other two", [
+        check("Send nothing unticks and greys the others", [
             (two.locator(f"[data-what={w}]").is_checked(),
              two.locator(f"[data-what={w}]").is_disabled())
             for w in ("lower", "faults", "off")]
@@ -526,8 +526,14 @@ def test_dark(url, p):
         check("at Yes, not saved yet: it can be ticked", box.is_enabled())
         box.check()
         one.locator("[data-what=off]").check()
-        check("with Send nothing too", box.is_checked() and box.is_enabled())
+        check("Send nothing, the last box: unticks and greys it too",
+              not box.is_checked() and box.is_disabled() and one.evaluate(
+                  "n => [...n.querySelectorAll('[data-what]')].map(x =>"
+                  "x.dataset.what)") == ["lower", "faults", "dark", "off"])
+        shot(pg, "dark-off-1200", ".dn-rule")
         one.locator("[data-what=off]").uncheck()
+        check("...unticked: as before", box.is_checked()
+              and box.is_enabled())
         one.locator("[data-what=lower]").uncheck()
         idle = one.locator(".dn-idle")
         check("alone: it does something", idle.inner_text() == ""
@@ -548,13 +554,15 @@ def test_dark(url, p):
               and box.is_enabled() and not pg.locator("#pr-unsaved")
               .is_visible())
         light("no")
-        check("the light at No: greyed, still ticked, and said in red",
-              box.is_disabled() and box.is_checked() and idle.inner_text()
+        check("the light at No: greyed, not ticked, and said in red",
+              box.is_disabled() and not box.is_checked() and idle.inner_text()
               == "Does nothing: Turn on light for pictures is off",
               idle.inner_text())
         shot(pg, "dark-nothing-1200", ".dn-rule")
         save(pg)
-        check("...saved so", times(pg) == want, times(pg))
+        light("yes")
+        check("...at Yes again: ticked as before", box.is_checked()
+              and idle.inner_text() == "" and times(pg) == want, times(pg))
         check("no script error", not pg.errors, pg.errors)
     finally:
         b.close()
