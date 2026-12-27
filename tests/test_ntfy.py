@@ -128,6 +128,41 @@ def run_ntfy_tests():
     # key Apprise's reasons are kept under)
     import pushraker.component as pn
     src = open(pn.__file__, encoding="utf-8").read()
+    # A mistyped server: never sent to another (Apprise took the address for
+    # topics at ntfy.sh, and Send Test said "Sent")
+    import requests
+    asked = []
+    real = requests.post
+
+    def post(where, *_a, **_k):
+        asked.append(where)
+        r = requests.Response()
+        r.status_code, r._content = 200, b"{}"
+        return r
+    requests.post = post
+    try:
+        for server in ("http://192.168..5", "http://192.168.1.300:8080",
+                       "http://192.168.1", "http://ntfy-",
+                       "http://ntfy..example.com", "http://192.168.1.10:8080",
+                       "https://ntfy.example.com", "https://ntfy.sh"):
+            for auth in ("none", "token", "basic"):
+                s = dict(st.defaults("U1"), provider="ntfy", server=server,
+                         topic="workshop_printer_1", auth=auth,
+                         secret="tk_" + "a" * 29, username="me")
+                env = st.Env()
+                env.ntfy_token = True
+                ap = apprise.Apprise()
+                if ap.add(st.row_url(s, "complete", "high", env)):
+                    ap.notify(title="T", body="b")
+    finally:
+        requests.post = real
+    check("a mistyped server is refused, a right one gets it, and nothing "
+          "goes to ntfy.sh for another", set(asked) <= {
+              "http://192.168.1.10:8080", "http://192.168.1.10:8080/",
+              "https://ntfy.example.com", "https://ntfy.example.com/",
+              "https://ntfy.sh", "https://ntfy.sh/"}
+          and len([a for a in asked if "ntfy.sh" in a]) == 3
+          and len(asked) == 9, asked)
     check("pntfy:// is the ntfy channel", '"pntfy": "ntfy"' in src)
 
     # How a refusal is worded in pushraker's console line
