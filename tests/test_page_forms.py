@@ -325,6 +325,46 @@ def test_two_printers(pg, url):
     pg.fill("#dp-table input[data-chan-of='Alpha']", "home/alpha")
     pg.fill("#nt-sv-server", "192.168.1.30")
     V.save(pg)
+    # Beta's topic missing: said on both printers' pages, opened from the
+    # menu, and about Beta
+    def there():
+        return (pg.inner_text("#pr-dest-bad").strip(),
+                pg.locator("[data-dest].ds-line").first.get_attribute(
+                    "title") or "")
+
+    def to(name):
+        pg.locator(".tb-acc-head", has_text=name).first.click()
+        pg.wait_for_timeout(1500)
+    pg.fill("#dp-table input[data-chan-of='Beta']", "")
+    V.save(pg)
+    here = there()
+    check("a topic missing for Beta is said", "Beta" in here[0]
+          and "Alpha" not in here[0], here)
+    to("Beta")
+    got = there()
+    check("...on Beta's page, opened from the menu, too", "disabled" in got[0],
+          got)
+    to("Alpha")
+    check("...back on Alpha's: as before", there() == here, there())
+    pg.locator("[data-dest]").first.click()
+    pg.wait_for_timeout(500)
+    pg.fill("#dp-table input[data-chan-of='Beta']", "home/beta")
+    V.save(pg)
+    # Email: From isn't a recipient
+    add(pg, "email")
+    pg.select_option("#nt-email-preset", "brevo")
+    pg.fill("#nt-email-username", "u@example.com")
+    pg.fill("#nt-email-password", "pw ")
+    pg.fill("#nt-email-from", "noreply@example.com")
+    pg.fill("#dp-table input[data-chan-of='Alpha']", "me@example.com")
+    V.save(pg)
+    pg.wait_for_timeout(500)
+    got = red(pg)
+    check("email: no recipients for Beta: outlined, never mailed at From",
+          set(got) == {"chan:Beta"} and pg.input_value(
+              "#dp-table input[data-chan-of='Beta']") == "", got)
+    pg.fill("#dp-table input[data-chan-of='Beta']", "me@example.com")
+    V.save(pg)
     # Pushraker's own: address, port, password, the site number
     V.tab(pg, "hm-about") if pg.locator(
         ".tb-tab[data-tab='hm-about']").count() else V.tab(pg, "backup")
