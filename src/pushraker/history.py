@@ -41,7 +41,7 @@ import time
 import weakref
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import diskroom, i18n, old_defaults
+from . import diskroom, i18n, lowram, old_defaults
 
 # How many each printer keeps (0: none), and at most how many MB (each
 # printer's, pictures included), whichever is less. On a printer: at
@@ -337,7 +337,7 @@ class Entry:
             if path in self._pics:
                 return self._pics[path]
             try:
-                if os.path.getsize(path) > PICTURE_MAX or \
+                if os.path.getsize(path) > PICTURE_MAX or lowram.on() or \
                         diskroom.low(self.history.folder):
                     return ""
                 os.makedirs(self.folder, exist_ok=True)
