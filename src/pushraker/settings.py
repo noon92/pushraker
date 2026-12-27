@@ -1598,7 +1598,9 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
         return f"discordwh://{m.group(1)}/{m.group(2)}?{query(params)}"
     u = urlparse(s["server"])
     scheme = "ntfys" if u.scheme == "https" else "ntfy"
-    params = {"image": "no", "priority": priority}
+    # (private: this server only. Without it Apprise takes one it can't read,
+    # http://192.168.1.300 say, for a topic at ntfy.sh, and sends there)
+    params = {"image": "no", "priority": priority, "mode": "private"}
     if btns:
         params["actions"] = "; ".join(
             f"view, {t}, {url}" + (", clear=true" if t == "Web UI" else "")

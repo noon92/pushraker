@@ -8,6 +8,10 @@ printer with 1 GB during the print. With every notification off, the file
 isn't searched at all. A print started again while the file of the one
 before was still being read gets all its notifications.
 
+Security: with a typing mistake in the address of an ntfy server of your own
+(192.168.1.300, for example), notifications went to the public ntfy.sh, with
+the access token. They now only ever go to the server you entered.
+
 ## 0.4.8
 
 pushraker 0.4.8: email alone (push notifications off) can be saved again;

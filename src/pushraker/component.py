@@ -1223,7 +1223,18 @@ class PushNotifications:
                         "<url>'")
                 ap = apprise.Apprise()
                 if not ap.add(url):
-                    raise ValueError(f"{key}: invalid notification URL")
+                    if getattr(self, "store", None) is None:
+                        raise ValueError(f"{key}: invalid notification URL")
+                    # (saved before this was checked: only this one isn't
+                    # sent, email goes on. A save says what is wrong)
+                    if key == "started" or key.startswith("started_"):
+                        logging.warning(
+                            "[pushraker] the %s isn't a valid address: "
+                            "nothing is sent there. Check it on the settings "
+                            "page", "email address" if email else
+                            "webhook" if key.endswith("_webhook")
+                            else "push service's server")
+                    continue
                 for srv in ap:
                     srv.socket_read_timeout = max(
                         srv.socket_read_timeout, SEND_READ_TIMEOUT)
