@@ -498,7 +498,7 @@
     #pr-data.pr-ro #pr-data-delete { display: none; }
     .nt-icon { display: inline-block; width: 24px; }
     .nt-table select.nt-input.nt-layer { width: auto; padding: 4px 6px; display: inline-block; font-family: inherit; }
-    .nt-sub { display: block; margin-top: 4px; padding-inline: 26px 10px; font-size: 12px; color: #a4a9b2; white-space: normal; }
+    .nt-sub { display: block; margin-top: 4px; padding-inline: 26px 10px; font-size: 12px; color: #a4a9b2; white-space: normal; overflow-wrap: anywhere; }
     .nt-ext { margin-bottom: 20px; font-size: 13px; }
     .nt-ext .nt-chk { display: flex; gap: 6px; align-items: center; color: var(--text); }
     .nt-ext-lbl { margin-top: 12px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -2858,7 +2858,7 @@ window.Restore = {
             const all = map.querySelector('[data-all]');
             const bs = boxes();
             // (a printer at Don't restore isn't)
-            if (all) all.checked = bs.length > 0 && bs.every(b => b.checked) && [...map.querySelectorAll('[data-mi]')].every(s => s.value);
+            if (all) all.checked = bs.length > 0 && bs.every(b => b.checked) && [...map.querySelectorAll('[data-mi]')].every(s => s.value !== '-');
             if (left > 0 && timer === null) timer = setTimeout(() => { timer = null; left--; show(); }, 1000);
             el('bk-yes').disabled = left > 0 || !any || noCode;
             el('bk-yes').textContent = left > 0 ? T('backup.in.yes_wait', { seconds: left }) : T('backup.in.yes');
@@ -4238,6 +4238,8 @@ window.Restore = {
         } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
     };
     async function upRun(v) {
+        // (an update reloads the page: what's unsaved would go with it, unasked)
+        if (dirtyPrinters().length) { el('up-status').classList.add('bk-red'); el('up-status').textContent = T('about.js1.run.unsaved'); return; }
         if (!await confirmDanger(T('about.js1.run.title', { version: v }), SA ? T('about.js1.run.text_alone') : T('about.js1.run.text'), T('about.js1.run.yes'), null, true)) return;
         upBusy = true;
         const bar = el('up-bar'), st = el('up-status'), go = el('up-go');
@@ -4255,7 +4257,12 @@ window.Restore = {
             const pct = Math.min(95, 50 + Math.round((Date.now() - t0) / wait * 45));
             step(pct, T('about.js1.run.restarting', { percent: pct }));
             await new Promise(r => setTimeout(r, 3000));
-            try { const d = await upCall(); if (d.version === v) { step(100, T('about.js1.run.updated', { percent: 100 })); location.reload(); return; } if (d.failed) { failed = d.failed; break; } } catch (e) { /* restarting */ }
+            try { const d = await upCall(); if (d.version === v) {
+                step(100, T('about.js1.run.updated', { percent: 100 }));
+                // (changed meanwhile: the page is opened again once that is saved or discarded)
+                while (dirtyPrinters().length) await new Promise(r => setTimeout(r, 1000));
+                location.reload(); return;
+            } if (d.failed) { failed = d.failed; break; } } catch (e) { /* restarting */ }
         }
         upBusy = false; go.disabled = false; el('up-check').disabled = false; bar.hidden = true;
         st.classList.add('bk-red'); st.textContent = failed || T('about.js1.run.not_back');
@@ -12056,7 +12063,7 @@ window.Restore = {
                 await api('/server/pushraker/history', 'POST', { action: 'keep', default: true });
                 // (About's debug logging and its size: General's)
                 await api('/server/pushraker/logging', 'POST', { debug: false, mb: 'default' });
-                try { await upCall({ action: 'auto', on: true }); } catch (e) { /* not checked from here */ }
+                try { await upCall({ action: 'auto', on: true }); } catch (e) { if (!el('up-auto-wrap').hidden) throw e; /* else not checked from here */ }
                 if (BK_SA) {
                     await rsCall('/api/address', 'POST', { address: '' });
                     if (rsInfo.password) await rsCall('/api/password', 'POST', { password: '' });
@@ -12725,7 +12732,7 @@ window.Restore = {
         const k = (pid || '') + '/' + id + '/' + name;
         if (!(k in hiPics)) {
             try { hiPics[k] = (await apiAt(pid || '', '/server/pushraker/history', 'POST', { action: 'picture', id, name })).image; }
-            catch (e) { hiPics[k] = ''; }
+            catch (e) { return ''; }    // (asked again the next time)
         }
         return hiPics[k];
     }
@@ -13048,7 +13055,7 @@ window.Restore = {
         if (d) said('pr-status', T('save.js2.end.saved'), T('save.js2.end.partly'), T('save.js2.discarded'), T('save.js2.nothing'));
         else if (wasDirty) saidBk(T('import.js2.done'));
         wasDirty = d;
-        if (!d) { saidBk(T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }
+        if (!d) { saidBk(T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); if (el('up-status').textContent === T('about.js1.run.unsaved')) upLoad(); }
         // ("Not saved: fix the setting outlined in red", once it is)
         if (!badNow().length && !document.querySelector('tr.nt-bad') && el('pr-error').textContent === T('save.js2.outlined')) showError('');
         markChanged(); renderTopicWarning();

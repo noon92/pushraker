@@ -510,6 +510,13 @@ msgctxt "about.js1.run.yes"
 msgid "Update"
 msgstr "yIchu'moH"
 
+#. About, Updates: Update was pressed with unsaved changes on the page.
+# Machine translated.
+#, fuzzy
+msgctxt "about.js1.run.unsaved"
+msgid "⚠️ Save or discard your changes first"
+msgstr "⚠️ wa'DIch choHmeylIj tIpol pagh tIwoD"
+
 #. About, Updates: beside the progress bar while Pushraker is updated. {percent}: a number.
 # Machine translated.
 #, fuzzy
@@ -13076,6 +13083,13 @@ msgctxt "home.updates.ask.go"
 msgid "Update"
 msgstr "yIchu'moH"
 
+#. Standalone, Updates: Update was pressed with unsaved changes on the page.
+# Machine translated.
+#, fuzzy
+msgctxt "home.updates.unsaved"
+msgid "⚠️ Save or discard your changes first"
+msgstr "⚠️ wa'DIch choHmeylIj tIpol pagh tIwoD"
+
 #. Standalone, Pushraker › About tab: progress of an update.
 # Machine translated.
 #, fuzzy
@@ -14102,6 +14116,13 @@ msgstr "'uchlu'"
 msgctxt "home.px.wait.install"
 msgid "Installed when you save"
 msgstr "DapolDI' jomlu'"
+
+#. Standalone, Plugins and harnesses: beside the name of an installed plugin that Save & Apply will uninstall.
+# Machine translated.
+#, fuzzy
+msgctxt "home.px.wait.removed"
+msgid "Removed when you save"
+msgstr "DapolDI' teqlu'"
 
 #. Standalone, Pushraker › Plugins and harnesses tab, a plugin's row: a tag: Save & Apply will install the version chosen.
 # Machine translated.

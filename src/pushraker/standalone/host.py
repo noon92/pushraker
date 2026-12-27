@@ -4100,6 +4100,13 @@ class Host:
                         p = self.printers.get(pid)
                         if p is None:
                             continue
+                        if not (getattr(p.client, "connected", None)
+                                and p.client.connected.is_set()):
+                            # (what is on its screen isn't known)
+                            lines.append("!! " + i18n.t(
+                                "srv.host.px.screen.offline",
+                                name=p.display_name()))
+                            continue
                         st = sc.get(pid) or {}
                         if go == "remove" and not st.get("added"):
                             continue

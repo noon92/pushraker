@@ -814,6 +814,22 @@ def test_update_arrow(b, url, errors):
             pg.screenshot(path=os.path.join(
                 os.environ["ARROW_SHOTS"], f"arrow-{want[0]}.png"))
         if want == ["up-go"]:
+            tab(pg, "general")
+            name = pg.input_value("#nt-name")
+            pg.fill("#nt-name", "Not saved")
+            tab(pg, "about")
+            pg.click("#up-go")
+            settle(pg, 300)
+            said = pg.inner_text("#up-status")
+            asked = pg.locator("#pr-danger-yes").is_visible()
+            tab(pg, "general")
+            pg.fill("#nt-name", name)
+            settle(pg, 600)
+            check("Update with unsaved changes: says to save them first, "
+                  "until they are", "Save or discard" in said and not asked
+                  and "Save or discard" not in pg.evaluate(
+                      "document.getElementById('up-status').textContent"),
+                  (said, asked))
             pg.click("[data-tab=general]")
             check("...and the arrow stays", pg.locator(
                 "[data-tab=about] .tb-new:visible").count() == 1)
