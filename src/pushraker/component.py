@@ -5335,6 +5335,7 @@ class PushNotifications:
         self._job_active = False
         self._job_done_sent = False
         self._job_number += 1
+        job = self._job_number
         self._pause_now = None
         if query:
             state = await self._query(self._with_printer_fields(
@@ -5350,6 +5351,8 @@ class PushNotifications:
             await self.eventloop.run_in_thread(self._meta, filename)
         except Exception as e:
             logging.warning("[pushraker] file metadata: %s", e)
+        if job != self._job_number:
+            return self._progress()     # another job began meanwhile
         self._gcode_bytes = self._get_gcode_bytes(filename)
         self._job_filename = filename
         layer = ((self._status["print_stats"].get("info") or {})
@@ -5363,14 +5366,17 @@ class PushNotifications:
                     "stall_sent": False, "used": False, "faults": set(),
                     "fault": None, "connected": None,
                     "wait_start": 0., "announced": False, "gen": 0}
-        self._by_object = await self.eventloop.run_in_thread(
+        by_object = await self.eventloop.run_in_thread(
             self._is_by_object, filename)
-        self._job_sliced = await self.eventloop.run_in_thread(
+        sliced = await self.eventloop.run_in_thread(
             self._sliced_at, filename)
-        self._job_slicer = await self.eventloop.run_in_thread(
+        slicer = await self.eventloop.run_in_thread(
             self._slicer_settings, filename)
+        if job != self._job_number:
+            return self._progress()
+        self._by_object, self._job_sliced = by_object, sliced
+        self._job_slicer = slicer
         self._layer1_pd = None
-        job = self._job_number
         await self._search_job_file(filename)
         if job != self._job_number:
             return self._progress()     # another job began meanwhile
