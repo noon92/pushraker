@@ -108,6 +108,13 @@ async def test_sending():
     check("no picture for a fault", not asked, asked)
     await real(key="complete")
     check("Print complete's is taken", len(asked) == 1, asked)
+    c._status["print_stats"]["state"] = "standby"
+    try:
+        said = c._diag_ready_check()
+    except Exception as e:
+        said = str(e)
+    check("diagnostics refused", "low on memory" in said, said)
+    c._status["print_stats"]["state"] = "printing"
     free(.12)
     c._ram_look()
     check("12 %: still on", c._ram_low)
