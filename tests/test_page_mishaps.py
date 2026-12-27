@@ -125,6 +125,55 @@ def test_typed_stays(b, url, errors):
     pg.close()
 
 
+def test_not_loaded(b, url, errors):
+    """The settings come late, then not at all; an incoming webhook whose
+    answer is lost; a plugin uninstalled."""
+    print("Settings that don't load, and an answer that is lost")
+    pg = page(b, url, errors)
+    config = (lambda u: u.split("?")[0].endswith("/server/pushraker/config"))
+    look = """() => [getComputedStyle(document.getElementById('pr-off-all'))
+        .display !== 'none', getComputedStyle(
+        document.getElementById('pr-loading'), '::before').display]"""
+    held = []
+    pg.route(config, lambda r: held.append(r))
+    pg.reload()
+    pg.wait_for_timeout(1500)
+    early = pg.evaluate(look)
+    pg.click("#pr-save", force=True)
+    pg.wait_for_timeout(300)
+    check("the settings aren't here yet: not said to be disabled, and the "
+          "wheel turns", early == [False, "block"], early)
+    for r in held:
+        says(r, {"error": {"message": "Gone"}}, 502)
+    pg.wait_for_timeout(1500)
+    late = pg.evaluate(look), pg.inner_text("#pr-loading")
+    check("...they can't be loaded: said, still not disabled, no wheel",
+          late[0] == [False, "none"] and "Gone" in late[1], late)
+    pg.unroute_all()
+    pg.reload()
+    settle(pg, 2300)
+    tab(pg, "plugins")
+    settle(pg, 600)
+    row = pg.locator(".px-row", has_text="Obico").first
+    row.locator("button", has_text="Settings").click()
+    pg.click(".px-en .dn-sw")
+    pg.click("#pr-danger-yes")
+    settle(pg, 400)
+    row.locator("button", has_text="Settings").click()
+    pg.evaluate("""() => [...document.querySelectorAll('a, button')].find(
+        x => x.offsetParent && /^Uninstall/.test(x.textContent.trim()))
+        .click()""")
+    settle(pg, 300)
+    if pg.locator("#pr-danger-yes").is_visible():
+        pg.click("#pr-danger-yes")
+    settle(pg, 400)
+    said = row.inner_text()
+    check("a plugin turned off, then uninstalled: marked as removed, and "
+          "only that", "Removed when you save" in said
+          and "Changed when you save" not in said, said)
+    pg.close()
+
+
 def test_reset_running(b, url, errors):
     """The Reset window while the reset runs."""
     print("Reset, while it runs")
@@ -970,7 +1019,8 @@ def test_address_after_switch(pg, url):
 
 
 ONE = (test_editor_left, test_update_arrow, test_banner_install,
-       test_diagnostics_ready, test_typed_stays, test_reset_running, test_lost_upload_answer,
+       test_diagnostics_ready, test_typed_stays, test_not_loaded,
+       test_reset_running, test_lost_upload_answer,
        test_editor_slow, test_custom_editor, test_mouse_and_keys)
 TWO = (test_first_answer_lost, test_banner_install_alone,
        test_diagnostics_ready_alone, test_address_after_switch,

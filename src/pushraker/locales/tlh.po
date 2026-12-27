@@ -10406,6 +10406,13 @@ msgctxt "setup.js1.run_done"
 msgid "Done"
 msgstr "rInta'"
 
+#. The window that shows what is done when a printer is set up for the first time: once it is finished, and something failed (the lines below say what).
+# Machine translated.
+#, fuzzy
+msgctxt "setup.js1.run_failed"
+msgid "Done, with errors"
+msgstr "rInta', 'ach Qaghmey lutu'lu'"
+
 #. An error: the user has to sign in to Pushraker again.
 # Machine translated.
 #, fuzzy
@@ -10963,6 +10970,13 @@ msgstr "DapolDI' chellu'"
 msgctxt "plug.js1.wait.installed"
 msgid "Installed when you save"
 msgstr "DapolDI' jomlu'"
+
+#. Plugins and harnesses: beside the name of an installed plugin that Save & Apply will uninstall.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.js1.wait.removed"
+msgid "Removed when you save"
+msgstr "DapolDI' teqlu'"
 
 #. Plugins and harnesses: button beside a plugin: uninstalls it (when the user saves).
 # Machine translated.

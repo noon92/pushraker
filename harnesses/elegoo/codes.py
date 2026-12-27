@@ -79,7 +79,7 @@ def runout() -> str:
 # ---- Centauri Carbon 2: machine_status -------------------------------------
 M_STARTING, M_IDLE, M_PRINTING, M_STOPPED = 0, 1, 2, 14
 M_POWER_LOSS = 15
-SUB_COMPLETE, SUB_STOPPED = 2077, 2504
+SUB_COMPLETE, SUB_STOPPING, SUB_STOPPED = 2077, 2503, 2504
 SUB_PAUSED = (2502, 2505)
 SUB_NAMES = {
     1045: "nozzle heating", 1096: "nozzle heating", 1405: "bed heating",

@@ -180,6 +180,7 @@ class Seen:
     idle: bool = False          # nothing at all is going on
     paused: bool = False
     failed: bool = False        # stopped by an error, not over yet
+    stopping: bool = False      # being cancelled
     end: str = ""               # "completed" | "cancelled": over, as it says
     file: str = ""
     task: str = ""              # the printer's id of this print
@@ -561,6 +562,8 @@ class ElegooBase:
                 up = time.monotonic()
                 self.last_error = ""
                 self.connected.set()
+                # (another printer may be stored with this address too)
+                CLIENTS[self.host] = self
                 self._subscribed = False
                 if self.on_connect:
                     await self.on_connect()
@@ -568,7 +571,7 @@ class ElegooBase:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                self.last_error = str(e) or type(e).__name__
+                self.last_error = words(e) or type(e).__name__
                 log.info("[pushraker] %s: %s", self.host,
                          in_english(e) or type(e).__name__)
                 delay = max(delay, float(getattr(e, "wait", 0.)))
@@ -733,6 +736,9 @@ class ElegooBase:
                     self._changed()
                     return
             state = "paused" if seen.paused or seen.failed else "printing"
+            if seen.stopping:
+                # (cancelled while paused: it isn't resumed for that)
+                state = job.state
             if state != job.state:
                 if state == "paused":
                     await self._why(job, seen)

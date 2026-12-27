@@ -7443,6 +7443,11 @@ msgctxt "setup.js1.run_done"
 msgid "Done"
 msgstr ""
 
+#. The window that shows what is done when a printer is set up for the first time: once it is finished, and something failed (the lines below say what).
+msgctxt "setup.js1.run_failed"
+msgid "Done, with errors"
+msgstr ""
+
 #. An error: the user has to sign in to Pushraker again.
 msgctxt "setup.js2.signedout"
 msgid "Signed out: sign in again"
@@ -7842,6 +7847,11 @@ msgstr ""
 #. Plugins and harnesses: beside the name of a plugin that waits for Save & Apply.
 msgctxt "plug.js1.wait.installed"
 msgid "Installed when you save"
+msgstr ""
+
+#. Plugins and harnesses: beside the name of an installed plugin that Save & Apply will uninstall.
+msgctxt "plug.js1.wait.removed"
+msgid "Removed when you save"
 msgstr ""
 
 #. Plugins and harnesses: button beside a plugin: uninstalls it (when the user saves).

@@ -200,6 +200,23 @@ async def test_prints():
         await parts.pause(.8)
         del SENT[:]
         link.number += 1
+        link.print(left=900, printed=300)
+        await told("started")
+        link.print("PAUSED", 30., 900, 300)
+        await wait_for(lambda: "paused" in rids(), 8)
+        # (being stopped it is "PRINTING"; only /api/job says "Cancelling")
+        link.cancelling = True
+        link.print("PRINTING", 30., 900, 300)
+        await parts.pause(.4)
+        link.cancelling = False
+        link.over("STOPPED")
+        await wait_for(lambda: "cancelled" in rids(), 8)
+        check("cancelled while paused: not told as resumed first",
+              rids() == ["started", "paused", "cancelled"], SENT)
+        link.over("IDLE")
+        await parts.pause(.8)
+        del SENT[:]
+        link.number += 1
         link.print("ATTENTION")
         await parts.pause(.2)
         link.cancelling = True
@@ -215,7 +232,7 @@ async def test_prints():
             pp.STATUS, pp.JOB, pp.OLD, pp.VERSION, pp.INFO,
             "/thumb/l/usb/BOX~1.BGC"}, {p for _m, p, _o in link.asked})
         check("the picture is asked for once a print", sum(
-            p.startswith("/thumb/") for _m, p, _o in link.asked) == 2)
+            p.startswith("/thumb/") for _m, p, _o in link.asked) == 3)
     await with_printer(run)
 
 

@@ -405,6 +405,8 @@ def _own(path: Path) -> Optional[Path]:
             return path + ("name",)
         if re.fullmatch(r"pause\d+", path[1]):
             return path + ("layer",)
+    if path[-1] == ITEM and len(path) > 3 and path[:-1] in SAME:
+        return SAME[path[:-1]]          # (a loop over the materials)
     return SAME.get(path, path)
 
 

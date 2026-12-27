@@ -130,6 +130,7 @@ def look(raw: Dict[str, Any]) -> Seen:
         running=on and not end, idle=idle, end=end,
         paused=on and state == codes.PAUSED,
         failed=on and state == codes.ERROR,
+        stopping=on and state == codes.STOPPING,
         file=file_name(info.get("Filename")),
         task=str(info.get("TaskId") or "").strip()[:200],
         pct=min(1., pct / 100.), layer=int(max(0., layer)),
