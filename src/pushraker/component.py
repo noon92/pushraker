@@ -2569,6 +2569,7 @@ class PushNotifications:
             forget = getattr(self.server, "forget", None)
             if forget is not None:
                 forget()
+            within.soon()
             await self.server.client.close()
 
     async def component_init(self) -> None:
@@ -3227,6 +3228,9 @@ class PushNotifications:
 
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
+        # (the first time it looks through all of Apprise's files)
+        ntfy_token = ntfy is None or await self.eventloop.run_in_thread(
+            ntfy.apprise_has_token)
         cams: Dict[str, Dict[str, Any]] = {}
         turns: Dict[str, List[Tuple[str, int, bool]]] = {}
         try:
@@ -3365,7 +3369,7 @@ class PushNotifications:
                                       or "").partition("{host}")[2],
                           no_web_page=self._no_web_page(),
                           rows_missing=missing,
-                          ntfy_token=ntfy is None or ntfy.apprise_has_token(),
+                          ntfy_token=ntfy_token,
                           # The profile's own (the U1) or stock Klipper's
                           # (printers.Printer.generic_preprint: the Hi)
                           preprint=bool(self.printer.preprint_calibrations
@@ -10297,6 +10301,8 @@ class PushNotifications:
                                 i18n.in_english(why))
             # No stand-in picture: the notification says why in its text
             return SnapshotProblem("", why)
+        if getattr(self, "_closed", False):
+            return None         # (nobody would delete it)
         # (the folder too: with the temp folder full, on a printer its
         # memory, the notification goes out without its picture)
         tmpdir = ""

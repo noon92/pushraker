@@ -129,6 +129,8 @@ async def run():
               and th.ping_timeout(None) is None, th.ping_timeout(30))
         await streams(th)
         await given_up(th)
+        await let_go(th)
+        await old_queue(cl)
         dead = cl.MoonrakerClient("http://127.0.0.1:9")
         dead.start()
         await parts.pause(1.5)
@@ -235,6 +237,67 @@ async def given_up(th):
     finally:
         await s.close()
         await srv.close()
+
+
+async def let_go(th):
+    """One that we close while messages are still coming: nothing of it is
+    left (Tornado waited for ever behind two that nobody reads)."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    async def ws(request):
+        r = web.WebSocketResponse()
+        await r.prepare(request)
+        try:
+            for i in range(5):
+                await r.send_str('{"n":%d}' % i)
+                await asyncio.sleep(0)
+            async for _m in r:
+                pass
+        except Exception:
+            pass
+        return r
+    app = web.Application()
+    app.router.add_get("/websocket", ws)
+    srv = TestServer(app)
+    await srv.start_server()
+    s = th.ClientSession()
+
+    def left():
+        return len([t for t in asyncio.all_tasks()
+                    if "receive_frame" in t.get_coro().__qualname__])
+    before = left()
+    try:
+        for _ in range(10):
+            c = await s.ws_connect(f"ws://127.0.0.1:{srv.port}/websocket",
+                                   heartbeat=30)
+            await asyncio.sleep(.02)
+            await c.close()
+        for _ in range(40):
+            await asyncio.sleep(.1)
+            if left() <= before:
+                break
+        check("closed while messages come: nothing left of it",
+              left() <= before, (before, left()))
+    finally:
+        await s.close()
+        await srv.close()
+
+
+async def old_queue(cl):
+    """Before Python 3.12 a dropped connection's worker outlived it."""
+    c = cl.MoonrakerClient("http://127.0.0.1:9")
+    done, q = [], asyncio.Queue()
+    c._queue, c._waiting = q, 0
+
+    async def one(n):
+        done.append(n)
+        c._queue = None         # (dropped meanwhile, the cancel lost)
+    for n in (1, 2):
+        q.put_nowait((one, [n], 1))
+    await asyncio.wait_for(c._work(q), 5)
+    check("a dropped connection's messages: none handled after it",
+          done == [1], done)
 
 
 async def streams(th):

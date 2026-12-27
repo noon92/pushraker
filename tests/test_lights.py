@@ -796,6 +796,7 @@ class Hi:
         self.on, self.sets, self.opened = 0, [], 0
         self.does = ""          # "silent", "refuse" (closes), "deaf" (says
         #                         how it is, does nothing)
+        self.slow = 0.          # seconds before it answers the greeting
 
     async def start(self):
         from aiohttp import web
@@ -812,6 +813,8 @@ class Hi:
         self.opened += 1
         if self.does == "refuse":
             raise web.HTTPForbidden()
+        if self.slow:
+            await asyncio.sleep(self.slow)
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         if self.does != "silent":
@@ -874,6 +877,23 @@ async def test_hi():
                   "don't ask again", path and took < 2. and n == 1
                   and hi.opened == 1 and hi.sets == []
                   and c.seen[-1] == 0, (took, n, hi.opened))
+        # (a printer too busy to answer the greeting in time)
+        def left():
+            return len([t for t in asyncio.all_tasks()
+                        if "receive_frame" in t.get_coro().__qualname__])
+        hi.does, hi.slow, c._light_deaf = "", mod.LIGHT_WAIT + .3, 0.
+        for _ in range(4):
+            try:
+                await c.printer.light_read()
+            except asyncio.TimeoutError:
+                pass
+        hi.slow = 0.
+        for _ in range(40):
+            await asyncio.sleep(.1)
+            if not left():
+                break
+        check("an answer that comes too late: no connection stays open",
+              left() == 0, left())
         hi.does, c._light_deaf = "deaf", 0.
         began = time.monotonic()
         await c._fetch_snapshot()

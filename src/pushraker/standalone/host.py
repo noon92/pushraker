@@ -50,7 +50,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import addresses, diskroom, door, wholefile
+from .. import addresses, diskroom, door, wholefile, within
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -472,6 +472,9 @@ class Printer:
             pass
         self.shim.forget()
         await self.client.close()
+        # (what came in while its connection ended: nobody else ends it)
+        for task in list(self.component._tasks):
+            task.cancel()
 
     def summary(self) -> Dict[str, Any]:
         st = self.shim.conn.state.name.lower()
@@ -1583,8 +1586,10 @@ class Host:
             # (its thread would keep Pushraker from ending until the whole
             # file is sent)
             up.stop()
-        for p in list(self.printers.values()):
-            await p.close()
+        within.soon()
+        # (all at once: one that was just switched off takes a second)
+        await asyncio.gather(*(p.close() for p in self.printers.values()),
+                             return_exceptions=True)
         if self.session is not None:
             await self.session.close()
 
