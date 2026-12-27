@@ -22694,6 +22694,10 @@ class PushNotifications:
         """What can be had again is let go, and the memory goes back to the
         printer. In a thread."""
         before, at = resources.status(), time.monotonic()
+        # (first what was free already: the log says how much of it all is
+        # what Pushraker let go)
+        resources.trim(False)
+        between = resources.status()
         with self._gmeta_lock:
             self._gmeta_cache.clear()
         jj.forget()
@@ -22703,9 +22707,11 @@ class PushNotifications:
         resources.trim()
         after = resources.status()
         logging.info("[pushraker] low RAM mode: Moonraker with Pushraker "
-                     "%.1f MB, was %.1f MB (%.2f s)",
-                     after.get("VmRSS", 0) / 1024.,
-                     before.get("VmRSS", 0) / 1024., time.monotonic() - at)
+                     "%.1f MB, was %.1f MB, of it %.1f MB from what was "
+                     "kept (%.2f s)", after.get("VmRSS", 0) / 1024.,
+                     before.get("VmRSS", 0) / 1024.,
+                     (between.get("VmRSS", 0) - after.get("VmRSS", 0))
+                     / 1024., time.monotonic() - at)
 
     def _ram_keeps(self, rid: str, event: Optional[Dict[str, Any]],
                    sets: Optional[Dict[str, str]] = None) -> bool:
