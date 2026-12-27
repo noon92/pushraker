@@ -781,6 +781,27 @@ async def test_clock_at_boot():
             time.time = real
         check(f"...{'sent' if want else 'held back'}, by the right time",
               bool(log) == want, log)
+    tp.reset_world()
+    log = []
+    server, c = quiet_component({"A": "daily 22:00-07:00 off"},
+                                ("filament_low",), log, None)
+    del c.__dict__["_dnd_at"]
+    c._boot_clock = types.SimpleNamespace(known=lambda: is_set[0])
+    is_set = [False]
+    t = asyncio.ensure_future(
+        c._send_parts("filament_low", [("Spool low", "x", [])]))
+    await parts.pause(.5)
+    check("a notification sent in parts waits too", not t.done(), log)
+    is_set[0] = True
+    await t
+    tp.reset_world()
+    log = []
+    server, c = quiet_component({"A": "daily 22:00-07:00 off paused"},
+                                ("error",), log, None)
+    del c.__dict__["_dnd_at"]
+    c._boot_clock = types.SimpleNamespace(known=lambda: False)
+    await asyncio.wait_for(c._send("error", "Error", "x"), 5)
+    check("only one that is turned off: at once", bool(log), log)
 
 
 async def test_limit():
