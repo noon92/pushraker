@@ -140,11 +140,20 @@ NO_PICTURE_SERVICES = ("iframe",)
 PICTURE_PIXELS = 20 * 1000 * 1000
 
 
+# ...nor another kind: an icon file (.ico, .icns) holds pictures that are
+# unpacked as it is opened, before anything says how large they are
+PICTURE_KINDS = ("JPEG", "PNG", "WEBP", "GIF", "BMP")
+
+
+class TooLarge(ValueError):
+    """A picture with more pixels than are opened."""
+
+
 def _opened(image: Any, file: Any) -> Any:
     """A picture, its size read before any of it is unpacked."""
-    img = image.open(file)
+    img = image.open(file, formats=PICTURE_KINDS)
     if img.width * img.height > PICTURE_PIXELS:
-        raise ValueError("too many pixels")
+        raise TooLarge("over 20 megapixels")
     return img
 
 
@@ -1169,7 +1178,8 @@ class PushNotifications:
         async def run(web_request: Any) -> Any:
             if not door.allowed(web_request):       # (takes the key out)
                 raise self.server.error(
-                    "Refused: this request came from another website",
+                    "Refused: this request came from another website. (On "
+                    "pushraker's own page: reload the page)",
                     door.REFUSED)
             return await handler(web_request)
         return run
@@ -6300,6 +6310,8 @@ class PushNotifications:
         except ImportError:
             if not raw.startswith(b"\xff\xd8"):
                 raise ValueError("only JPEG on this printer")
+        except TooLarge:
+            raise
         except Exception:
             raise ValueError("not a picture")
         tmpdir = tempfile.mkdtemp(prefix="pushraker_")

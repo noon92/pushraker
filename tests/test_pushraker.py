@@ -1593,6 +1593,9 @@ async def test_other_sites():
             ("a page opened before the update",
              dict(here, Origin="http://192.168.1.20"), {}, True),
             ("curl", {"Host": "192.168.1.20", "User-Agent": "curl/8"}, {},
+             True),
+            ("PowerShell", dict(here, **{"User-Agent": "Mozilla/5.0 (Windows "
+             "NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1"}), {},
              True)):
         del called[:]
         try:
@@ -1633,7 +1636,21 @@ async def test_huge_picture():
         got = "opened"
     except ValueError as e:
         got = str(e)
-    check("from another program: refused", got == "not a picture", got)
+    check("from another program: refused", got == "over 20 megapixels", got)
+    icon = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(icon, "ICO")
+    try:
+        c._api_picture(base64.b64encode(icon.getvalue()).decode())
+        got = "opened"
+    except ValueError as e:
+        got = str(e)
+    check("...an icon file, which is unpacked as it is opened: refused",
+          got == "not a picture", got)
+    for kind in ("PNG", "GIF", "BMP", "WEBP"):
+        one = io.BytesIO()
+        Image.new("RGB", (64, 64)).save(one, kind)
+        path = c._api_picture(base64.b64encode(one.getvalue()).decode())
+        check(f"a {kind} is taken", os.path.getsize(path) > 0)
     check("...before it is unpacked", len(out.getvalue()) < 100000)
     small = io.BytesIO()
     Image.new("RGB", (4000, 3000)).save(small, "JPEG")
