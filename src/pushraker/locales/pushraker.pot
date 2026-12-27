@@ -14176,7 +14176,7 @@ msgstr ""
 
 #. The end of the same notification: what Pushraker does meanwhile. "Print complete" is a notification's name. A full stop follows.
 msgctxt "srv.ram.low.does"
-msgid "To leave memory for the print, Pushraker now sends only faults and Print complete, with a picture only for Print complete. Everything goes back to normal by itself when enough memory is free"
+msgid "To leave memory for the print, Pushraker now sends only faults, Print paused and Print complete, with a picture only for Print complete. Everything goes back to normal by itself when enough memory is free"
 msgstr ""
 
 #. Something was asked for (an update, diagnostics, a picture in the editor) while low RAM mode is on.
