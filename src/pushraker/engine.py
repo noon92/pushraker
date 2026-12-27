@@ -1468,6 +1468,12 @@ def compile_template(text: str) -> jinja2.Template:
     return tpl
 
 
+def forget() -> None:
+    """Every template and text read is let go (low RAM mode)."""
+    for kept in (compile_template, _holds, _chains, _open_ended):
+        kept.cache_clear()
+
+
 # A value still holding the # placeholder (job.filament#.name): the
 # number is to be typed in. Not a # inside a filter's text (|toolhead('T#')).
 RX_PLACEHOLDER = re.compile(r"(?<![\w'\"#])[a-z_]+\d*(?:\.\w+)*#[\w.]*")
