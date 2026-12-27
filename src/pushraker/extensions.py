@@ -1868,7 +1868,7 @@ class Registry:
             # (its own texts in other languages: its locales folder)
             i18n.register(ext_id, folder)
             spec.loader.exec_module(mod)
-        except Exception as e:
+        except (Exception, SystemExit) as e:    # (one that calls exit())
             sys.modules.pop(name, None)
             i18n.release(ext_id)
             self._failed[ext_id] = f"{type(e).__name__}: {e}"

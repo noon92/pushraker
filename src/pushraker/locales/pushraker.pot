@@ -12358,6 +12358,11 @@ msgctxt "srv.host.door.host.printer"
 msgid "Pushraker doesn't know the name {name}, and stays closed under it to keep other websites out. To use this name, open Pushraker by the printer's IP address, enter {name} in the printer's General tab under Remote access IP or hostname, then press Save & Apply."
 msgstr ""
 
+#. Standalone, an error message: a login or a link that sends far more than it needs.
+msgctxt "srv.host.door.large"
+msgid "Refused: too large"
+msgstr ""
+
 #. Standalone, an error message: another website tried to change something in Pushraker.
 msgctxt "srv.host.door.site"
 msgid "Refused: from another site"

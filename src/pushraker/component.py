@@ -4906,10 +4906,19 @@ class PushNotifications:
 
     def _client_told(self) -> None:
         """What macros.py has to know of the printer (it only has the
-        connection)."""
+        connection). By what the printer itself has as well, not only by
+        its harness: until the printer is chosen, or without the harness
+        (not downloaded, an older one held), a Creality Hi or K2 would get
+        the include that ends its prints, and the restart after which it
+        can't home (install.py goes by the same)."""
+        objects = set(getattr(self.printer, "objects", None) or ())
         try:
-            self.server.client.plain_include = bool(
-                getattr(self.printer, "plain_include", False))
+            client = self.server.client
+            client.plain_include = bool(
+                getattr(self.printer, "plain_include", False)
+                or objects & {"box", "filament_rack"})
+            client.restart_call = "printer.firmware_restart" \
+                if "motor_control" in objects else ""
         except AttributeError:
             pass                # (a stand-in, or none)
 
@@ -4947,11 +4956,10 @@ class PushNotifications:
         beside it and renames, or leaves it, and says nothing where even
         that has no room (Disk almost full has been said)."""
         client = getattr(self.server, "client", None)
-        if client is None or \
-                not getattr(self.printer, "plain_include", False):
+        self._client_told()
+        if client is None or not getattr(client, "plain_include", False):
             return
         try:
-            self._client_told()
             if not await macros.at_rest(client):
                 if wait and not self._includes_waiting:
                     self._spawn(self._includes_wait())

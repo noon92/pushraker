@@ -1461,6 +1461,22 @@ def test_retired():
           seen == [(["bmcu"], [])] * 2, seen)
 
 
+def test_exits():
+    print("A plugin that calls exit() while it is loaded")
+    with tempfile.TemporaryDirectory() as d:
+        reg = ex.Registry(catalog={})
+        with open(os.path.join(d, "__init__.py"), "w") as f:
+            f.write("import sys\nsys.exit(3)\n")
+        reg.location = lambda _id: d
+        reg.disabled = lambda _id: False
+        try:
+            got = reg.module("exits")
+        except SystemExit:
+            got = "ended"
+        check("Pushraker goes on without it, and says why", got is None
+              and "SystemExit" in reg._failed.get("exits", ""), got)
+
+
 def test_history_is_installable():
     """The version history and the folders: a version number stands for one
     set of files, and one recorded from files no commit ever held is
@@ -1550,6 +1566,7 @@ if __name__ == "__main__":
     test_earlier_copy()
     test_retired()
     test_written_before_replacing()
+    test_exits()
     test_history_is_installable()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
