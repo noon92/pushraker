@@ -781,6 +781,13 @@ must make sense to them on its own.
   plugins, updating changes nothing on the printer itself. The exception
   is the HelixScreen plugin…"
 - Release notes come from commit messages: write descriptive ones.
+- **Release notes are for somebody who was never part of the conversation**
+  (decided 28 Dec). Short, complete sentences. Each line says what the thing
+  is and what it does for the reader; a name the reader may not know (Obico,
+  MQTT) is explained in a few words. No "by itself", "taken back" or other
+  shorthand of ours. Coolest first: new printers, then new destinations. A
+  fix is under Fixes, not Features. Compare with the last release's code and
+  docs, so that nothing new is left out.
 
 ## Process
 
