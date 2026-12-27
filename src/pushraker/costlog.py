@@ -54,9 +54,9 @@ class CostLog:
         if any(r[1] == file and abs(ended - r[0]) < SAME for r in rows):
             return False
         rows.append([round(ended, 1), file, cost])
-        # (one from after now: the clock was wrong then)
-        rows[:] = [r for r in rows if now - WEEK <= r[0] <= now + SAME][
-            -MOST:]
+        # (one from after now stays: it may be now that the clock is wrong.
+        # values() leaves it out)
+        rows[:] = [r for r in rows if now - WEEK <= r[0]][-MOST:]
         self.currency = currency or self.currency
         return True
 

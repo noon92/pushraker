@@ -5570,7 +5570,7 @@ window.Restore = {
     let cmView = null, whenView = null;
     let filling = false;        // fillEditor setting the fields: no change events
     // A new custom notification's examples, shown while its fields are empty
-    const PH_WHEN = '"benchy" or "Benchy" in job.file';
+    const PH_WHEN = '"benchy" in job.file|lower';
     const PH_CONTENTS = T('edit.js1.example');
     const phSpan = { when: document.createElement('span'), contents: document.createElement('span') };
     // When a custom notification's When is evaluated: what the editor says
@@ -9912,7 +9912,7 @@ window.Restore = {
             // (standalone: Pushraker's, saved on their own: uniPayload)
             ...(SA ? {} : { system_channels: Object.assign({}, state.system_channels || {}) }),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
-            ...(el('nt-login-field').style.display !== 'none' ? { _login: el('nt-login').value.trim() } : {}),
+            ...(el('nt-login-field').style.display !== 'none' ? { _login: el('nt-login').value.trim() ? el('nt-login').value : '' } : {}),
             ...(el('nt-hn-field').style.display !== 'none' ? { _harness: el('nt-hn').value } : {}),
             name: el('nt-name').value.trim(),
             camera: el('nt-camera').value,

@@ -155,6 +155,7 @@ from . import thumbs
 from . import within
 from . import gmeta
 from . import cost as costmod
+from . import clocks
 from . import costlog
 from . import jobfile
 from . import lights
@@ -635,6 +636,8 @@ RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
 # passed meanwhile; and how far apart the times are that are then looked at (s)
 WEEK_GAP = 600.
 WEEK_STEP = 1800.
+# (a clock from before this isn't set yet: 1 January 2026)
+WEEK_CLOCK = 1767225600.
 # Custom notifications' conditions are checked this often (seconds); one
 # isn't sent again within CUSTOM_GAP of the last
 CUSTOM_INTERVAL = 5.
@@ -1995,6 +1998,7 @@ class PushNotifications:
                                         "print.json")
         self._print: Optional[Dict[str, Any]] = \
             whichprint.load(self._print_path)
+        self._print_clock: Optional[float] = None
         self._print_seen = self._print_saved = 0.
         # What is being told about the print (_tell), in the order it
         # happened; and whether the kept print is still to be compared
@@ -2843,6 +2847,7 @@ class PushNotifications:
         # (how long before the start each was sent, by the clock then)
         self._custom_ago: Dict[str, float] = {}
         self._custom_from = time.monotonic()
+        self._boot_clock = clocks.Clock()
         self._custom_saved_at = 0.
         # Files that arrived after their print job started, being read
         self._files_reading = 0
@@ -11098,6 +11103,7 @@ class PushNotifications:
                 return False
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
+        said_at = time.monotonic()
         if key in cfgmod.REMIND_KEYS:
             event["_stop"] = self._remind_key(key)
         await self._parity(key, title, body, event)
@@ -11162,7 +11168,16 @@ class PushNotifications:
             topic, swap, mute, btns, dests = self._with_sets(
                 rid, key, sets, event, own, past())
             # Each destination's Do not disturb, after everything the
-            # template set: a lower priority, or not sent (never later)
+            # template set: a lower priority, or not sent (never later). By
+            # the right time: after a power cut the clock may still have to
+            # be set
+            if (self.settings or {}).get(cfgmod.DND_KEY):
+                while not self._boot_clock.known() and \
+                        not getattr(self, "_closed", False):
+                    await asyncio.sleep(1.)
+                then = time.time() - (time.monotonic() - said_at)
+                if abs(then - event["_at"]) > CLOCK_SET:
+                    event["_at"] = then
             dests, quiet = self._quieted(rid, own, dests,
                                          sets.get("priority"), topic, swap,
                                          btns, event)
@@ -14606,9 +14621,13 @@ class PushNotifications:
         new = set(f["ids"]) - set(self._print["ids"])
         self._print.update(ids=dict(self._print["ids"], **f["ids"]),
                            total=f["total"], pct=f["pct"])
-        if not getattr(self.printer, "klipper", True):
+        # (the clock was set during the print: its start, by the new one)
+        ahead = time.time() - now
+        was, self._print_clock = self._print_clock, ahead
+        moved = was is not None and abs(ahead - was) > CLOCK_SET
+        if moved or not getattr(self.printer, "klipper", True):
             self._print["start"] = f["start"]
-        if new - {"_job"} or now - self._print_saved >= PRINT_KEEP and (
+        if moved or new - {"_job"} or now - self._print_saved >= PRINT_KEEP and (
                 f["start"] is None
                 or not getattr(self.printer, "klipper", True)):
             self._print_keep()
@@ -16208,7 +16227,10 @@ class PushNotifications:
             self._custom_save(True)
         if self.settings is not None:
             self._holds_prune({c["name"]: c["when"] for c in items})
+        # (one that reads the time waits until the clock is set)
+        clock = self._boot_clock.known()
         items = [c for c in items if not self._custom_waits(c) and (
+            clock or "event.time" not in c["when"]) and (
             not alone or self._custom_alone(cfgmod.when_template(c["when"])))]
         if not items:
             return
@@ -16329,14 +16351,17 @@ class PushNotifications:
         """Whether its time came while nobody looked, in the last 7 days.
         rises: it turned true at this look, which is told as any other."""
         name, now = c["name"], time.time()
+        if now < WEEK_CLOCK:
+            return False
         seen, self._week_seen[name] = self._week_seen.get(name), now
         when, rose = self._week_rose.get(name, ("", 0.))
-        if rises or when != c["when"] or rose > now:
-            # (new, or the clock was ahead: from now on)
+        if rises or when != c["when"]:
+            # (new: from now on)
             self._week_rose[name] = (c["when"], now)
             self._custom_save(True)
             return False
-        if seen is not None and 0 <= now - seen < WEEK_GAP:
+        if rose > now or seen is not None and 0 <= now - seen < WEEK_GAP:
+            # (told later than now: the clock isn't set yet)
             return False
         # Back from now, each half hour: the last time it turned true. The
         # first is `since` itself, never before it: that one was told

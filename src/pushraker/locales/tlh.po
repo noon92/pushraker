@@ -18913,6 +18913,13 @@ msgctxt "srv.set.mail.password"
 msgid "Email password is missing"
 msgstr "De'wI' QIn pegh mu' tu'lu'be'"
 
+#. Shown when settings can't be saved (settings pages): the email password has a letter such as ü.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.mail.password_letters"
+msgid "An email password can only have English letters, digits and signs."
+msgstr "DIvI' Hol ngutlhmey, mI'mey, Degh'e' neH ghajlaH De'wI' QIn pegh mu'."
+
 #. Shown when settings can't be saved (settings pages): From is the box for the sender's address.
 # Machine translated.
 #, fuzzy

@@ -29,6 +29,7 @@ import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Iterator, Sequence
+from urllib.parse import urljoin, urlsplit
 
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
@@ -128,8 +129,9 @@ def _wrap() -> None:
                 request.headers["X-Actions"] = "=?UTF-8?B?%s?=" % \
                     base64.b64encode(said.encode("utf-8")).decode("ascii")
             answer = real(self, request, *args, **kwargs)
-            if getattr(_here, "stay", False) and \
-                    answer.status_code in (301, 302, 303):
+            if getattr(_here, "stay", False) and (
+                    answer.status_code in (301, 302, 303)
+                    or _elsewhere(request, answer)):
                 answer.headers.pop("Location", None)
             _say_wait(answer)
             _cut(answer)
@@ -156,6 +158,19 @@ def _wrap() -> None:
                     raise socket.timeout("timed out")
                 return answer
         HTTPConnection.getresponse = getresponse    # type: ignore
+
+
+def _elsewhere(request: Any, answer: Any) -> bool:
+    """Sent on to another host: Gotify's token is in a header of its own,
+    which requests would take along."""
+    to = answer.headers.get("Location")
+    if not to:
+        return False
+    try:
+        return urlsplit(urljoin(request.url, to)).hostname != \
+            urlsplit(request.url).hostname
+    except ValueError:
+        return True
 
 
 def _cut(answer: Any) -> None:

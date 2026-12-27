@@ -401,6 +401,10 @@ def load_component(config):
 '''
 
 
+TRIED_NOW = "Another printer of this computer was updated a moment ago. " \
+    "Run this again in 3 minutes."
+
+
 class Stop(Exception):
     """A reason to stop, already worded for the user."""
 
@@ -1346,6 +1350,9 @@ def prepare(a, m, names):
     # What an update that was stopped left behind
     if names["state"]() == "trying" and pushraker_loaded(m["port"]):
         names["confirm"]()
+    elif names["state"]() == "trying" and names["lock"]() is None:
+        # (another printer of this computer runs it: not to be taken back)
+        raise Stop(TRIED_NOW)
     elif names["state"]() in ("trying", "undo") or (
             os.path.isdir(names["OLD"]) and not os.path.isdir(lib)):
         names["undo"]()
@@ -1471,8 +1478,7 @@ def install(a, m):
             os.remove(names["STATE"])
             shutil.rmtree(names["NEW"], ignore_errors=True)
         if busy:
-            raise Stop("Another printer of this computer was updated a "
-                       "moment ago. Run this again in 3 minutes.")
+            raise Stop(TRIED_NOW)
         raise Stop(f"Pushraker {version} couldn't be "
                    + ("put in place" if state == "staged" else "loaded")
                    + ". The version before is still running.")
@@ -1623,9 +1629,25 @@ def remove_install_dir(m):
 
 
 def remove_data(m):
-    """--purge: the history, pictures, plugins and logs too (the same as
+    """--purge: the settings, history, pictures, plugins and logs (the same as
     pushraker/__main__.py's; that code is gone by now). Not before
     Moonraker has restarted: Pushraker writes there as it stops."""
+    # (the settings and tokens: python -m pushraker uninstall does it, where
+    # it can still run)
+    for path in settings_files(m):
+        there, base = os.path.split(path)
+        try:
+            names = sorted(os.listdir(there))
+        except OSError:
+            continue
+        for name in names:
+            if name == base or name.startswith(tuple(
+                    base + x for x in (".before-upgrade", ".unread", ".last"))):
+                try:
+                    os.remove(os.path.join(there, name))
+                    say(f"Removed {os.path.join(there, name)}")
+                except OSError as e:
+                    say(f"  ({os.path.join(there, name)}: {e})")
     folder = os.path.join(m["data_path"], "pushraker")
     if os.path.isdir(folder) and not os.path.islink(folder):
         shutil.rmtree(folder, ignore_errors=True)

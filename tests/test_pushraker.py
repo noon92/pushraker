@@ -126,6 +126,8 @@ pn.SEND_LATER_FOR = 0.
 pn.INTERNET_POLL = 0.05
 # The tests never ask the internet (the no-internet test sets its own)
 pn.has_internet = lambda *a: True
+# (this computer's own clock: right, whatever it says of it)
+pn.clocks.synchronized = lambda: True
 # The tests' own sends (delivery, not contents): no template to match
 pn.PushNotifications._send_unchecked = \
     lambda self, *a, **k: self._send(*a, key="_", **k)
@@ -5099,6 +5101,16 @@ async def test_mmus():
     check("AFC: each unit, its lanes by their own names",
           out == "Turtle_1 lane 1:ready:ff0000:500;"
           "Turtle_1 lane 2:loaded:00ff00:120;", out)
+    # As AFC has a lane that was unloaded from the toolhead: its status is
+    # "None", its filament still there
+    for load, prep, raw, want in (
+            (True, True, "None", "ready"), (False, True, "None", "ready"),
+            (False, False, "None", "empty"), (None, None, "None", "empty"),
+            (None, None, "Loaded", "ready")):
+        STATE["AFC_lane lane1"].update(status=raw, load=load, prep=prep)
+        out = await c._render_template("{{ mmu.afc.Turtle_1.slots[0].status }}")
+        check(f"AFC: load {load}, prep {prep}, status {raw}: {want}",
+              out == want, out)
     check("event.mmu for a lane", (c._afc_mmu("AFC_lane lane2") or {})
           .get("slot", {}).get("number") == "lane2")
     for t in list(c._tasks):

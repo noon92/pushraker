@@ -173,9 +173,12 @@ def mmu_units(status: Status, objects: Sequence[str]
         unit_name = str(st.get("unit") or "AFC").split(":")[0]
         on = load is not None and load in (obj, name)
         raw = str(st.get("status") or "").lower()
-        state = "loaded" if on else "empty" if raw in ("none", "empty") \
-            or st.get("load") is False and st.get("prep") is False \
-            else "ready" if raw or st.get("prep") else "unknown"
+        # Whether there is filament, its two sensors say: AFC's status is
+        # "None" after each unload from the toolhead too
+        there = [st.get("load"), st.get("prep")]
+        state = "loaded" if on else "ready" if True in there else \
+            "empty" if False in there or raw in ("none", "empty") else \
+            "ready" if raw else "unknown"
         by_unit.setdefault(unit_name, []).append(mmu.slot(
             unit_name, name, state, word=T("afc.lane", "lane"),
             material=st.get("material"),
