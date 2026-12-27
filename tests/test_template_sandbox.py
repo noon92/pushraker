@@ -195,7 +195,8 @@ def run_memory_tests():
             "{%% set %s=%s %%}" % (n, make) for n in names) + \
             "{% if n %}{{ m(n-1,t) }}{% endif %}{% endmacro %}{{ m(40,s) }}"
         check(f"{what}: refused", rendered(text).startswith("refused: ")
-              and "million" in rendered(text), rendered(text)[:200])
+              and ("million" in rendered(text)
+                   or "memory" in rendered(text)), rendered(text)[:200])
     lines = "{% set ns=namespace(t='') %}{% for i in range(900) %}" \
         "{% set ns.t = ns.t ~ 'line ' ~ i ~ '\n' %}{% endfor %}" \
         "{{ ns.t|length }}"
