@@ -92,6 +92,39 @@ def test_off(url, p):
         b.close()
 
 
+def test_one_recipient(url, p):
+    print("One of several recipients can't be sent to")
+    b = browser(p)
+    try:
+        pg = opened(b, url)
+        Q.add_dest(pg, "email", "Mail")
+        pg.select_option("#nt-email-preset", "other")
+        for f, x in (("host", "mail.example.org"),
+                     ("username", "me@example.org"), ("password", "pw"),
+                     ("from", "me@example.org")):
+            pg.fill("#nt-email-" + f, x)
+        pg.fill("#dp-table input[data-chan-of]",
+                "a@x.example, jürgen@x.example")
+        Q.save(pg)
+        settle(pg, 500)
+        got = pg.evaluate(SHOWN)
+        check("the text above the buttons names it, and doesn't say the "
+              "destination is disabled", "jürgen@x.example" in got[0]
+              and got[0].startswith("Mail: ") and "disabled" not in got[0]
+              and got[3] != "#e5484d", got)
+        shot(pg, "dest-one-recipient-1200")
+        # (and the System notifications' own, filled in from the first)
+        for f in pg.query_selector_all("#ds-form input"):
+            if f.is_visible() and "jürgen" in f.input_value():
+                f.fill("a@x.example")
+        Q.save(pg)
+        settle(pg, 500)
+        check("put right: nothing said", pg.evaluate(SHOWN)[0] == "",
+              pg.evaluate(SHOWN))
+    finally:
+        b.close()
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -116,6 +149,7 @@ def main():
                 P.must_run()
                 return
             test_off(url, p)
+            test_one_recipient(url, p)
     finally:
         srv.terminate()
         srv.wait(10)

@@ -2630,7 +2630,7 @@ def _no_secrets(s):
     out = json.loads(json.dumps(s))
     out.pop("hooks")
     for d in out["destinations"]:
-        for k in list(DEST_LEFT_OUT) + ["problem", "problem_field", "problems"]:
+        for k in list(DEST_LEFT_OUT) + list(st.PROBLEM_KEYS):
             d.pop(k, None)
     return out
 
