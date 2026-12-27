@@ -494,6 +494,15 @@ def run_tests():
                if r["id"] == "my_dryer"][0]
         check("...listed as third party, detected, with no guide of ours",
               row["third_party"] and row["needed"] and row["docs"] == "")
+        real, urls = regp.third_party, []
+        for url in ("javascript:alert(1)", "https://x.org/p"):
+            regp.third_party = lambda u=url: {
+                k: dict(v, url=u) for k, v in real().items()}
+            urls += [r["url"] for r in regp.overview(["my_dryer"])
+                     if r["id"] == "my_dryer"]
+        regp.third_party = real
+        check("...its project's link: only a web address",
+              urls == ["", "https://x.org/p"], urls)
         check("docs: an official plugin's guide is ours",
               ex._docs_url({"docs": "plugins.md#afc"}, False, "")
               == ex.DOCS_MAIN + "docs/plugins.md#afc")

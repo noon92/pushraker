@@ -2018,7 +2018,9 @@ class Registry:
                 "held": bool(man.get("held")),
                 "description": self.text(ext_id, man, "description",
                                          man.get("description")),
-                "url": man.get("url") or "",
+                # (a web address only: the page makes a link of it)
+                "url": str(man.get("url") or "") if re.match(
+                    r"https?://", str(man.get("url") or ""), re.I) else "",
                 "rows": list(man.get("rows") or []),
                 "third_party": bool(man.get("third_party")),
                 # Not yet proven on enough printers: marked [experimental]
