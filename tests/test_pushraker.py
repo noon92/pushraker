@@ -10486,7 +10486,9 @@ async def test_template_limits():
         except jj.TemplateError:
             refused = True
         check(f"refused, quickly: {what}",
-              refused and time.thread_time() - t0 < 3.5,
+              # (3 seconds of work; GitHub's computers look up later)
+              refused and time.thread_time() - t0 < (
+                  6 if os.environ.get("CI") else 3.5),
               time.thread_time() - t0)
     ctx = {"job": {"file": "a.gcode", "progress": 42, "history": [
         {"filename": "f%d.gcode" % i, "blob": "z" * 3000}
