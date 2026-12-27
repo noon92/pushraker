@@ -27,6 +27,7 @@ import ast
 import functools
 import inspect
 import math
+import os
 import re
 import string
 import sys
@@ -485,16 +486,19 @@ def _count(value: Any) -> int:
         value, BUILD_MAX + 1, getattr(_RUN, "given", ())))
 
 
-# ...and all that ~ joins, each result a new text: a message made line by line
-# passes it by far, a macro that keeps one at every depth doesn't (825 MB)
-JOIN_MAX = 10000000
+# ...and how much the memory in use may grow meanwhile, whatever isn't counted
+# (a short text each time, kept by a macro at every depth: 825 MB)
+GROWTH_MAX = 60 * 1024 * 1024
+LINES_LOOK = 16             # template lines between two looks at it
 
 
-def _joined(n: int) -> None:
-    total = getattr(_RUN, "joined", 0) + n
-    _RUN.joined = total
-    if total > JOIN_MAX:
-        raise _limit(i18n.t("srv.tmpl.build", millions=JOIN_MAX // 1000000))
+def _memory() -> int:
+    """This program's memory, in bytes (0: not known here)."""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return 0
 
 
 def _charge(n: int) -> None:
@@ -1018,8 +1022,6 @@ class _Sandbox(SandboxedEnvironment):
             # macro at every depth, they were 770 MB). A message built
             # line by line stays under this and isn't counted
             _charge(n)
-        elif n >= BUILD_FREE:
-            _joined(n)
         return "".join(out)
 
     buffer = _Buffer
@@ -1776,10 +1778,17 @@ class TemplateBusy(TemplateError):
 def _deadline_tracer() -> Callable[..., Any]:
     """A trace function stopping the template's own code (its lines, not
     the Python it calls) once the render's deadline passes (charge()
-    brings it nearer)."""
+    brings it nearer), or the memory in use has grown by GROWTH_MAX."""
+    before, lines = _memory(), 0
+
     def line(frame: Any, event: str, _arg: Any) -> Any:
+        nonlocal lines
         if event == "line":
             _tick()
+            lines += 1
+            if before and lines % LINES_LOOK == 0 and \
+                    _memory() - before > GROWTH_MAX:
+                raise _limit(i18n.t("srv.tmpl.memory"))
         return line
 
     def call(frame: Any, event: str, _arg: Any) -> Any:
@@ -1831,9 +1840,9 @@ def render_vars(text: str, context: Dict[str, Any],
     _RUN.given = given
     before = sys.gettrace()
     was = getattr(_RUN, "deadline", None)
-    was_built = getattr(_RUN, "built", 0), getattr(_RUN, "joined", 0)
+    was_built = getattr(_RUN, "built", 0)
     _RUN.deadline = _cpu_now() + seconds
-    _RUN.built = _RUN.joined = 0
+    _RUN.built = 0
     was_looks = getattr(_RUN, "looks", 0)
     _RUN.looks = 0
     was_holds = getattr(_RUN, "holds", None)
@@ -1865,7 +1874,7 @@ def render_vars(text: str, context: Dict[str, Any],
     finally:
         sys.settrace(before)
         _RUN.deadline = was
-        _RUN.built, _RUN.joined = was_built
+        _RUN.built = was_built
         _RUN.looks = was_looks
         _RUN.holds = was_holds
         _RUN.given = was_given
