@@ -209,16 +209,19 @@ class KlippyAPIs:
             status = await self.shim.subscribe_now()
             self.shim.seen_status(status)
             ps = status.get("print_stats") or {}
-            if ps.get("filename") and ps.get("state") in ("printing",
-                                                          "paused"):
+            running = ps.get("state") in ("printing", "paused")
+            if ps.get("filename") and (running or ps.get("state") in (
+                    "complete", "cancelled", "error")):
                 # A print job already running (this host just started, or
-                # reconnected): its file too
+                # reconnected), or one that ended meanwhile (its filament,
+                # its cost): its file too
                 try:
                     await asyncio.wait_for(self.shim.files.fetch_metadata(
                         ps["filename"]), META_WAIT)
                 except Exception:
                     pass
-                self.shim.files.fetch_file(ps["filename"])
+                if running:
+                    self.shim.files.fetch_file(ps["filename"])
             return status
         except Exception:
             if default is not None:

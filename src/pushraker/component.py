@@ -1747,7 +1747,7 @@ def with_camera_error(body: str, path: Any) -> str:
 
 
 # A value by its name in text from G-code: {{ job.layer }},
-# {{ extruders[0].material }}, {{ printer["heater_bed"].temperature }}
+# {{ extruders[0].filament.material }}, {{ printer["heater_bed"].temperature }}
 RX_GCODE_VALUE = re.compile(
     r"\{\{\s*([A-Za-z_]\w{0,63}(?:\.[A-Za-z_]\w{0,63}|\[\d{1,4}\]"
     r"|\[\"[\w .:-]{1,64}\"\]|\['[\w .:-]{1,64}'\]){0,8})\s*\}\}")
@@ -11805,11 +11805,18 @@ class PushNotifications:
             # (kept first: a restart while it is sent doesn't send it twice)
             self._remind_keep()
             REMINDER.set((c, c["n"]))
-            event = dict(c["event"], repeat={
+            event, body = dict(c["event"]), c["body"]
+            ago = event.get("ended_ago")
+            if isinstance(ago, (int, float)):
+                # (a print that ended unseen: how long ago that is by now)
+                event.update(self._ended_event(now - c["since"]))
+                body = body.replace(self._ended_line(float(ago)),
+                                    self._ended_line(now - c["since"]))
+            event.update(repeat={
                 "number": c["n"], "last": c["n"] >= REMIND_MOST,
                 "waiting": tp.Duration(now - c["since"])})
             await self._send(
-                c["key"], c["title"], c["body"], filename=c["filename"],
+                c["key"], c["title"], body, filename=c["filename"],
                 event=event, append=self._remind_line(c, event), again=True)
             if self._remind is c and c["n"] >= REMIND_MOST:
                 # (_remind_wanted: a destination that is tried again
@@ -16803,7 +16810,7 @@ class PushNotifications:
                             event: Optional[Dict[str, Any]] = None) -> str:
         """Text from G-code (which may come from a file someone shared),
         with the values it names filled in: {{ job.layer }},
-        {{ printer.extruder.temperature }}, {{ extruders[0].material }}.
+        {{ printer.extruder.temperature }}, {{ extruders[0].filament.material }}.
         Only a value by its name. Nothing that works anything out (no
         filter, sum, call, {% if %}, {% for %} or {% set %}): that stays in
         the text as written. So G-code can't make a template that takes
@@ -17703,6 +17710,7 @@ class PushNotifications:
         if self._job_active:
             self._job_done_sent, self._hook_said = True, ""
             self._onemsg_end("error", ps)
+        self._cost_note(ps, False)
         return pid
 
     async def _send_shutdown(self, ps: Dict[str, Any], words: str) -> None:
@@ -17881,7 +17889,7 @@ class PushNotifications:
             await asyncio.sleep(self.settle_time + 10.)
         state = await self._query({"print_stats": None, "webhooks": None})
         wh = state.get("webhooks") or {}
-        still = wh.get("state") == "shutdown"
+        still, state_known = wh.get("state") == "shutdown", bool(wh)
         if not still:
             state, wh = first, first.get("webhooks") or {}
             if wh.get("state") != "shutdown":
@@ -17904,7 +17912,10 @@ class PushNotifications:
         # print_stats keeps the last file name after the job: named only
         # if the shutdown interrupted it
         await self._send_shutdown(ps, words)
-        if still and self._klippy_shutdown():
+        # (no answer: the connection went just after it. Not kept as told,
+        # it was told once more when the printer was back)
+        if still and self._klippy_shutdown() or not (
+                found or state_known):
             self._klipper_keep("shutdown", msg)
 
     # ---- print progress ------------------------------------------------
@@ -21123,21 +21134,33 @@ class PushNotifications:
         selfupdate.back_due = True
         if self.update_taken_back() is not None:
             selfupdate.back_said()
+        info: Dict[str, Any] = {}
+
+        async def tell(look: bool) -> None:
+            nonlocal info
+            try:
+                if look:
+                    info = await selfupdate.check() \
+                        if selfupdate.checks_itself() else {}
+                await self.pushraker_update(info)
+            except Exception as e:
+                logging.info("[pushraker] update check: %s",
+                             i18n.in_english(e))
+            try:
+                if not self._busy():
+                    await self.plugin_updates_check(look)
+            except Exception as e:
+                logging.info("[pushraker] plugin update check: %s",
+                             i18n.in_english(e))
         while True:
-            if selfupdate.auto:
-                try:
-                    if selfupdate.checks_itself():
-                        await self.pushraker_update(await selfupdate.check())
-                except Exception as e:
-                    logging.info("[pushraker] update check: %s",
-                                 i18n.in_english(e))
-                try:
-                    if not self._busy():
-                        await self.plugin_updates_check()
-                except Exception as e:
-                    logging.info("[pushraker] plugin update check: %s",
-                                 i18n.in_english(e))
-            await asyncio.sleep(selfupdate.AUTO_EVERY)
+            await selfupdate.day(tell, self.updates_held)
+
+    def updates_held(self) -> Set[Any]:
+        """The destinations here that Do not disturb would hold an update
+        back from now (any: a security update goes to all of them)."""
+        return {d.name for _how, dests in self.rows.values() for d in dests
+                if self._dnd("pushraker_update", d, None, None)[0]
+                in ("off", "faults")}
 
     def update_taken_back(self) -> Optional[bool]:
         """An update that didn't work was taken back, and the version
@@ -21382,14 +21405,15 @@ class PushNotifications:
                          i18n.in_english(e))
             return []
 
-    async def plugin_updates_check(self) -> None:
+    async def plugin_updates_check(self, look: bool = True) -> None:
         """The daily check, for plugins (on a printer; standalone, the
-        host): read the newest list, notify each new update once."""
+        host): read the newest list (look), notify each new update once."""
         reg = extensions.REGISTRY
         if not any(reg.auto(i) and reg.installed(i) and reg.updatable(e)
                    for i, e in reg.catalog.items()):
             return
-        await self.eventloop.run_in_thread(reg.check_updates)
+        if look:
+            await self.eventloop.run_in_thread(reg.check_updates)
         await self.plugin_owed()
         for u in reg.unnotified():
             if await self.plugin_update(u):

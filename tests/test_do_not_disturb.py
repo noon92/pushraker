@@ -804,6 +804,37 @@ async def test_clock_at_boot():
     check("only one that is turned off: at once", bool(log), log)
 
 
+async def test_update_found_at_night():
+    print("Do not disturb: an update that is always found during it")
+    su = tp.pn.selfupdate
+    was = su.AUTO_EVERY, su.HELD_EVERY, su.auto
+    su.AUTO_EVERY, su.HELD_EVERY, su.auto = .8, .05, True
+    try:
+        looked, held = [], {"A", "B"}
+
+        async def tell(look):
+            looked.append((look, sorted(held)))
+        t = asyncio.ensure_future(su.day(tell, lambda: set(held)))
+        await asyncio.sleep(.2)
+        check("held back: not asked again while it is on",
+              looked == [(True, ["A", "B"])], looked)
+        held.discard("A")
+        await asyncio.sleep(.15)
+        held.clear()
+        await t
+        check("...told as each destination's is over, with no new check",
+              looked[1:] == [(False, ["B"]), (False, [])], looked)
+    finally:
+        su.AUTO_EVERY, su.HELD_EVERY, su.auto = was
+    _s, c = quiet_component({"A": "daily 22:00-07:00 off"},
+                            ("pushraker_update",), [],
+                            at(2026, 12, 25, 23))
+    check("whose Do not disturb holds an update now", c.updates_held()
+          == {"A"}, c.updates_held())
+    c._dnd_at = lambda event: at(2026, 12, 26, 9)
+    check("...and in the morning", not c.updates_held(), c.updates_held())
+
+
 async def test_limit():
     print("Do not disturb: with \"at most one every N minutes\"")
     tp.reset_world()

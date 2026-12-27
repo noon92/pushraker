@@ -57,6 +57,7 @@ class Printer(rs.Printer):
 
     async def answer(self, method, params):
         r = await super().answer(method, params)
+        self.methods = getattr(self, "methods", [])[-200:] + [method]
         if method in ("printer.objects.query", "printer.objects.subscribe"):
             for obj, value in (
                     ("webhooks", {"state": self.klippy,
@@ -275,12 +276,21 @@ async def test_print_while_restarting():
                 f.ps = dict(f.ps, state="error",
                             message="Move out of range")
                 f.ended("error", ago=300)
+                f.methods = []
             await w.restart(fails)
+            check("...its file's details are read (its filament, its cost)",
+                  "server.files.metadata" in f.methods, f.methods)
             check("failed while Pushraker restarted: Error, with why and "
                   "how long ago", rids()[:1] == ["error"]
                   and "Move out of range" in SENT[0][1]
                   and "Ended 5m ago" in SENT[0][1], SENT)
             await wait_for(lambda: w.kept()[1].get("told") == "error", 3)
+            del SENT[:]
+            w.c._remind["since"] -= 3600.
+            ok = await wait_for(lambda: SENT, 6)
+            check("...repeated an hour later: ended that long ago too",
+                  ok and "Ended 1h 05m ago" in SENT[0][1]
+                  and "Not dealt with for 1h 05m" in SENT[0][1], SENT)
             await w.restart(nothing)
             check("...restarted again: not told again",
                   not [t for r, t in SENT if "Not dealt with" not in t],
@@ -512,9 +522,14 @@ async def test_klipper_shutdown():
             await parts.pause(.5)
             await f.begin("0001")
             await wait_for(lambda: "started" in rids(), 5)
+            costs = []
+            note = type(w.c)._cost_note
+            type(w.c)._cost_note = lambda self, *a: costs.append(a)
             await w.restart(heater)
+            type(w.c)._cost_note = note
             check("shut down while Pushraker restarted: told when it is "
-                  "back, with the print it stopped",
+                  "back, with the print it stopped (and its cost kept)",
+                  len(costs) == 1 and
                   rids()[:1] == ["shutdown"] and "Heater extruder" in
                   SENT[0][1] and "benchy" in SENT[0][1], SENT)
             ok = await wait_for(lambda: rids().count("shutdown") >= 2, 6)
@@ -851,6 +866,24 @@ async def test_gone_while_away():
             check("...and never again", await told(), SENT)
         finally:
             GATE[0] = None
+            await w.close()
+
+
+async def test_shutdown_then_gone():
+    print("Klipper shuts down, and the connection goes a moment later")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        try:
+            await w.start()
+            await w.fake.shut_down("MCU 'mcu' shutdown: Timer too close")
+            await parts.pause(.4)
+            at = len(SENT)
+            await w.fake.drop()
+            await asyncio.sleep(8.)
+            new = [t for r, t in SENT if r == "shutdown"
+                   and "Shut down for" not in t]
+            check("told once", len(new) == 1, (at, SENT))
+        finally:
             await w.close()
 
 

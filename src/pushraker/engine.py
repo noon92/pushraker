@@ -321,8 +321,12 @@ def _missing_kept(f: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def _duration(value: Any, pattern: str = "") -> str:
-    """57h 22m, or a pattern of D/H/M: |duration("H:MM") -> 57:22."""
-    return tp.fmt_value(raw(value), pattern)
+    """57h 22m, or a pattern of D/H/M: |duration("H:MM") -> 57:22.
+    A plain number is seconds."""
+    v = raw(value)
+    if isinstance(v, (int, float)) and not isinstance(v, (bool, tp.Duration)):
+        v = tp.Duration(v)
+    return tp.fmt_value(v, pattern)
 
 
 def _clock(value: Any, pattern: str = "") -> str:

@@ -104,8 +104,9 @@ counts.
 - A notification that isn't sent because of Do not disturb is never
   sent later, with a few exceptions: one repeat of
   [Repeat until dealt with](notifications.md#repeat-until-dealt-with),
-  **Maintenance due**, and notifications about updates, which are sent at
-  the next check for updates. [Notification history](troubleshooting.md#notification-history)
+  **Maintenance due**, **Pushraker updates**, which are sent when Do not
+  disturb is over, and **Software updates**, which are sent at the next check
+  for updates. [Notification history](troubleshooting.md#notification-history)
   shows it with **Not sent: Do not disturb** beside the destination.
 - A schedule's times are in the time zone of the printer that the notification is
   about, which is **Time zone** on the printer's **General** tab, and

@@ -27,6 +27,7 @@ install this can't tell apart (another firmware's package, say).
 from __future__ import annotations
 
 import ast
+import asyncio
 import hashlib
 import json
 import logging
@@ -34,8 +35,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
                versions)
@@ -67,6 +69,7 @@ GITHUB_RELEASE = ("https://api.github.com/repos/noon92/pushraker/releases/"
                   "tags/v{version}")
 # Check for updates automatically (About): at start, then once a day
 AUTO_EVERY = 24 * 3600.
+HELD_EVERY = 600.       # is Do not disturb over that held one back?
 AUTO_FIRST = 120.       # after start: not while the printer is starting up
 # How to update, for the notification (by install method)
 # (its text by key: i18n.py)
@@ -368,6 +371,24 @@ def _fetch_info(opener: Any = None) -> Dict[str, Any]:
     except Exception as e:
         log.info("[pushraker] update check: release title: %s", i18n.in_english(e))
     return {"latest": v, "date": date, "security": security}
+
+
+async def day(tell: Callable[[bool], Awaitable[None]],
+              held: Callable[[], Set[Any]]) -> None:
+    """The automatic check, then a day's wait. tell(True) looks and notifies;
+    tell(False) only notifies of what was found, once a destination's Do not
+    disturb (held: whose holds now) is over: a check that is always at the
+    same time of the night would never get through."""
+    if auto:
+        await tell(True)
+    was, end = held(), time.monotonic() + AUTO_EVERY
+    while time.monotonic() < end:
+        left = end - time.monotonic()
+        await asyncio.sleep(min(left, HELD_EVERY) if was else left)
+        now = held() if was else was
+        if was - now and auto:
+            await tell(False)
+        was = now
 
 
 async def check(opener: Any = None) -> Dict[str, Any]:
