@@ -406,6 +406,19 @@ def run_updates():
         check("...and one that doesn't load: the version before stays",
               (code, first) == (1, "3.0") and p.boot() == "3.0",
               (first, said))
+    with printer() as p:
+        # Another printer of this computer tries it: its Moonraker has the
+        # folder's lock
+        p.install("2.0")
+        real = inst.pushraker_loaded
+        inst.pushraker_loaded = lambda port: False
+        try:
+            code, said = p.install("3.0")
+        finally:
+            inst.pushraker_loaded = real
+        check("an update that another Moonraker is trying isn't taken back",
+              code == 1 and "in 3 minutes" in said and p.which() == "2.0"
+              and p.left() == ["lib.old"], (code, said, p.left()))
     # A first install that doesn't work is taken out, as before
     with printer() as p:
         p.off()

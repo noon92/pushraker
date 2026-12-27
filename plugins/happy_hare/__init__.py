@@ -17,7 +17,7 @@ users count them (Happy Hare's own gate 0 is slot 1)."""
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pushraker import mmu
 
@@ -33,7 +33,7 @@ except ImportError:
 
 MMU_TYPE = "happy_hare"
 GATE_FIELDS = ["gate", "num_gates", "gate_status", "gate_material",
-               "gate_color", "gate_vendor", "gate_filament_name",
+               "gate_color", "gate_color_rgb", "gate_vendor", "gate_filament_name",
                "gate_spool_id", "gate_remaining_weight", "gate_initial_weight"]
 # A filament change and a load or unload, as a real print shows them (a
 # Qidi Q2's recording, Dec 2026): operation becomes "toolchange" with
@@ -59,6 +59,20 @@ def _at(values: Any, i: int) -> Any:
         return values[i]
     except (TypeError, IndexError, KeyError):
         return None
+
+
+def _color(st: Dict[str, Any], g: int) -> Any:
+    """A gate's colour, RRGGBB: its owner can give a name (lightblue),
+    which Happy Hare has as three parts of 0 to 1 beside it."""
+    color, rgb = _at(st.get("gate_color"), g), _at(st.get("gate_color_rgb"), g)
+    if not color or re.fullmatch(r"#?[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?",
+                                 str(color)):
+        return color
+    try:
+        return "%02x%02x%02x" % tuple(
+            round(255 * min(1., max(0., float(x)))) for x in rgb[:3])
+    except (TypeError, ValueError):
+        return ""
 
 
 def gate_slot(status: Dict[str, Any], gate: Any) -> Optional[tuple]:
@@ -137,7 +151,7 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
                 name, n + 1, state, word=T("happy_hare.gate", "gate"),
                 label_number=g,
                 material=_at(st.get("gate_material"), g),
-                color=_at(st.get("gate_color"), g),
+                color=_color(st, g),
                 vendor=_at(st.get("gate_vendor"), g),
                 name=_at(st.get("gate_filament_name"), g),
                 spool_id=_at(st.get("gate_spool_id"), g),
@@ -193,14 +207,22 @@ class Dryer:
     object = "mmu"
     fields = ["drying", "drying_state"]
 
-    def __init__(self, index: int, unit: str, heater: str, env: str) -> None:
+    def __init__(self, index: int, unit: str, heater: str, env: str,
+                 gates: Sequence[Tuple[str, str]] = ()) -> None:
         self.index, self.unit, self.heater, self.env = index, unit, heater, env
+        # With a heater for each gate: (heater, sensor) of each, in order
+        self.gates = list(gates)
         self.name = unit
         self.objects: Dict[str, Any] = {"mmu": list(self.fields),
                                         "mmu_machine": None,
                                         heater: ["temperature", "target"]}
         if env:
             self.objects[env] = ["temperature", "humidity"]
+        for h, e in self.gates:
+            if h:
+                self.objects[h] = ["temperature", "target"]
+            if e:
+                self.objects[e] = ["temperature", "humidity"]
 
     def view(self, status: Dict[str, Any]) -> Dict[str, Any]:
         m = status.get("mmu") or {}
@@ -212,6 +234,19 @@ class Dryer:
         states = list(m.get("drying_state") or [])
         states = states[first:first + n] if n else states
         dry = _at(m.get("drying"), self.index)
+        if self.gates:
+            # The gates that dry now (none: all of them): the hottest, and
+            # the most humid
+            on = [g for g, x in zip(self.gates, states) if x == "active"] \
+                or self.gates
+            heater, env = ({k: max(got, default=None)} for k, got in (
+                (key, [v for v in ((status.get(g[at]) or {}).get(key)
+                                   for g in on if g[at])
+                       if v is not None])
+                for at, key in ((0, "temperature"), (1, "humidity"))))
+            return {"states": [str(x or "") for x in states],
+                    "drying": dry if isinstance(dry, dict) else None,
+                    "heater": heater, "env": env}
         return {"states": [str(x or "") for x in states],
                 "drying": dry if isinstance(dry, dict) else None,
                 "heater": status.get(self.heater) or {},
@@ -229,7 +264,10 @@ class Dryer:
                      "temperature": float(temp) if temp is not None else None,
                      "humidity": float(hum) if hum is not None else None,
                      "faults": [],
-                     "finished": bool(states)
+                     # (gates with their own times: one canceled among
+                     # them doesn't hide the end)
+                     "finished": "complete" in states if self.gates
+                     else bool(states)
                      and all(x == "complete" for x in states)}}
 
     def connected(self, st: Dict[str, Any]) -> Optional[bool]:
@@ -263,6 +301,17 @@ def dryer_adapters(objects: Sequence[str],
         m = re.fullmatch(r"unit_(\d+)", str(key))
         heater = str(u.get("filament_heater") or "") \
             if m and isinstance(u, dict) else ""
+        if m and isinstance(u, dict) and not heater:
+            each = [str(x or "") for x in u.get("filament_heaters") or []]
+            envs = [_sensor(objects, str(x or "")) for x in
+                    u.get("environment_sensors") or []]
+            gates = [(h if h in objects else "", e if e in objects else "")
+                     for h, e in zip(each, envs + [""] * len(each))]
+            first = next((h for h, _e in gates if h), "")
+            if first:
+                out.append(Dryer(int(m.group(1)), str(u.get("name") or key),
+                                 first, "", gates))
+            continue
         if not m or heater not in objects:
             continue
         env = _sensor(objects, str(u.get("environment_sensor") or ""))

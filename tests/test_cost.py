@@ -428,6 +428,17 @@ async def test_week_late():
         fresh()
         _c, got = await start(when + 28 * 86400 + 4 * 3600)
         check("written on a Sunday afternoon: not that Sunday's", not got, got)
+        # A printer whose clock begins at an old date at each start
+        for old in (60., 1770000000.):
+            fresh()
+            await start(when - 86400)
+            c, _got = await start(when - 60)
+            _c, got = await start(when + 5, c)
+            check("(told on Sunday)", len(got) == 1, got)
+            c, got = await start(old)
+            check("switched on, its clock not set: nothing", not got, got)
+            _c, got = await start(when + 2 * 86400, c)
+            check("...set to Tuesday: not told again", not got, got)
         # Its time isn't on a half hour of UTC
         for zone, off, text in (("Asia/Kathmandu", -(5 * 3600 + 2700), ""),
                                 ("UTC", 900, " and event.time.minute >= 15")):

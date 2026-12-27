@@ -2009,8 +2009,11 @@ class Host:
         added already (its General tab, on Save & Apply): one that the
         printer refuses isn't kept. The stored one is never given out."""
         p = self._printer(request)
-        word = str((await request.json()).get("login") or "").strip()
+        word = str((await request.json()).get("login") or "")
         kind = p.login()
+        if kind != "user" or not word.strip():
+            # (a password stays as it was typed)
+            word = word.strip()
 
         def no(why: str) -> web.Response:
             return web.json_response({"error": {"message": why}}, status=400)

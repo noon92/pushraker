@@ -476,7 +476,7 @@ BY_HAND = """\
 #      still writes a file.)
 #   5. Beside this file, and in the folder config of printer_data, delete
 #      every file whose name begins with pushraker or ends in
-#      .bak-pushraker.
+#      .bak-pushraker, and moonraker.conf.pushraker- with a date after it.
 #   6. In the folder printer_data, and in its folder logs, delete everything
 #      whose name begins with pushraker.
 #   7. Delete the folder pushraker-install. Installed with pip: run pip

@@ -76,7 +76,16 @@ def run():
         check("run again after the restart: removed, not the history",
               rc == 0 and not os.path.exists(idir) and os.path.isdir(kept),
               said)
+        for path in inst.settings_files(m):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            for end in ("", ".last", "-mine"):
+                open(path + end, "w").close()
         rc, said = uninstall(purge=True)
+        check("...and the settings and tokens the first run kept", [
+            n for p in inst.settings_files(m)
+            for n in os.listdir(os.path.dirname(p))
+            if n.startswith(os.path.basename(p))] == [
+                "pushraker.secrets-mine", "pushraker.conf-mine"], said)
         check("--purge: the history and Pushraker's logs too, nobody else's",
               rc == 0 and not os.path.exists(os.path.dirname(kept))
               and sorted(os.listdir(logs)) == [

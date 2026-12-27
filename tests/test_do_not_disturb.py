@@ -20,6 +20,8 @@ import os
 import shutil
 import sys
 import tempfile
+import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -748,6 +750,37 @@ async def test_values():
           (await goes(night, "A"))[0] == [])
     c.settings["do_not_disturb"] = ["daily 22:00-07:00 off"]
     check("...nor one that is quiet itself", (await goes(night))[0] == [])
+
+
+async def test_clock_at_boot():
+    print("Do not disturb: after a power cut, before the clock is set")
+    for what, first, then, want in (
+            ("off at 5:50, on at 7:30", (5, 50), (7, 30), True),
+            ("off at 21:30, on at 2:00", (21, 30), (26, 0), False)):
+        tp.reset_world()
+        log = []
+        server, c = quiet_component({"A": "daily 22:00-07:00 off"},
+                                    ("power_loss",), log, None)
+        del c.__dict__["_dnd_at"]
+        c.rows["power_loss"] = ("none", c.rows["power_loss"][1][:1])
+        begin = at(2026, 12, 25, 0).timestamp()
+        clock = [begin + first[0] * 3600 + first[1] * 60 - time.monotonic()]
+        real = time.time
+        time.time = lambda: clock[0] + time.monotonic()
+        is_set = [False]
+        c._boot_clock = types.SimpleNamespace(known=lambda: is_set[0])
+        try:
+            t = asyncio.ensure_future(c._send("power_loss", "Back", "x"))
+            await parts.pause(.5)
+            check(f"{what}: it waits", not log and not t.done(), log)
+            clock[0] += (then[0] - first[0]) * 3600 + \
+                (then[1] - first[1]) * 60
+            is_set[0] = True
+            await t
+        finally:
+            time.time = real
+        check(f"...{'sent' if want else 'held back'}, by the right time",
+              bool(log) == want, log)
 
 
 async def test_limit():

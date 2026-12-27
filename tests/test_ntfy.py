@@ -54,7 +54,8 @@ class Ntfy(BaseHTTPRequestHandler):
                     "body": body})
         ok = self.headers.get("Authorization") in (
             f"Bearer {TOKEN}",
-            "Basic " + base64.b64encode(b"me:pw").decode())
+            "Basic " + base64.b64encode(b"me:pw").decode(),
+            "Basic " + base64.b64encode("me:Grün ✓ ".encode()).decode())
         self.send_response(200 if ok else 403)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -110,6 +111,11 @@ def run_ntfy_tests():
                        "complete", "high", old)
     check("user and password: sent", send(basic) is True
           and GOT[-1]["auth"].startswith("Basic "), GOT[-1:])
+    for name, env in (("an older Apprise", old), ("a newer one", st.Env())):
+        u = st.row_url(dict(s, auth="basic", username="me",
+                            secret="Grün ✓ "), "complete", "high", env)
+        check(f"a password with other letters and a space at its end, {name}",
+              send(u) is True, GOT[-1:])
     bad = st.row_url(dict(s, secret="tk_WRONG"), "complete", "high", old)
     check("a wrong token: not sent", send(bad) is False)
     https = st.row_url(dict(s, server="https://ntfy.sh"), "complete",

@@ -26,6 +26,7 @@ import re
 import threading
 import urllib.error
 import urllib.request
+import zlib
 from typing import (Any, Callable, Collection, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
@@ -2582,14 +2583,16 @@ def parse_legacy(sec: Any) -> Dict[str, Any]:
 
 
 # Beside a password in pushraker.secrets: the spaces it begins and ends with
-# (an older Pushraker passes over it)
+# (an older Pushraker passes over it), and which password that is: another one
+# typed into the file has none of them
 SPACES = "_spaces"
 
 
-def _spaces(raw: Any) -> Tuple[str, str]:
+def _spaces(raw: Any, word: str) -> Tuple[str, str]:
     try:
-        start, end = json.loads(raw or "")
-        if not (start + end).strip():
+        start, end, of = json.loads(raw or "")
+        if of == zlib.crc32(word.encode("utf-8", "replace")) and \
+                not (start + end).strip():
             return start, end
     except (ValueError, TypeError):
         pass
@@ -2610,7 +2613,8 @@ def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
         if v != v.strip():
             # (the file drops the spaces at a value's ends)
             out[f"{d['id']}.{k}{SPACES}"] = json.dumps(
-                [v[:len(v) - len(v.lstrip())], v[len(v.rstrip()):]])
+                [v[:len(v) - len(v.lstrip())], v[len(v.rstrip()):],
+                 zlib.crc32(v.strip().encode("utf-8", "replace"))])
     for key, of in (("secret_for", "secret"),
                     ("email_password_for", "email_password")):
         if d.get(key) and d.get(of):
@@ -2639,7 +2643,8 @@ def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
             if v is None and legacy:
                 v = secrets.get(key)
             if v:
-                start, end = _spaces(secrets.get(f"{d['id']}.{key}{SPACES}"))
+                start, end = _spaces(
+                    secrets.get(f"{d['id']}.{key}{SPACES}"), v)
                 v = start + v + end
             if v:
                 d[key] = str(v)
@@ -5094,9 +5099,13 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         v["secret"] = ""
     scope = secret_scope(v)
     was = v.get("secret_for", "")
+    # (dropped without a word where no login is asked for any more)
+    needed = v["push_enabled"] and not (
+        v["provider"] == "ntfy" and v["auth"] == "none"
+        or v["provider"] in services.OPEN and not v["service_user"])
     if v["secret"] and in_the_clear(was, v):
         v["secret"] = was = ""
-        if v["push_enabled"]:
+        if needed:
             bad("srv.set.dest.secret_clear", "secret")
     if was:
         was = stored_scope(was) or (
@@ -5104,7 +5113,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             else was)
     if v["secret"] and was not in ("", scope):
         v["secret"] = ""
-        if v["push_enabled"]:
+        if needed:
             bad("srv.set.dest.secret_other", "secret")
     v["secret_for"] = secret_stamp(v) if v["secret"] else ""
     if v["auth"] not in AUTH_MODES:
@@ -5414,10 +5423,15 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         if s["email_password"] and s.get("email_password_for", "") \
                 not in ("", scope):
             s["email_password"] = ""
-            bad("email_password", i18n.t("srv.set.mail.password_other"))
+            if s["email_username"]:
+                bad("email_password",
+                    i18n.t("srv.set.mail.password_other"))
         s["email_password_for"] = scope if s["email_password"] else ""
     if s["email_username"] and not s["email_password"]:
         bad("email_password", i18n.t("srv.set.mail.password"))
+    if not s["email_password"].isascii():
+        # (Python's smtplib can't send one)
+        bad("email_password", i18n.t("srv.set.mail.password_letters"))
     if not RX_EMAIL.fullmatch(s["email_from"]):
         bad("email_from", i18n.t("srv.set.mail.from"))
     to = recipients(s)
@@ -6499,8 +6513,11 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
     items = button_items(s, rid, env)
     if items:
         params["actions"] = ntfy_actions(items)
-    if not (env.ntfy_token if env is not None else True):
-        # An Apprise whose ntfy can't authenticate (1.2.0): pushraker's own
+    if not (env.ntfy_token if env is not None else True) or \
+            s["auth"] == "basic" and not (
+                s["username"] + s["secret"]).isascii():
+        # An Apprise whose ntfy can't authenticate (1.2.0), or a password
+        # with letters it would send wrong (ü, a Russian one): pushraker's own
         # sender (pushraker.ntfy), every auth mode alike
         own = {"secure": "yes" if u.scheme == "https" else "no",
                "priority": priority}

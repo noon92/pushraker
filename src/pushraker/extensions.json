@@ -948,9 +948,9 @@
    "description": "AFC (Box Turtle, BMCU and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
-    "__init__.py": "040c21f2f7ae9ccdee94cf6e9daf933264d61146051454202545343c3c33101c",
+    "__init__.py": "5fe1cbf8216725088eae485c0c0aa82a0a8924f83f8d574009d455d8494643ac",
     "locales/tlh.po": "0858725761ac4e079f81156401e2fd1ab48266f88650e2f92bd7a00c0cfab89b",
-    "plugin.json": "13d66b74c6f9983c2768cd663b149e5c1cd69907cf53c34d4c655b20e14c496e"
+    "plugin.json": "61e7b91f61e2102d45e231035ba172b13dbc6032eb5f6a56c6d3665b01be9f15"
    },
    "id": "afc",
    "kind": "plugin",
@@ -964,7 +964,7 @@
     "filament_change",
     "spool_switch"
    ],
-   "size": 28860,
+   "size": 29015,
    "translations": {
     "tlh": {
      "afc.manifest.description": "AFC (Box Turtle, latlh je): ghuHmoHwI'meyDaq Hemey lulanlu'bogh, Hemey lulellu'bogh, qa'choHbogh qa'meH Hemey je lucha'lu'."
@@ -972,7 +972,7 @@
    },
    "type": "hardware",
    "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
-   "version": "1.3.0"
+   "version": "1.3.1"
   },
   {
    "description": "A better editor for writing notifications: line numbers, colours, autocomplete. A stripped-down CodeMirror.",
@@ -1118,9 +1118,9 @@
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
-    "__init__.py": "eea4b17a9c76473c3ca9ad4ec26dbc23cd9a09400e4911e2101d2d90fb27f7f4",
+    "__init__.py": "1bdc2e52a2cff46051838f6d2f8e98c56f03ed55be958177fdd52e41708c70e0",
     "locales/tlh.po": "c4618b1887b80f6407de2f8c7165a56ab55fb7edd537c85a6b289e1349d6ae71",
-    "plugin.json": "922a75db537813bc46f5d52f7799ff976b180c2b8d27eb0d3f48cb542569ace5"
+    "plugin.json": "cc22caa4463d76b395fa26a037206da1fc68898f52042694d8b2d9b9cc7a6cdf"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -1132,7 +1132,7 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 14919,
+   "size": 17383,
    "translations": {
     "tlh": {
      "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
@@ -1140,7 +1140,7 @@
    },
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
-   "version": "1.3.7"
+   "version": "1.3.8"
   },
   {
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",

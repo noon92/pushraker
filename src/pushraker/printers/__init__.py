@@ -530,10 +530,12 @@ class Printer:
             st = (await query({"mmu_machine": None})).get("mmu_machine") or {}
         except Exception:
             return
+        # (one for the unit, or one for each gate)
         self.mmu_heaters = tuple(sorted({
-            str(v["filament_heater"]) for k, v in st.items()
+            str(h) for k, v in st.items()
             if k.startswith("unit_") and isinstance(v, dict)
-            and v.get("filament_heater")}))
+            for h in [v.get("filament_heater"),
+                      *(v.get("filament_heaters") or ())] if h}))
         self.mmu_setup = {"mmu_machine": st}
 
     def find_dryers(self) -> List[Any]:
@@ -547,9 +549,11 @@ class Printer:
 
     def chamber_heaters(self) -> List[str]:
         """The heaters that set a chamber target (M141/M191): every
-        heater_generic but an MMU's dryers."""
+        heater_generic but an MMU's dryers (AFC has them by their names
+        only: Vivid_1_dryer)."""
         return [o for o in self.objects if o.startswith("heater_generic ")
-                and o not in self.mmu_heaters]
+                and o not in self.mmu_heaters
+                and ("dryer" not in o.lower() or "chamber" in o.lower())]
 
     def chamber_object(self) -> str:
         """The object with the chamber's temperature: the harness's sensor

@@ -231,7 +231,8 @@ To do it by hand, first
    still writes a file when Moonraker stops.
 4. Beside `moonraker.conf`, and in the folder `config` of `printer_data`,
    delete every file whose name begins with `pushraker` or ends in
-   `.bak-pushraker`.
+   `.bak-pushraker`, and each copy named `moonraker.conf.pushraker-` with a
+   date after it.
 5. In the folder `printer_data`, delete every file and folder whose name
    begins with `pushraker`. Do the same in its folder `logs`.
 6. Delete the folder `pushraker-install`. If you used pip, run

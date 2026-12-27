@@ -132,6 +132,34 @@ def run_partial_destination_tests():
     check("an email password typed with another problem: tied to its "
           "server", m2["email_password_for"].startswith("smtp.example.com")
           and not m3["email_password"], m3)
+    # Moved to a server without a login: the old one's token or password
+    # goes, and that isn't a problem
+    ok = dict(mail, email_from="me@example.com", email_to="me@example.com",
+              email_password="pw123")
+    first = st.validate({"destinations": [
+        dict(id="n1", type="ntfy", enabled=True, name="N", auth="token",
+             server="https://a.example", secret="tk_old"),
+        dict(id="s1", type="gotify", enabled=True, name="G",
+             gotify_server="https://a.example", secret="Aold_token12345"),
+        ok]}, dict(st.defaults("U1"), dest_channels={"n1": "a", "s1": "b"}), ENV)
+    then = [dict(id="n1", type="ntfy", enabled=True, name="N", auth="none",
+                 server="https://b.example"),
+            dict(id="s1", type="mqtt", enabled=True, name="G",
+                 service_server="10.0.0.9"),
+            dict(ok, email_host="mail.home", email_username="",
+                 email_password="")]
+    got = st.validate({"destinations": then}, first, ENV)["destinations"]
+    check("moved to a server without a login: no problem, and nothing of the "
+          "old login is kept", not any(d.get("problem") or d["secret"]
+                                       or d["email_password"] for d in got),
+          [(d["type"], d.get("problem")) for d in got])
+    e4 = st.validate({"destinations": dests + [dict(
+        mail, email_password="Grün-1", email_from="me@example.com",
+        email_to="me@example.com")]}, base, ENV)
+    m4 = [x for x in e4["destinations"] if x["id"] == "em"][0]
+    check("an email password with a letter that can't be sent is said",
+          m4.get("problem_field") == "email_password"
+          and "English letters" in m4["problem"], m4.get("problem"))
     # A failed Telegram chat lookup: saved with its problem, not refused
     find = st.telegram_find_chat
 
@@ -4084,6 +4112,12 @@ def run_review_25dec_tests():
         store.save(s)
         check("...an email account's too", store.load()["destinations"][1][
             "email_password"] == "p w\u00a0 ")
+        d = dict(st.new_destination("mqtt", "x"), service_server="mqtt://h",
+                 service_user="u", secret="old ", secret_for="mqtt|h")
+        kept = dict(st.dest_secrets(d), **{"x.secret": "new"})
+        st.fill_secrets([d], kept)
+        check("another password typed into the file: without the old one's "
+              "spaces", d["secret"] == "new", d)
         s = st.validate({"destinations": [dict(push, secret="  "), mail,
                                           hook]}, got, ENV)
         check("...only spaces: the one stored stays",

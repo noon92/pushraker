@@ -181,6 +181,16 @@ async def test_sent_on(p):
                 got = await p.last("complete")
                 if {"N", "G"} <= set(got):
                     break
+            if code == 308:
+                # ...by another name: to another host
+                here.rule = lambda: (308, {"Location": there.url.replace(
+                    "127.0.0.1", "localhost") + "/y"})
+                n = len(there.got)
+                await p.c._send("complete", "Elsewhere", "x")
+                await parts.pause(1.)
+                check("308 to another host: Gotify's token doesn't go along",
+                      not any("Gotify" in str(h) for _m, h, _b
+                              in there.got[n:]), there.got[n:])
             lost = [m for m, h, b in there.got if m == "GET"
                     and "Gotify" in str(h)]
             check(f"{code}: " + ("the message goes along, and it is sent"

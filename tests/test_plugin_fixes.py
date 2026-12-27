@@ -253,6 +253,66 @@ async def test_dryer_names():
     tp.reset_world()
 
 
+async def test_dryer_gates():
+    print("Happy Hare: a heater for each gate; AFC's dryer")
+    hs = [f"heater_generic MMU_heater_{i}" for i in range(4)]
+    es = [f"temperature_sensor MMU_env_{i}" for i in range(4)]
+    chips = [f"aht10 MMU_env_{i}" for i in range(4)]
+    rows = ("chamber_waiting", "chamber_reached", "chamber_fault",
+            "dryer_done", "dryer_humid")
+    tp.reset_world()
+    STATE.update({
+        "mmu": {"drying": [None], "drying_state": [""] * 4, "gate": -1,
+                "num_gates": 4, "gate_status": [1] * 4,
+                "gate_color": ["lightblue", "FF0000", "", "#00ff00"],
+                "gate_color_rgb": [[.678, .847, .902], [1., 0., 0.],
+                                   [0., 0., 0.], [0., 1., 0.]]},
+        "mmu_machine": {"num_units": 1, "unit_0": {
+            "name": "EMU", "num_gates": 4, "first_gate": 0,
+            "filament_heaters": hs, "environment_sensors": es}},
+        **{h: {"temperature": 25., "target": 0.} for h in hs},
+        **{e: {"temperature": 25.} for e in es},
+        **{e: {"temperature": 25., "humidity": 20. + i}
+           for i, e in enumerate(chips)}})
+    log = []
+    server, c = tp.make({"dryer_humidity": "40"}, {
+        r: [("ntfy", tp.FakeService(log, "ntfy"), False)] for r in rows})
+    await server.handlers["server:klippy_ready"]()
+    check("no chamber heater; one dryer, its notifications offered",
+          c.printer.chamber_heaters() == [] and len(c._dryers) == 1
+          and not {"dryer_done", "dryer_humid"}
+          & set(c.printer.rows_unavailable), c.printer.chamber_heaters())
+    await c._on_status_update({"mmu": {
+        "drying": [{"temp": 50.}],
+        "drying_state": ["", "active", "active", ""]}}, 0.)
+    await c._on_status_update({hs[2]: {"temperature": 51.}}, 0.)
+    w = c._dryers[0]
+    now = w.adapter.chambers(w.adapter.view(c._status))[""]
+    check("the gates that dry: the hottest, the most humid", now["drying"]
+          and (now["temperature"], now["humidity"]) == (51., 22.), now)
+    await c._on_status_update({"mmu": {
+        "drying": [None], "drying_state": ["", "complete", "canceled", ""]}},
+        0.)
+    await parts.pause(1.)
+    check("done, one of them canceled: told once",
+          ["done" in e["title"] for e in log] == [True],
+          [e["title"] for e in log])
+    out = await c._render_template(
+        "{% for s in mmu.happy_hare.EMU.slots %}{{ s.color }};{% endfor %}")
+    check("a colour by its name is its RRGGBB",
+          out == "add8e6;ff0000;;00ff00;", out)
+    done(c)
+    tp.reset_world()
+    from pushraker import printers
+    p = printers.Printer(["heater_generic Vivid_1_dryer",
+                          "heater_generic chamber",
+                          "heater_generic chamber_dryer"])
+    check("AFC's Vivid_1_dryer isn't the chamber's heater",
+          p.chamber_heaters() == ["heater_generic chamber",
+                                  "heater_generic chamber_dryer"],
+          p.chamber_heaters())
+
+
 # Every name docs/writing-plugins.md has a plugin define, each raising
 RAISES = {
     "mmu_fields": "def mmu_fields(objects): return objects['mybox']",
@@ -759,6 +819,7 @@ def test_cut_off_install():
 
 async def run_async():
     for t in (test_afc, test_ace_labels, test_broken_plugin, test_dryer_names,
+              test_dryer_gates,
               test_loose_cable,
               test_no_answer, test_preview_zone, test_refusals, test_huge_answers):
         try:
