@@ -103,6 +103,7 @@ except Exception as e:
     discord = None  # type: ignore
 
 from . import compat
+from . import door
 from . import discover
 from . import thumbs
 from . import gmeta
@@ -134,6 +135,19 @@ PROFILE_KEYS = {"Snapmaker U1": "snapmaker_u1", "creality": "creality"}
 PROBE_IMAGE = discover.probe
 # Moonraker webcam services that show a web page, not a picture
 NO_PICTURE_SERVICES = ("iframe",)
+# A picture with more pixels than this isn't opened: a small file can hold
+# enough of them to take hundreds of MB of the printer's memory
+PICTURE_PIXELS = 20 * 1000 * 1000
+
+
+def _opened(image: Any, file: Any) -> Any:
+    """A picture, its size read before any of it is unpacked."""
+    img = image.open(file)
+    if img.width * img.height > PICTURE_PIXELS:
+        raise ValueError("too many pixels")
+    return img
+
+
 # The settings page, served by Moonraker (compat.register_page)
 PAGE_ENDPOINT = "/server/pushraker/page"
 # The 0.1 name, still answered (a Klipper macro file from 0.1 calls it)
@@ -1122,7 +1136,8 @@ class PushNotifications:
                         ("backup", ["POST"], self._ep_backup)):
                     try:
                         self.server.register_endpoint(
-                            f"{base}/{path}", methods, handler)
+                            f"{base}/{path}", methods,
+                            self._guarded(handler))
                     except Exception as e:
                         logging.error("[pushraker] endpoint "
                                       "%s/%s: %s", base, path, e)
@@ -1147,6 +1162,17 @@ class PushNotifications:
             self._spawn(self._custom_watch())
             self._spawn(self._cm_follow())
             self._retire()
+
+    def _guarded(self, handler: Any) -> Any:
+        """An endpoint that another site's page, in a browser that reaches
+        this printer, can't change anything with (door.py)."""
+        async def run(web_request: Any) -> Any:
+            if not door.allowed(web_request):       # (takes the key out)
+                raise self.server.error(
+                    "Refused: this request came from another website",
+                    door.REFUSED)
+            return await handler(web_request)
+        return run
 
     async def _ep_page(self, web_request: Any) -> str:
         """The settings page (web/index.html), read again when it changed
@@ -1896,7 +1922,10 @@ class PushNotifications:
                 "busy": self._busy(),
                 "rows": sorted(self.rows),
                 "cameras": sorted(self.env.cameras),
-                "spoolman": bool(self.env.spoolman_url)}
+                "spoolman": bool(self.env.spoolman_url),
+                # What the page sends with each request that changes
+                # something (door.py); new at each start
+                "page_key": door.KEY}
 
     async def _ep_backup(self, web_request: Any) -> Dict[str, Any]:
         """The saved settings as a backup file (no tokens, passwords or
@@ -1966,6 +1995,8 @@ class PushNotifications:
             kind, ident, n, unused = cfgmod.notification_read(file)
             values = cfgmod.notification_values(
                 s, kind, ident, n, self.env, set(self.env.cameras))
+            if how != "notification":
+                cfgmod.no_topic_in_text(values)
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
         if how == "notification_import":
@@ -4174,7 +4205,7 @@ class PushNotifications:
         try:
             import io
             from PIL import Image
-            img = Image.open(io.BytesIO(buf)).convert("RGB")
+            img = _opened(Image, io.BytesIO(buf)).convert("RGB")
             out = io.BytesIO()
             img.save(out, "JPEG", quality=90)
             return out.getvalue(), ""
@@ -6262,7 +6293,7 @@ class PushNotifications:
         try:
             import io
             from PIL import Image
-            img = Image.open(io.BytesIO(raw)).convert("RGB")
+            img = _opened(Image, io.BytesIO(raw)).convert("RGB")
             out = io.BytesIO()
             img.save(out, "JPEG", quality=90)
             raw = out.getvalue()
