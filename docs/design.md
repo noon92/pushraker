@@ -272,8 +272,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   (both can be ticked), and **Send nothing**, which unticks and greys the
   other two. **Dark mode** (decided 27 Dec) stands above Send nothing, which
   unticks and greys it too: Pushraker doesn't turn on the printer's light for pictures, a test's
-  neither. It goes by the printers, not the destinations, is greyed and unticked while none
-  of its printers has **Turn on light for pictures** at Yes, and alone it makes
+  neither. It goes by the printers, not the destinations, is greyed and unticked while no
+  printer has **Turn on light for pictures** at Yes (of several, one is enough,
+  whichever printers the times are for), its **?** saying why, and alone it makes
   no moon, since it holds no notification back. It never turns a light off.
   Send nothing for every destination keeps the light off as well.
   **Applies to** has a list of destinations and one of

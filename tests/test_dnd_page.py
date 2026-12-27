@@ -521,9 +521,18 @@ def test_dark(url, p):
         check("Turn on light for pictures at No: greyed", box.is_disabled()
               and "dn-grey" in one.locator("label:has([data-what=dark])")
               .get_attribute("class"))
-        shot(pg, "dark-greyed-1200", ".dn-rule")
+        tip = one.locator("label:has([data-what=dark]) .nt-i")
+        tip.click()
+        settle(pg, 200)
+        check("...its ? works, and says why", pg.get_by_text(
+            "Disables Turn on light for pictures. Not available while that "
+            "setting is off.", exact=True).is_visible())
+        shot(pg, "dark-greyed-1200")
+        tip.click()
         light("yes")
-        check("at Yes, not saved yet: it can be ticked", box.is_enabled())
+        check("at Yes, not saved yet: it can be ticked", box.is_enabled()
+              and tip.get_attribute("data-info")
+              == "Disables Turn on light for pictures.")
         box.check()
         one.locator("[data-what=off]").check()
         check("Send nothing, the last box: unticks and greys it too",
@@ -600,7 +609,24 @@ def test_dark_standalone(p):
         check("another printer's: it can be ticked", box.is_enabled())
         pg.locator("[data-all=printers]").first.uncheck()
         pg.locator("[data-of=printers][value=beta]").first.uncheck()
-        check("...not for times without that printer", box.is_disabled())
+        check("...for times without that printer too", box.is_enabled())
+        for w in ("lower", "faults"):
+            pg.locator(f"[data-what={w}]").first.uncheck()
+        box.check()
+        says = pg.locator(".dn-idle").first
+        check("......alone: said in red that it does nothing there",
+              says.inner_text() == "Does nothing: Turn on light for pictures "
+              "is off", says.inner_text())
+        pg.locator("[data-of=printers][value=beta]").first.check()
+        check("...with it: nothing said", says.inner_text() == "")
+        lit[0] = []
+        pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        settle(pg, 900)
+        check("no printer's: greyed, and its ? says so", box.is_disabled()
+              and not box.is_checked() and pg.locator(
+                  "label:has([data-what=dark]) .nt-i").first.get_attribute(
+                  "data-info") == "Disables Turn on light for pictures. Not "
+              "available while that setting is off on every printer.")
         check("no script error", not pg.errors, pg.errors)
     finally:
         b.close()

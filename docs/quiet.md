@@ -78,9 +78,9 @@ For both:
   - **Dark mode** disables
     [Turn on light for pictures](printer-settings.md#turn-on-light-for-pictures),
     for example at night in a bedroom. A picture taken in the dark is then
-    black. A light that is already on stays on. The box is greyed out until
-    a printer that it applies to has **Turn on light for pictures** set to
-    **Yes**. Dark mode goes by the printers that you choose below, whatever
+    black. A light that is already on stays on. The box is greyed out while
+    no printer has **Turn on light for pictures** set to **Yes**; with
+    several printers, one is enough. Dark mode goes by the printers that you choose below, whatever
     the destinations are.
   - **Send nothing** sends nothing at all, and doesn't turn on the light
     when it applies to every destination. The other boxes can be ticked

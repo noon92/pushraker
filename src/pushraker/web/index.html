@@ -9452,13 +9452,16 @@ window.Restore = {
                 + `<label><input type="checkbox" data-what="dark"> ${TH('dnd.js.dark')}${infoButton(T('dnd.js.dark.tip'))}</label>`
                 + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label></div><div class="dn-who"></div>`
                 + `<button type="button" class="btn btn-secondary dn-del">${TH('dnd.js.delete')}</button></div>`;
-            // (Dark mode: greyed and unticked with Send nothing, and while
-            // none of its printers turns its light on: ticked again after)
+            // (Dark mode: greyed and unticked with Send nothing, and while no
+            // printer there is turns its light on: ticked again after. Its
+            // tooltip says why)
             const dark = () => {
-                const c = q('[data-what=dark]'), grey = r.off || !dnDark(r);
+                const c = q('[data-what=dark]'), none = !dnLit().length, grey = r.off || none;
                 c.checked = r.dark && !grey;
                 c.disabled = grey;
                 c.closest('label').classList.toggle('dn-grey', grey);
+                c.closest('label').querySelector('.nt-i').dataset.info = T('dnd.js.dark.tip')
+                    + (!none ? '' : ' ' + (dnPrinters().length > 1 ? T('dnd.js.dark.tip.none') : T('dnd.js.dark.tip.off')));
             };
             const idle = () => { dark(); q('.dn-idle').textContent = dnIdle(r); dnHeads(); };
             div._idle = idle;

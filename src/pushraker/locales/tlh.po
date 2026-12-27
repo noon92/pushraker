@@ -4142,7 +4142,7 @@ msgctxt "dnd.js.nothing"
 msgid "Send nothing"
 msgstr "pagh yIngeH"
 
-#. Pushraker's Do not disturb tab: a checkbox. At these times, the printer's light isn't turned on for pictures. Greyed while no printer has the setting Turn on light for pictures at Yes.
+#. Pushraker's Do not disturb tab: a checkbox. At these times, the printer's light isn't turned on for pictures. Greyed while not even one printer has the setting Turn on light for pictures at Yes.
 msgctxt "dnd.js.dark"
 msgid "Dark mode"
 msgstr ""
@@ -4150,6 +4150,16 @@ msgstr ""
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside Dark mode. "Turn on light for pictures" is a setting on a printer's General tab.
 msgctxt "dnd.js.dark.tip"
 msgid "Disables Turn on light for pictures."
+msgstr ""
+
+#. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There is one printer.
+msgctxt "dnd.js.dark.tip.off"
+msgid "Not available while that setting is off."
+msgstr ""
+
+#. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There are several printers.
+msgctxt "dnd.js.dark.tip.none"
+msgid "Not available while that setting is off on every printer."
 msgstr ""
 
 #. Pushraker's Do not disturb tab: a heading over the lists of destinations and printers these times apply to.
