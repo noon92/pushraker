@@ -132,7 +132,7 @@ async def test_sending():
     taken.clear()
     for rid, ev, want in (
             ("started", None, False), ("progress", None, False),
-            ("paused", None, False), ("cancelled", None, False),
+            ("paused", None, True), ("cancelled", None, False),
             ("macro_low", None, False), ("macro_max", None, True),
             ("error", None, True), ("paused", {"fault": {"code": "1"}}, True),
             ("cancelled", {"fault": {"code": "1"}}, True)):

@@ -201,9 +201,9 @@ mode, to leave the memory for the print. A
 
 In low RAM mode:
 
-- Only faults and **Print complete** are sent. Print started, pauses, progress,
-  layers and the rest are not sent. A pause because of an error code still is,
-  and so is a custom notification with max priority.
+- Only faults, **Print paused** and **Print complete** are sent, and custom
+  notifications with max priority. Print started, progress, layers and the rest
+  are not sent.
 - Only **Print complete** has a picture.
 - Diagnostics, updates, plugins, live video and the pictures in the notification
   editor have to wait. They also wait when nothing is printing.

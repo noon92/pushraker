@@ -22689,7 +22689,7 @@ class PushNotifications:
             logging.info("[pushraker] low RAM mode over, everything is sent "
                          "again. RAM free: %s", now)
             return
-        logging.warning("[pushraker] low RAM mode begins: only faults and "
+        logging.warning("[pushraker] low RAM mode begins: only faults, Print paused and "
                         "Print complete. RAM free: %s", now)
         self._spawn(lowprio.run(self._ram_free))
         # (the limit, not what is free now: the same error twice in an hour
@@ -22722,11 +22722,12 @@ class PushNotifications:
     def _ram_stops(self, rid: str, event: Optional[Dict[str, Any]],
                    priority: Optional[str] = None) -> bool:
         """Whether low RAM mode keeps this one from being sent: all but
-        faults and Print complete. What is about a coded fault counts as
-        one (the cancel after it, a pause for it), and a custom or incoming
-        one at max priority (its template's, else its own)."""
+        faults, Print complete and Print paused (the print waits for
+        somebody). What is about a coded fault counts as one (the cancel
+        after it), and a custom or incoming one at max priority (its
+        template's, else its own)."""
         try:
-            return not (rid == "complete" or (event or {}).get("fault") or
+            return not (rid in ("complete", "paused") or (event or {}).get("fault") or
                         cfgmod.dnd_fault(rid, priority or
                                          self._row_priority(rid)))
         except Exception as e:

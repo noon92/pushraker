@@ -12,8 +12,8 @@ as free.
 
 While it is short, nothing heavy is begun that can wait (diagnostics, the
 editor's pictures, updates, downloads, live video). During a print, only
-faults and Print complete are sent too, and only Print complete
-(PICTURE_KEY) with its picture; component.py does that and says so once.
+faults, Print paused and Print complete are sent too, and only Print
+complete (PICTURE_KEY) with its picture; component.py does that and says so once.
 
 Never a reason for trouble of its own: memory that can't be read counts as
 enough. It is one small read, remembered for a few seconds: fine on the
