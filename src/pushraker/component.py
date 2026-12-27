@@ -5660,7 +5660,7 @@ class PushNotifications:
             diskroom.need()
         except diskroom.Full as e:
             raise self.server.error(str(e), 507)
-        if self._ram_look():
+        if lowram.low():
             raise self.server.error(i18n.t("srv.ram.wait"), 409)
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
@@ -6173,7 +6173,7 @@ class PushNotifications:
             return
         budget.check()
         free = bootguard.free_mb()
-        if lowram.on():
+        if lowram.low():
             raise bootguard.TooHeavy(i18n.t("srv.ram.wait"))
         if 0 <= free < bootguard.MIN_FREE_MB:
             raise bootguard.TooHeavy(
@@ -10116,7 +10116,7 @@ class PushNotifications:
         kind = str(args.get("image") or "none")
         path: Optional[str] = None
         tmp: Optional[str] = None
-        if kind != "none" and self._ram_look():
+        if kind != "none" and lowram.low():
             return {"image": None, "error": i18n.t("srv.ram.wait")}
         if kind == "render":
             path = SAMPLE_RENDER
@@ -10413,7 +10413,7 @@ class PushNotifications:
     def _learn_cams(self) -> None:
         """A picture of each camera whose size isn't known: once each while
         Pushraker runs, one after the other, without its light."""
-        if self._ram_look():
+        if lowram.low():
             return
         urls = [u for u in dict.fromkeys(
             str(c.get("snapshot") or "") for c in self.env.cameras.values())
@@ -11139,7 +11139,7 @@ class PushNotifications:
         low = self._ram_look()
         # (a custom or incoming one: by the priority its template sets)
         by_text = rid.startswith(("custom_", "macro_")) or rid == "macro"
-        if low and not by_text and not self._ram_keeps(rid, event):
+        if low and not by_text and self._ram_stops(rid, event):
             self._drop_picture(snapshot if snapshot_ready else None)
             logging.info("[pushraker] low RAM mode: %s not sent", key)
             return False
@@ -11207,20 +11207,18 @@ class PushNotifications:
             if append:
                 body = self._lines(body, append)
             sets = dict(sets, **given)
-            if low and by_text and not self._ram_keeps(
-                    rid, event, dict(priority=self._row_priority(rid),
-                                     **{k: v for k, v in sets.items()
-                                        if k == "priority" and v})):
+            if low and by_text and self._ram_stops(
+                    rid, event, sets.get("priority")):
                 logging.info("[pushraker] low RAM mode: %s not sent", key)
                 self._limit_done(lim, False)
                 if not again:
                     self._remind_unwanted(key)
-                return False
+                return REFUSED      # type: ignore[return-value]
             # The status card (Discord, email): the text rendered again
             # with event.card, so it leaves out what the card shows; a
             # template can turn the card off ({% set card = false %})
             card, ctitle, cbody = None, title, body
-            if rid not in NO_CARD_ROWS and not plain and not low and \
+            if rid not in NO_CARD_ROWS and not plain and \
                     any(self._takes_card(d) for d in dests) and \
                     self._card_on(key, sets):
                 ctitle, cbody, csets = await self._compose(
@@ -20596,7 +20594,7 @@ class PushNotifications:
         need = bootguard.MIN_FREE_MB // 2 if running else \
             bootguard.MIN_FREE_MB + FFMPEG_MB
         return i18n.t("srv.cmp.cam.memory", free=free) \
-            if 0 <= free < need or lowram.on() else ""
+            if 0 <= free < need or lowram.low() else ""
 
     # ---- Mute this print, Mute error codes (pushraker.mute) ---------------
 
@@ -22663,63 +22661,70 @@ class PushNotifications:
     _ram_low = False
 
     def _ram_look(self) -> bool:
-        """Whether low RAM mode is on, looked at now; going in and out is
-        said here. On the event loop."""
-        if not self._on_printer:
+        """Low RAM mode, looked at now: only faults and Print complete are
+        sent. During a print and just after it; going in and out is said
+        here. On the event loop. Whatever goes wrong: it is off."""
+        try:
+            low = self._on_printer and lowram.low() and (
+                self._busy() or lowram.pretended() or
+                time.monotonic() - self._job_ended < lowram.END_SECONDS)
+            if low != self._ram_low:
+                self._ram_low = low
+                self._ram_told(low)
+            return low
+        except Exception as e:
+            logging.info("[pushraker] low RAM mode: %s", i18n.in_english(e))
             return False
-        low = lowram.look(self._busy())
-        if low == self._ram_low:
-            return low
-        self._ram_low = low
-        m = lowram.seen()
-        now = "unknown" if m is None else "%.0f of %.0f MB (%.0f %%)%s" % (
-            m.free, m.total, m.part * 100,
-            ", pretended" if m.pretended else "")
+
+    def _ram_told(self, low: bool) -> None:
+        now = lowram.shown()
         if not low:
-            logging.info("[pushraker] low RAM mode over, everything as "
-                         "usual. RAM free: %s", now)
-            return low
+            logging.info("[pushraker] low RAM mode over, everything is sent "
+                         "again. RAM free: %s", now)
+            return
         logging.warning("[pushraker] low RAM mode begins: only faults and "
                         "Print complete. RAM free: %s", now)
+        self._spawn(lowprio.run(self._ram_free))
         # (the limit, not what is free now: the same error twice in an hour
         # is told once)
         self._pushraker_error(
             i18n.t("srv.ram.low"),
             i18n.t("srv.ram.low.why", percent=round(lowram.ENTER * 100)),
             key="lowram", mine=True, more=i18n.t("srv.ram.low.does"))
-        self._spawn(lowprio.run(self._ram_free))
-        return low
 
     def _ram_free(self) -> None:
-        """What can be had again is let go, and the memory goes back to the
-        printer. In a thread."""
-        before, at = resources.status(), time.monotonic()
-        # (first what was free already: the log says how much of it all is
-        # what Pushraker let go)
-        resources.trim(False)
-        between = resources.status()
-        with self._gmeta_lock:
-            self._gmeta_cache.clear()
-        jj.forget()
-        services.forget()
-        re.purge()
-        linecache.clearcache()
-        resources.trim()
-        after = resources.status()
-        logging.info("[pushraker] low RAM mode: Moonraker with Pushraker "
-                     "%.1f MB, was %.1f MB, of it %.1f MB from what was "
-                     "kept (%.2f s)", after.get("VmRSS", 0) / 1024.,
-                     before.get("VmRSS", 0) / 1024.,
-                     (between.get("VmRSS", 0) - after.get("VmRSS", 0))
-                     / 1024., time.monotonic() - at)
+        """What is kept only to be quick is let go, and the memory goes
+        back to the printer. In a thread."""
+        try:
+            before, at = resources.status(), time.monotonic()
+            with self._gmeta_lock:
+                self._gmeta_cache.clear()
+            jj.forget()
+            services.forget()
+            linecache.clearcache()
+            resources.trim()
+            logging.info("[pushraker] low RAM mode: Moonraker with Pushraker "
+                         "%.1f MB, was %.1f MB (%.2f s)",
+                         resources.status().get("VmRSS", 0) / 1024.,
+                         before.get("VmRSS", 0) / 1024.,
+                         time.monotonic() - at)
+        except Exception as e:
+            logging.info("[pushraker] low RAM mode, nothing freed: %s",
+                         i18n.in_english(e))
 
-    def _ram_keeps(self, rid: str, event: Optional[Dict[str, Any]],
-                   sets: Optional[Dict[str, str]] = None) -> bool:
-        """Whether a notification is sent in low RAM mode: faults and Print
-        complete. One about a coded fault too, whatever its kind (the
-        cancel that follows it, a pause for it)."""
-        return rid == "complete" or bool((event or {}).get("fault")) or \
-            cfgmod.dnd_fault(rid, (sets or {}).get("priority") or "")
+    def _ram_stops(self, rid: str, event: Optional[Dict[str, Any]],
+                   priority: Optional[str] = None) -> bool:
+        """Whether low RAM mode keeps this one from being sent: all but
+        faults and Print complete. What is about a coded fault counts as
+        one (the cancel after it, a pause for it), and a custom or incoming
+        one at max priority (its template's, else its own)."""
+        try:
+            return not (rid == "complete" or (event or {}).get("fault") or
+                        cfgmod.dnd_fault(rid, priority or
+                                         self._row_priority(rid)))
+        except Exception as e:
+            logging.info("[pushraker] low RAM mode: %s", i18n.in_english(e))
+            return False
 
     async def _disk_look(self) -> None:
         run = self.eventloop.run_in_thread
