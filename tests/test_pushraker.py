@@ -1391,6 +1391,88 @@ async def test_ace():
         JobEvent.COMPLETE, {}, ps("complete"))
 
 
+async def test_large_file():
+    """A file of hundreds of MB took as much memory, and stopped a printer
+    with 1 GB (issue 27)."""
+    print("A large G-code file")
+    import random
+    import tracemalloc
+    reset_world()
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({}, {"started": [("ntfy", ntfy, False)]})
+    rnd = random.Random(27)
+    rare = [b"M73 P%d R%d\n", b";LAYER_CHANGE\n", b";LAYER:%d\n",
+            b"PAUSE ; swap %d\n", b"M117 Magnet %d\nM601\r\n", b"M600\n",
+            b";PAUSE_PRINT\nM601\n", b"  M73 P1 R1\n", b"m73 p%d r%d.5\r\n",
+            b"M104 S200\n", b"; M73 R9\n", b"\n"]
+    name = os.path.join(GCODES, "Large.gcode")
+    was = pn.FILE_PIECE
+    same = True
+    try:
+        for piece in (1, 7, 64, 1000):
+            body = b""
+            for i in range(600):
+                body += rnd.choice(rare).replace(b"%d", b"%d" % i)
+                body += b"G1 X1.5 Y2.5 E.1\n" * rnd.randrange(0, 40)
+            body += b"M73 P100 R0"          # no line end at the end
+            with open(name, "wb") as f:
+                f.write(body)
+            whole = [(m.start(), float(m.group(1)))
+                     for m in pn.RX_M73.finditer(body)]
+            pn.FILE_PIECE = piece
+            got = c._scan_m73("Large.gcode")
+            pauses = c._scan_pauses("Large.gcode")
+            pn.FILE_PIECE = was
+            same = same and got == whole and len(got) > 50 and \
+                len(pauses) > 50 and pauses == c._scan_pauses("Large.gcode") \
+                and all(body[p["offset"]:p["offset"] + 1] in b";PM"
+                        for p in pauses)
+    finally:
+        pn.FILE_PIECE = was
+    check("read in pieces of any size: the same markers and pauses", same)
+    chunk = b"M73 P1 R9\n" + b"G1 X10.123 Y10.456 E.01234\n" * 40000
+    with open(name, "wb") as f:
+        while f.tell() < 60 * 1024 * 1024:
+            f.write(chunk)
+    tracemalloc.start()
+    c._scan_m73("Large.gcode")
+    c._scan_pauses("Large.gcode")
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    check("a 60 MB file takes less than 3 MB of memory",
+          peak < 3 * 1024 * 1024, peak)
+    with open(name, "wb") as f:
+        f.write(b"M73 P0 R60\nG1 X1\nPAUSE\n")
+    reads = []
+    for scan in ("_scan_m73", "_scan_pauses"):
+        real = getattr(c, scan)
+        setattr(c, scan, lambda fn, r=real, s=scan: (reads.append(s),
+                                                     r(fn))[1])
+    await start_job(server, "Large.gcode")
+    await asyncio.sleep(.2)
+    # (once as Klipper gets ready, once as the job starts)
+    check("a print job starts: the file is read for both",
+          set(reads) == {"_scan_m73", "_scan_pauses"} and c._job_m73
+          and c._job_pauses, reads)
+    del reads[:]
+    c.rows = {}
+    await start_job(server, "Large.gcode")
+    await asyncio.sleep(.2)
+    check("...not with every notification off", not reads and c._job_active
+          and not c._job_m73 and not c._job_pauses, reads)
+    opts = {"started": "none,ntfy://127.0.0.1/t"}
+    c._apply_options(opts)
+    await asyncio.sleep(.2)
+    check("...turned on during the print: read then",
+          reads == ["_scan_m73", "_scan_pauses"] and len(c._job_pauses) == 1,
+          reads)
+    c._apply_options(opts)
+    await asyncio.sleep(.2)
+    check("...and only once", len(reads) == 2, reads)
+    os.remove(name)
+
+
 async def test_file_pauses():
     print("Pauses in the print job's file")
     reset_world()
@@ -6991,7 +7073,7 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_large_file, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,

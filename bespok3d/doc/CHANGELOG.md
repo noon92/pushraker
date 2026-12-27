@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.9
+
+pushraker 0.4.9: starting a print of a large G-code file (hundreds of MB)
+no longer takes as much memory as the file is large, which could restart a
+printer with 1 GB during the print. With every notification off, the file
+isn't searched at all.
+
 ## 0.4.8
 
 pushraker 0.4.8: email alone (push notifications off) can be saved again;
