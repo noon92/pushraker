@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0b3 (security)
+
+The third beta of 0.5.0, and a security update.
+
+Another website could change Pushraker's settings through the browser, on
+printers with an older Moonraker. An imported notification file could send
+its notifications to somebody else's topic. A mistyped server's address
+could send a token or password to another server. Diagnostics files held a
+few more private details.
+
+New: the MQTT destination, the Obico plugin, Do not disturb, Mute this
+print, maintenance reminders, ready-made custom notifications, Preview
+conditions, each notification's own buttons, and Disk almost full. The
+print-end macros need no line in your own macros any more.
+
+⚠️ **Webhooks:** Progress's three marks are now `progress_a`, `progress_b`
+and `progress_c` in `event`. The address is used exactly as entered: a
+plain `+` in it may need to be `%2B`.
+
 ## 0.5.0b2
 
 The second beta of 0.5.0.
