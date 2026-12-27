@@ -4062,15 +4062,16 @@ msgstr "pagh ta': pagh jaj wIvlu'"
 #. Pushraker's Do not disturb tab: in red under one set of times when none of its checkboxes (Lower the priority by 1, Only faults and errors, Dark mode, Send nothing) is ticked.
 # Machine translated.
 #, fuzzy
-#| msgid "Does nothing: none of the three boxes is ticked"
 msgctxt "dnd.js.nowhat"
 msgid "Does nothing: no box is ticked"
 msgstr "pagh ta': pagh wIvlu'"
 
 #. Pushraker's Do not disturb tab: in red under one set of times that has only Dark mode ticked, when none of its printers has the setting Turn on light for pictures at Yes.
+# Machine translated.
+#, fuzzy
 msgctxt "dnd.js.nolight"
 msgid "Does nothing: Turn on light for pictures is off"
-msgstr ""
+msgstr "pagh ta': chu'be' mIllogh qonlu'taHvIS wovmoHwI' yIchu'"
 
 #. Pushraker's Do not disturb tab: in red under one set of times when no destination is ticked under Applies to.
 # Machine translated.
@@ -4143,24 +4144,32 @@ msgid "Send nothing"
 msgstr "pagh yIngeH"
 
 #. Pushraker's Do not disturb tab: a checkbox. At these times, the printer's light isn't turned on for pictures. Greyed while not even one printer has the setting Turn on light for pictures at Yes.
+# Machine translated.
+#, fuzzy
 msgctxt "dnd.js.dark"
 msgid "Dark mode"
-msgstr ""
+msgstr "Hurgh lo'"
 
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside Dark mode. "Turn on light for pictures" is a setting on a printer's General tab.
+# Machine translated.
+#, fuzzy
 msgctxt "dnd.js.dark.tip"
 msgid "Disables Turn on light for pictures."
-msgstr ""
+msgstr "mIllogh qonlu'taHvIS wovmoHwI' yIchu' QotlhmoH."
 
 #. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There is one printer.
+# Machine translated.
+#, fuzzy
 msgctxt "dnd.js.dark.tip.off"
 msgid "Not available while that setting is off."
-msgstr ""
+msgstr "chu'be'chugh vam, wIvlaHbe'lu'."
 
 #. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There are several printers.
+# Machine translated.
+#, fuzzy
 msgctxt "dnd.js.dark.tip.none"
 msgid "Not available while that setting is off on every printer."
-msgstr ""
+msgstr "Hoch QulwI'Daq chu'be'chugh vam, wIvlaHbe'lu'."
 
 #. Pushraker's Do not disturb tab: a heading over the lists of destinations and printers these times apply to.
 # Machine translated.
@@ -20102,9 +20111,11 @@ msgid "nothing is sent"
 msgstr "pagh ngeHlu'"
 
 #. Send Test, a line in the window: Do not disturb's Dark mode or Send nothing applies to the printer now.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.cmp.test.dark"
 msgid "Do not disturb: the printer's light isn't turned on for the picture."
-msgstr ""
+msgstr "yInISQo': mIllogh wovmoHbe'."
 
 #. Send Test, a test notification, or a line about it in the window.
 # Machine translated.
