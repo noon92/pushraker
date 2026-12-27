@@ -5,7 +5,8 @@
 pushraker 0.4.9: starting a print of a large G-code file (hundreds of MB)
 no longer takes as much memory as the file is large, which could restart a
 printer with 1 GB during the print. With every notification off, the file
-isn't searched at all.
+isn't searched at all. A print started again while the file of the one
+before was still being read gets all its notifications.
 
 ## 0.4.8
 

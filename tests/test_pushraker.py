@@ -1463,6 +1463,7 @@ async def test_large_file():
           and not c._job_m73 and not c._job_pauses, reads)
     opts = {"started": "none,ntfy://127.0.0.1/t"}
     c._apply_options(opts)
+    c._apply_options(opts)
     await asyncio.sleep(.2)
     check("...turned on during the print: read then",
           reads == ["_scan_m73", "_scan_pauses"] and len(c._job_pauses) == 1,
@@ -1470,6 +1471,28 @@ async def test_large_file():
     c._apply_options(opts)
     await asyncio.sleep(.2)
     check("...and only once", len(reads) == 2, reads)
+    # Cancelled and started again while the first file is still being read
+    real, gates = c.eventloop.run_in_thread, []
+
+    async def slow(fn, *a):
+        if getattr(fn, "__name__", "") == "<lambda>" and len(gates) < 1:
+            gates.append(asyncio.Event())
+            await gates[0].wait()
+        return await real(fn, *a)
+    c.eventloop.run_in_thread = slow
+    changed = server.handlers["job_state:state_changed"]
+    first = asyncio.ensure_future(changed(
+        JobEvent.STARTED, {}, STATE["print_stats"]))
+    await asyncio.sleep(.05)
+    await changed(JobEvent.CANCELLED, {}, ps("cancelled", "Large.gcode"))
+    await changed(JobEvent.STARTED, {}, STATE["print_stats"])
+    waited = bool(gates) and not first.done()
+    gates[0].set()
+    await first
+    c.eventloop.run_in_thread = real
+    check("cancelled and started again while its file was being read: the "
+          "new print job is followed", waited and c._job_active
+          and len(c._job_pauses) == 1, (waited, c._job_active))
     os.remove(name)
 
 
