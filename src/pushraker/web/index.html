@@ -8633,8 +8633,8 @@ window.Restore = {
             const line = document.createElement('div');
             // (its own problem: everywhere; a printer's channel: those printers)
             const missing = d.problem ? '' : destMissing(d);
-            const whole = destOff(d) || missing || (d.problem && !chanProblem(d) && !sysProblem(d));
-            const who = whole ? [] : (sysProblem(d) ? [T('dest.js2.table.system')] : []).concat(chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id)));
+            const whole = destOff(d) || missing || (d.problem && !partOnly(d) && !chanProblem(d) && !sysProblem(d));
+            const who = whole ? [] : (sysProblem(d) && !partOnly(d) ? [T('dest.js2.table.system')] : []).concat(chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id)));
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
@@ -8644,7 +8644,7 @@ window.Restore = {
             const go = () => { openDest(d.id); destOutline(d); setTimeout(() => Fields.go(el('ds-form')), 60); };
             a.onclick = go;
             const name = d.name || defaultDestName(d.type);
-            if (partOnly(d) && !destOff(d)) {
+            if (partOnly(d) && !destOff(d) && !who.length) {
                 a.textContent = d.problem;
                 line.append(name + ': ', a);
             } else if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
