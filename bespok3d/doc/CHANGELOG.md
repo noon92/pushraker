@@ -12,6 +12,16 @@ Security: with a typing mistake in the address of an ntfy server of your own
 (192.168.1.300, for example), notifications went to the public ntfy.sh, with
 the access token. They now only ever go to the server you entered.
 
+More security fixes:
+
+- On a printer with an older Moonraker, a page of another website could
+  change pushraker's settings from your browser. It can't any more.
+- The settings page can't be shown inside a page of another website. There
+  it shows a link that opens it.
+- A notification file whose text chooses its own topic can't be imported.
+- A small picture with a very large number of pixels, sent by another
+  program or a camera, isn't opened: it could fill the printer's memory.
+
 ## 0.4.8
 
 pushraker 0.4.8: email alone (push notifications off) can be saved again;

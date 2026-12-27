@@ -1950,6 +1950,34 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
             "options": {o: checked[o] for o in ROW_OPTIONS.get(rid, ())}}
 
 
+def no_topic_in_text(values: Dict[str, Any]) -> None:
+    """A file's notification (notification_values' result) whose title or
+    contents sets a topic: refused. It would be sent to the topic of whoever
+    made the file. Asked of the template engine itself, about the text as it
+    is kept and as it is read back from pushraker.conf."""
+    from . import engine
+    kept = values.get("custom") or values.get("template") or {}
+    for field in ("title", "contents"):
+        text = kept.get(field)
+        if text is None:
+            continue
+        if not isinstance(text, str):
+            raise ConfigError("The file's title or contents isn't text")
+        for t in (text, unescape_text(escape_text(text).strip()),
+                  RX_CONTROL.sub("", text.replace("\n", "\\n")).replace(
+                      "\\n", "\n")):
+            try:
+                sets = "topic" in engine.exports(t)
+            except engine.TemplateError as e:
+                raise ConfigError(f"The file's {field}: {e}") from None
+            if sets:
+                raise ConfigError(
+                    f"The file's {field} chooses the topic that the "
+                    "notification goes to: {% set topic = ... %}. Take that "
+                    "line out of the file to import it; the topic can be set "
+                    "here afterwards")
+
+
 def notification_export(values: Dict[str, Any], kind: str, ident: str,
                         version: str, model: str) -> Dict[str, Any]:
     """The file for one notification, from notification_values' result:

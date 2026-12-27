@@ -241,6 +241,24 @@ class WebRequest:
     def get_args(self):
         return self.args
 
+    def get_client_connection(self):
+        return self             # (Moonraker's websocket)
+
+
+class HttpRequest:
+    """Moonraker's request for a call over HTTP, called as Moonraker does:
+    by a handler that has tornado's request."""
+
+    def __init__(self, action, headers, args=None):
+        self.method, self.headers = action, headers
+        self.request, self.args = self, dict(args or {})
+
+    async def call(self, endpoint):
+        web_request = types.SimpleNamespace(
+            get_action=lambda: self.method, get_args=lambda: self.args,
+            get_client_connection=lambda: None)
+        return await endpoint(web_request)
+
 
 class Webcam:
     def __init__(self, name, snapshot, stream, enabled=True, service="mjpegstreamer-adaptive"):
@@ -1546,6 +1564,101 @@ async def test_large_file():
           time.monotonic() - began < .5)
     os.remove(other)
     os.remove(name)
+
+
+async def test_other_sites():
+    print("A page of another website, open in the same browser")
+    from pushraker import door
+    reset_world()
+    server = Server()
+    c = pn.PushNotifications(Config(server, dict(name="U1",
+                                                 settle_time="0.1")))
+    here = {"Host": "192.168.1.20", "User-Agent": "Mozilla/5.0"}
+    other = dict(here, Origin="https://website.example")
+    called = []
+
+    async def handler(web_request):
+        called.append(dict(web_request.get_args()))
+        return {}
+    guarded = c._guarded(handler)
+    for name, headers, args, ok in (
+            ("its form", other, {}, False),
+            ("one that hides where it is from", dict(here, Origin="null"),
+             {}, False),
+            ("a browser that says it by Sec-Fetch-Site",
+             {**here, "Sec-Fetch-Site": "cross-site"}, {}, False),
+            ("a browser that says nothing", here, {}, False),
+            ("a wrong key", other, {"pk": "x"}, False),
+            ("Pushraker's page: the key", other, {"pk": door.KEY}, True),
+            ("a page opened before the update",
+             dict(here, Origin="http://192.168.1.20"), {}, True),
+            ("curl", {"Host": "192.168.1.20", "User-Agent": "curl/8"}, {},
+             True)):
+        del called[:]
+        try:
+            await HttpRequest("POST", headers, args).call(guarded)
+            got = True
+        except Exception:
+            got = False
+        check(f"{name}: {'taken' if ok else 'refused'}", got is ok
+              and called == ([{}] if ok else []), (got, called))
+        got = await HttpRequest("GET", headers, args).call(guarded)
+        check("...reading isn't refused", got == {})
+    st = await c._ep_status(WebRequest("GET"))
+    check("the page gets the key with the status", st["page_key"] == door.KEY)
+    refused = []
+    for path, handler in server.endpoints.items():
+        if path.endswith(("/hook", "/page")):
+            continue
+        try:
+            await HttpRequest("POST", other).call(handler)
+        except Exception as e:
+            if "another website" in str(e):
+                refused.append(path)
+    check("every endpoint of the page asks", refused and set(refused) == {
+        p for p in server.endpoints if not p.endswith(("/hook", "/page"))},
+        (refused, list(server.endpoints)))
+
+
+async def test_huge_picture():
+    print("A small picture with very many pixels")
+    import base64
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("1", (9000, 9000)).save(out, "PNG")
+    c = pn.PushNotifications
+    try:
+        c._api_picture(base64.b64encode(out.getvalue()).decode())
+        got = "opened"
+    except ValueError as e:
+        got = str(e)
+    check("from another program: refused", got == "not a picture", got)
+    check("...before it is unpacked", len(out.getvalue()) < 100000)
+    small = io.BytesIO()
+    Image.new("RGB", (4000, 3000)).save(small, "JPEG")
+    path = c._api_picture(base64.b64encode(small.getvalue()).decode())
+    check("a photo of 12 megapixels is taken", os.path.getsize(path) > 0)
+
+
+async def test_file_topic():
+    print("A notification file that chooses the topic in its text")
+    for text, ok in (
+            ('{% set topic = "theirs" %}Hi', False),
+            ('{%- set topic %}theirs{% endset -%}Hi', False),
+            ('{% if 1 %}{% set a, topic = 1, "theirs" %}{% endif %}', False),
+            ('{% set to\x01pic = "theirs" %}Hi', False),
+            ('{% macro topic() %}theirs{% endmacro %}', False),
+            ('{# {% set topic = 1 %} #}{% set priority = "max" %}', True),
+            ("The topic is {{ printer.name }}", True)):
+        for field in ("title", "contents"):
+            try:
+                pn.cfgmod.no_topic_in_text({"template": {field: text}})
+                got = True
+            except pn.cfgmod.ConfigError:
+                got = False
+            check(f"{field} {text!r}: {'taken' if ok else 'refused'}",
+                  got is ok)
 
 
 async def test_mistyped_server():
@@ -7169,7 +7282,8 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_large_file, test_mistyped_server, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_large_file, test_other_sites,
+              test_huge_picture, test_file_topic, test_mistyped_server, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
