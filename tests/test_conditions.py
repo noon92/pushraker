@@ -247,8 +247,8 @@ async def test_set():
          "{{ job.filaments.materials[0] }}",
          {"job.filaments[].material": "ASA, ABS"}, "ASA;ABS;ASA/ASA"),
         ("a plain number of seconds as a duration",
-         "{{ event.seconds|duration }} {{ event.seconds|duration('H:MM') }}",
-         {"event.seconds": "5160"}, "1h 26m 1:26"),
+         "{{ 5160|duration }} {{ 5160|duration('H:MM') }}", {},
+         "1h 26m 1:26"),
         ("more items than there were", "{% for f in event.filaments %}"
          "{{ f.label }}|{% endfor %}",
          {"event.filaments[].label": 'A, "B, C", D'}, "A|B, C|D|"),

@@ -401,8 +401,8 @@ sudo ~/moonraker-env/bin/python -m pushraker install --data-dir ~/printer_data -
   example. Use this when the web interface's server can't reach Moonraker.
 - `--page-include-dir <folder>`, in place of `--page-port 81`, writes the lines
   into a folder whose files your Fluidd or Mainsail server already includes.
-- Add `--no-klipper` if you skipped the print-end macros when you installed
-  Pushraker. Without it, this command adds them.
+- `--no-klipper` belongs in this command too if you skipped the print-end
+  macros when you installed Pushraker. Without it, the command adds them.
 
 To remove the lines again, uninstall Pushraker with `sudo` and the same two
 folders:
