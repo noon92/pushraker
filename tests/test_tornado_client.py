@@ -128,6 +128,7 @@ async def run():
                                       else 60)
               and th.ping_timeout(None) is None, th.ping_timeout(30))
         await streams(th)
+        await given_up(th)
         dead = cl.MoonrakerClient("http://127.0.0.1:9")
         dead.start()
         await parts.pause(1.5)
@@ -195,6 +196,45 @@ async def older(cl):
         finally:
             await c.close()
             web.ClientSession.ws_connect = was
+
+
+async def given_up(th):
+    """A connection given up on while it is being made (a time limit, a
+    printer removed just then) doesn't stay open."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    came, answer, ended = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def ws(request):
+        came.set()
+        await answer.wait()
+        r = web.WebSocketResponse()
+        await r.prepare(request)
+        async for _m in r:
+            pass
+        ended.set()
+        return r
+    app = web.Application()
+    app.router.add_get("/websocket", ws)
+    srv = TestServer(app)
+    await srv.start_server()
+    s = th.ClientSession()
+    try:
+        t = asyncio.ensure_future(s.ws_connect(
+            f"ws://127.0.0.1:{srv.port}/websocket", heartbeat=30))
+        await asyncio.wait_for(came.wait(), 10)
+        t.cancel()
+        await asyncio.wait({t}, timeout=5)
+        answer.set()
+        try:
+            await asyncio.wait_for(ended.wait(), 5)
+        except asyncio.TimeoutError:
+            pass
+        check("a connection given up on while it was being made: closed",
+              t.cancelled() and ended.is_set(), (t, ended.is_set()))
+    finally:
+        await s.close()
+        await srv.close()
 
 
 async def streams(th):

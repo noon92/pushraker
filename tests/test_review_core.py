@@ -696,6 +696,7 @@ async def test_destination_down_for_minutes():
         ok = await asyncio.wait_for(c._send("first_layer", "Layer", "x"), 20)
         check("a notification that expires isn't tried for minutes",
               not ok and len(log) == 5, (ok, len(log)))
+        await parts.pause(.2)       # (its own Pushraker error)
         log.clear()
         elog.clear()
         pn._ERRORS_SEEN.clear()

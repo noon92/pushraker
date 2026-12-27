@@ -1,7 +1,7 @@
 {
   "id": "prusa",
   "name": "Prusa",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Prusa's printers, over PrusaLink on your own network: the connector the Prusa harnesses run on.",
   "connector": "prusa",
   "rows": []
