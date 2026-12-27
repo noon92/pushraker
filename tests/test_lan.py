@@ -23,6 +23,7 @@ import tempfile
 import threading
 import time
 import types
+import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -317,6 +318,46 @@ def test_camera_that_trickles():
 
 # (a TLS greeting that has begun, of 16 KB)
 HELLO = b"\x16\x03\x03\x40\x00\x02\x00\x3f\xfc"
+
+
+def test_login_stays():
+    print("A camera with a login that sends elsewhere")
+    import http.server
+    from pushraker import within
+    heard = []
+
+    def serve(where):
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                heard.append((where or "end", self.headers.get(
+                    "Authorization")))
+                self.send_response(302 if where else 200)
+                if where:
+                    self.send_header("Location", where)
+                self.end_headers()
+
+            def log_message(self, *_a):
+                pass
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return s
+    end = serve("")
+    first = serve(f"http://localhost:{end.server_port}/x")
+    try:
+        with within.urlopen(urllib.request.Request(
+                f"http://127.0.0.1:{first.server_port}/", headers={
+                    "Authorization": "Basic made-up"}), 5, 5) as r:
+            r.read(10)
+        check("the other server doesn't get it", [h[1] for h in heard]
+              == ["Basic made-up", None], heard)
+        check("the same server, or it by https: goes along",
+              within.same_server("http://a:80/x", "https://a/y")
+              and within.same_server("http://a:81/x", "http://a:81/y")
+              and not within.same_server("https://a/x", "http://a/x")
+              and not within.same_server("http://a/x", "http://a:81/x"))
+    finally:
+        first.shutdown()
+        end.shutdown()
 
 
 def test_ending():

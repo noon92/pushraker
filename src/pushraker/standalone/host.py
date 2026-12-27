@@ -50,7 +50,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import addresses, diskroom, door, wholefile, within
+from .. import addresses, applite, diskroom, door, wholefile, within
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -180,6 +180,7 @@ LOGIN_ALERT_WINDOW = 180.
 LOGIN_ALERT_PER_HOUR = 3
 LOGIN_ALERT_GAP = 3600. / LOGIN_ALERT_PER_HOUR
 HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
+SENDING_THREADS = 32       # for every printer together
 OPEN_BODY = 16 * 1024      # what anybody may send without the password: the
                            # login's form, a link's key. (800 KB of small
                            # form fields took the loop a minute to read)
@@ -1352,6 +1353,7 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
+        applite.threads(SENDING_THREADS)
         # (its own computer, as the printers' pages and a phone reach it)
         obicomod.LINK.own = lambda: str(self.conf.get("address") or "")
         # (debug logging: the memory in use every 30 s)

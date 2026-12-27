@@ -525,6 +525,13 @@ async def test_maintenance_do_not_disturb():
           "the other not a second time",
           sorted(e["channel"] for e in log) == ["discord", "ntfy"],
           [e["channel"] for e in log])
+    # Pushraker started again in the night: still owed
+    c._maint.owed = {"Phone": {"belts"}}
+    c._maint_save()
+    from pushraker import maintenance
+    check("what one is still owed: kept over a restart",
+          maintenance.Counter(c._maint.path).owed == {"Phone": {"belts"}})
+    c._maint.owed = {}
     # Held back everywhere: said once, sent once in the morning
     log.clear()
     c.history.clear()
@@ -544,11 +551,11 @@ async def test_maintenance_do_not_disturb():
           sorted(e["channel"] for e in log) == ["discord", "ntfy"],
           [e["channel"] for e in log])
     log.clear()
-    c._maint_owed = {"Phone": {"belts"}}
+    c._maint.owed = {"Phone": {"belts"}}
     c._maint.done("belts")
     await c._maint_check()
     check("done meanwhile: nothing more is owed", log == []
-          and not any(c._maint_owed.values()), (log, c._maint_owed))
+          and not any(c._maint.owed.values()), (log, c._maint.owed))
 
 
 # ---- what is out of date, or isn't news --------------------------------------

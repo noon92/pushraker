@@ -413,6 +413,23 @@ def astray(url: str, services: Any) -> bool:
     return False
 
 
+def threads(most: int) -> None:
+    """Standalone, in its event loop: as many threads as this for sending,
+    every printer together. (Apprise has six to eight, in pools of its own
+    or, in older versions, the loop's: one server that takes messages and
+    says nothing held up every printer's faults at all the others.)"""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(most))
+    try:
+        import apprise.apprise as made
+    except ImportError:
+        return
+    for name in ("_shared_executor", "_coordinator_executor"):
+        if getattr(made, name, 0) is None:
+            setattr(made, name, ThreadPoolExecutor(most))
+
+
 def usable(kind: str) -> bool:
     """False: its service needs a library that isn't installed."""
     try:

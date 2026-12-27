@@ -485,6 +485,18 @@ def _count(value: Any) -> int:
         value, BUILD_MAX + 1, getattr(_RUN, "given", ())))
 
 
+# ...and all that ~ joins, each result a new text: a message made line by line
+# passes it by far, a macro that keeps one at every depth doesn't (825 MB)
+JOIN_MAX = 10000000
+
+
+def _joined(n: int) -> None:
+    total = getattr(_RUN, "joined", 0) + n
+    _RUN.joined = total
+    if total > JOIN_MAX:
+        raise _limit(i18n.t("srv.tmpl.build", millions=JOIN_MAX // 1000000))
+
+
 def _charge(n: int) -> None:
     total = getattr(_RUN, "built", 0) + n
     _RUN.built = total
@@ -708,6 +720,14 @@ class _CodeGenerator(jinja2.compiler.CodeGenerator):
             self.visit(arg, frame)
             self.write(", ")
         self.write("))")
+
+    def visit_Getitem(self, node: Any, frame: Any) -> None:
+        # (Jinja writes a slice, t[1:], past the sandbox: a new text each)
+        if not isinstance(node.arg, nodes.Slice):
+            return super().visit_Getitem(node, frame)
+        self.write("environment.made(")
+        super().visit_Getitem(node, frame)
+        self.write(")")
 
     # [a, a], {"k": a}, (a, a): what a template nests is counted (forty
     # lines of {% set a = [a, a] %} are a list of a trillion)
@@ -998,9 +1018,20 @@ class _Sandbox(SandboxedEnvironment):
             # macro at every depth, they were 770 MB). A message built
             # line by line stays under this and isn't counted
             _charge(n)
+        elif n >= BUILD_FREE:
+            _joined(n)
         return "".join(out)
 
     buffer = _Buffer
+
+    @staticmethod
+    def made(value: Any) -> Any:
+        """A new text or list a template made (a slice, +, %): counted."""
+        _tick()
+        if isinstance(value, (str, list, tuple)) and \
+                len(value) >= BUILD_FREE:
+            _charge(len(value))
+        return value
 
     @staticmethod
     def literal(value: Any) -> Any:
@@ -1025,7 +1056,8 @@ class _Sandbox(SandboxedEnvironment):
                 raise _limit(i18n.t("srv.tmpl.size", max=MAX_SIZE))
             if isinstance(a, (list, tuple)):
                 _built(b)       # (a list grown by + in a loop)
-            return super().call_binop(context, operator, left, right)
+            return self.made(super().call_binop(context, operator, left,
+                                                right))
         if operator == "**":
             try:
                 if abs(float(b)) > MAX_POWER:
@@ -1055,8 +1087,8 @@ class _Sandbox(SandboxedEnvironment):
             _format_ok(a, values=b)
             # (a list of lists written into the text: counted first)
             _sized_deep(b)
-            return _sized(super().call_binop(context, operator, left,
-                                             right))
+            return self.made(_sized(super().call_binop(
+                context, operator, left, right)))
         return super().call_binop(context, operator, left, right)
 
     def _own_format(self, value: Any) -> Any:
@@ -1764,6 +1796,16 @@ def _own(value: Any, given: Optional[Set[int]] = None) -> Any:
     return value
 
 
+def whole_text(text: str) -> str:
+    """Without the halves of characters that a file name in another encoding
+    leaves (from an old .zip): no message can be made of one."""
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def render_vars(text: str, context: Dict[str, Any],
                 seconds: float = RENDER_SECONDS
                 ) -> Tuple[str, Dict[str, Any]]:
@@ -1783,9 +1825,9 @@ def render_vars(text: str, context: Dict[str, Any],
     _RUN.given = given
     before = sys.gettrace()
     was = getattr(_RUN, "deadline", None)
-    was_built = getattr(_RUN, "built", 0)
+    was_built = getattr(_RUN, "built", 0), getattr(_RUN, "joined", 0)
     _RUN.deadline = _cpu_now() + seconds
-    _RUN.built = 0
+    _RUN.built = _RUN.joined = 0
     was_looks = getattr(_RUN, "looks", 0)
     _RUN.looks = 0
     was_holds = getattr(_RUN, "holds", None)
@@ -1817,14 +1859,14 @@ def render_vars(text: str, context: Dict[str, Any],
     finally:
         sys.settrace(before)
         _RUN.deadline = was
-        _RUN.built = was_built
+        _RUN.built, _RUN.joined = was_built
         _RUN.looks = was_looks
         _RUN.holds = was_holds
         _RUN.given = was_given
     # (read as settings of the notification afterwards: priority,
     # topic... Short things: a list of lists of lists the template kept
     # for itself isn't one, and making a text of it could take minutes)
-    return text.strip("\n"), {
+    return whole_text(text.strip("\n")), {
         k: ctx.vars[k] for k in ctx.exported_vars
         if k in ctx.vars and _deep(raw(ctx.vars[k]), MAX_OUTPUT) >= 0}
 

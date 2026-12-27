@@ -17,6 +17,7 @@ notification as if it were new."""
 
 from __future__ import annotations
 
+import contextlib
 import re
 import socket
 import ssl
@@ -176,7 +177,9 @@ def send(server: str, user: str, password: str,
                 waiting.discard(struct.unpack("!H", said[:2])[0])
         if waiting:
             raise Refused("odd")
-        sock.sendall(_packet(0xE0, b""))
+        # (the broker has it all: gone before the goodbye, it still has)
+        with contextlib.suppress(OSError):
+            sock.sendall(_packet(0xE0, b""))
     finally:
         try:
             sock.close()

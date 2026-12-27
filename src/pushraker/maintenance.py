@@ -94,6 +94,9 @@ class Counter:
         # (each reminder with its last Done: once that is another, the
         # key is good for nothing more), the newest last
         self.stops: Dict[str, Dict[str, float]] = {}
+        # Held back by a destination's Do not disturb: the reminders each
+        # one wasn't told of yet, by its name (kept over a restart)
+        self.owed: Dict[str, Set[str]] = {}
         # Told while the clock was known to be behind; and since when one
         # is dated in the future (told while the clock was ahead)
         self._unsure: Set[str] = set()
@@ -165,6 +168,10 @@ class Counter:
             if isinstance(about, dict):
                 self.stops[str(k)] = {str(i): number(v)
                                       for i, v in about.items()}
+        owed = d.get("owed")
+        for n, ids in (owed if isinstance(owed, dict) else {}).items():
+            if isinstance(ids, list):
+                self.owed[str(n)] = {str(i) for i in ids}
 
     @staticmethod
     def _mark(m: Dict[str, Any]) -> Dict[str, Any]:
@@ -201,7 +208,8 @@ class Counter:
             "on": self.on, "total": round(self.total, 1),
             "floor": self.floor, "looked": round(self.looked),
             "seen": round(self.seen), "jobs": self.jobs,
-            "marks": self.marks, "stops": self.stops})
+            "marks": self.marks, "stops": self.stops,
+            "owed": {n: sorted(x) for n, x in self.owed.items() if x}})
         self._saved = time.monotonic()
         if text == self._stored:
             return

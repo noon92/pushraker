@@ -768,6 +768,15 @@ async def test_host(bp, tmp):
               [(c["name"], c["result"], c.get("next")) for c in cal] == [
                   ("Vibration compensation", "complete", "Bed levelling"),
                   ("Bed levelling", "complete", None)], cal)
+        client_, was = p.client, dict(p.client.raw)
+        printer.send({"print": {"command": "push_status", "made_up": 1,
+                                "x": "y" * (2 << 20)}})
+        await asyncio.wait_for(p.client._dropped.wait(), 10)
+        check("a message far larger than any printer's: hung up on, not "
+              "read", "made_up" not in p.client.raw and len(was) > 5,
+              len(p.client.raw))
+        await asyncio.wait_for(client_.connected.wait(), 30)
+        check("...and connected again after it", client_.connected.is_set())
     finally:
         printer.close()
         await client.close()

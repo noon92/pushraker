@@ -60,6 +60,11 @@ PUSHALL_EVERY = 300.        # seconds between full status reports asked for
 QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
+# (a whole status is about 30 KB)
+MESSAGE_MAX = 1024 * 1024
+WAITING = 20                # messages waiting to be read
+RAW_MAX = 4 * 1024 * 1024   # what the printer said in all, as text
+RAW_LOOK = 500              # messages between two looks at that
 LIGHTS = bp.LIGHTS          # for pictures
 LIGHT_ANSWER = 2.           # an answer to a command for the light, at most
 LIGHT_DEAF = 600.           # none came: not switched on again for this long
@@ -112,6 +117,20 @@ JOB_N = itertools.count(1)
 # Every live client, by printer address: the harness's snapshot() finds
 # its printer's here
 CLIENTS: Dict[str, "BambuClient"] = {}
+
+
+def _limited(mqtt: Any, most: int) -> Any:
+    """paho's client, one that hangs up on a message announced as longer than
+    `most`: it gathers up to 256 MB before anybody sees it."""
+    class Client(mqtt.Client):      # type: ignore[misc]
+        def _packet_read(self) -> Any:
+            rc = super()._packet_read()
+            coming = getattr(self, "_in_packet", None)
+            if isinstance(coming, dict) and \
+                    (coming.get("remaining_length") or 0) > most:
+                return mqtt.MQTT_ERR_PROTOCOL
+            return rc
+    return Client
 
 
 def _merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
@@ -395,6 +414,7 @@ class BambuClient:
         self._closing = False
         # What the printer reported (merged), and when last
         self.raw: Dict[str, Any] = {}
+        self._merges = 0
         self.version: Dict[str, Any] = {}
         self._heard = 0.
         # (the same by the clock, which goes on while this machine sleeps)
@@ -1046,14 +1066,15 @@ class BambuClient:
 
     async def _connect(self) -> None:
         import paho.mqtt.client as mqtt
+        client = _limited(mqtt, MESSAGE_MAX)
         loop = self._loop or asyncio.get_event_loop()
         up = asyncio.Event()
         failed: List[str] = []
         try:
-            c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+            c = client(mqtt.CallbackAPIVersion.VERSION2,
                             client_id=f"{self.agent}-{os.getpid()}")
         except AttributeError:
-            c = mqtt.Client(client_id=f"{self.agent}-{os.getpid()}")
+            c = client(client_id=f"{self.agent}-{os.getpid()}")
         c.username_pw_set(bp.USER, self.code)
         c.tls_set_context(bp.tls())
         try:
@@ -1084,14 +1105,26 @@ class BambuClient:
             # own thread, can say so after the next connection is up)
             loop.call_soon_threadsafe(dropped.set)
 
+        room = threading.Semaphore(WAITING)
+
+        def take(body: Any) -> None:
+            try:
+                self._report(body)
+            finally:
+                room.release()
+
         def on_message(_c: Any, _u: Any, msg: Any) -> None:
+            # (one that talks faster than it can be read waits)
+            if len(msg.payload) > MESSAGE_MAX or \
+                    not room.acquire(timeout=CONNECT_TIMEOUT):
+                return
             try:
                 body = json.loads(msg.payload)
+                if self.tap is not None:
+                    loop.call_soon_threadsafe(self.tap, "mqtt", body)
+                loop.call_soon_threadsafe(take, body)
             except Exception:
-                return
-            if self.tap is not None:
-                loop.call_soon_threadsafe(self.tap, "mqtt", body)
-            loop.call_soon_threadsafe(self._report, body)
+                room.release()
 
         self._dropped = dropped = asyncio.Event()
         c.on_connect, c.on_disconnect, c.on_message = \
@@ -1268,6 +1301,13 @@ class BambuClient:
                   if k in p and p[k] != self.raw.get(k)]:
             del self._start[k]
         _merge(self.raw, p)
+        self._merges += 1
+        if self._merges % RAW_LOOK == 0 and \
+                len(json.dumps(self.raw)) > RAW_MAX:
+            # (new names in every message: no printer)
+            log.warning("[pushraker] %s says more than a printer has to say: "
+                        "started over", self.host)
+            self.raw = dict(p)
         self._nozzle = bp.active_nozzle(self.raw) or self._nozzle
         if ams_spools.names_slot(p):
             self._snow_old = False

@@ -802,6 +802,14 @@ async def test_clock_at_boot():
     c._boot_clock = types.SimpleNamespace(known=lambda: False)
     await asyncio.wait_for(c._send("error", "Error", "x"), 5)
     check("only one that is turned off: at once", bool(log), log)
+    tp.reset_world()
+    log = []
+    server, c = quiet_component({"A": "daily 22:00-07:00 faults"},
+                                ("error",), log, None)
+    del c.__dict__["_dnd_at"]
+    c._boot_clock = types.SimpleNamespace(known=lambda: False)
+    await asyncio.wait_for(c._send("error", "Error", "x"), 5)
+    check("a fault that is let through at any time: at once", bool(log), log)
 
 
 async def test_update_found_at_night():
