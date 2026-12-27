@@ -157,11 +157,20 @@ class MoonrakerClient:
         """A user account's token (Moonraker's /access/login)."""
         if not self.username:
             return
+        try:
+            await self._login({"source": "moonraker"})
+        except RpcError as e:
+            if e.code != 401:
+                raise
+            # (not one of Moonraker's own users: by its default_source, LDAP
+            # where its owner set that)
+            await self._login({})
+
+    async def _login(self, source: Dict[str, str]) -> None:
         async with self.session.post(
                 self.url + "/access/login",
-                # (no source: Moonraker takes its own default_source, LDAP
-                # where its owner set that)
-                json={"username": self.username, "password": self.password},
+                json=dict({"username": self.username,
+                           "password": self.password}, **source),
                 timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
             data = await r.json(content_type=None)
             if r.status in (400, 401, 403):

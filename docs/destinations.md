@@ -391,10 +391,12 @@ signs in by itself gets a token that lasts:
 2. On a computer, open a terminal (on Windows, Command Prompt). Enter this
    command on one line, with the account's user name and password in place
    of `printerbot` and `password`. For a server other than matrix.org,
-   replace `matrix-client.matrix.org` with its address too.
+   replace `matrix-client.matrix.org` with its address too. The command
+   can't take a password with `"`, `\`, `$`, `%` or `!` in it: change the
+   password first.
 
    ```
-   curl -X POST https://matrix-client.matrix.org/_matrix/client/v3/login -d "{\"type\":\"m.login.password\",\"identifier\":{\"type\":\"m.id.user\",\"user\":\"printerbot\"},\"password\":\"password\"}"
+   curl -X POST https://matrix-client.matrix.org/_matrix/client/v3/login -H "Content-Type: application/json" -d "{\"type\":\"m.login.password\",\"identifier\":{\"type\":\"m.id.user\",\"user\":\"printerbot\"},\"password\":\"password\"}"
    ```
 
 3. The answer contains `"access_token":"..."`. Enter the text between the
@@ -625,8 +627,8 @@ After a 30-day trial, it is a one-time purchase for each of the three.
 In Pushraker, add a destination and set its **Type** to **Pushover**.
 Enter your **User key**, which is shown on your Pushover dashboard, and
 an **Application API token**, which you get by creating an application
-on pushover.net. To send to one device only, enter its name in
-**Device (optional)**. Press **Send Test**, then **Save & Apply**.
+on pushover.net. To send to some of your devices only, enter their names
+in **Device (optional)**, separated by commas. Press **Send Test**, then **Save & Apply**.
 
 ## Signal
 

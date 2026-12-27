@@ -1426,6 +1426,7 @@ class ConfigError(Exception):
         super().__init__(message)
         self.field = field
         self.dest = ""              # (whose field it is: a destination's)
+        self.part = False           # (the rest of what it is about goes on)
         self.every: List["ConfigError"] = [self]
 
 
@@ -4834,6 +4835,11 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         for key in DEST_STRING_FIELDS:
             if key in item:
                 d[key] = tidy_field(dtype, key, item[key])
+                if key in ("server", "gotify_server", "service_server") and \
+                        addresses.has_login(d[key]):
+                    # (never stored there: this file goes into backups)
+                    found.append(_dest_error(
+                        d, i18n.t("srv.set.dest.login"), key))
                 # What the settings file can't hold: a line break would be
                 # settings of its own there, a # after a space a comment
                 # (the value cut off at it, its password then dropped)
@@ -4893,7 +4899,9 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
 
 # problem and problem_field: the first one; problems: every one of them
 # ({"field", "message"}), for the page to outline them all
-PROBLEM_KEYS = ("problem", "problem_field", "problem_missing", "problems")
+# problem_part: only one of its recipients is wrong, the others get theirs
+PROBLEM_KEYS = ("problem", "problem_field", "problem_missing", "problem_part",
+                "problems")
 
 
 def _mark(d: Dict[str, Any], message: str, field: str,
@@ -4927,7 +4935,8 @@ def _unmark(d: Dict[str, Any]) -> None:
 def _stopped(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
     """Whether a destination's problem keeps what these settings are for
     (a printer's notifications, or system_settings') from being sent."""
-    if not d.get("problem") or d.get("problem_missing"):
+    if not d.get("problem") or d.get("problem_missing") or \
+            d.get("problem_part"):
         # (without a channel nothing is sent anyway: push_configured)
         return False
     return d.get("problem_field") != "system_channels" \
@@ -5080,6 +5089,8 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         d["problem"] = problems[0]["message"]
         d["problem_field"] = problems[0]["field"]
         d["problems"] = problems
+        if all(getattr(e, "part", False) for e in found):
+            d["problem_part"] = True
     if field:
         # The printer's channel stays the printer's
         d[field] = own if own is not None else DEST_DEFAULTS[field]
@@ -5180,6 +5191,9 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         if v["enabled"] or v["gotify_server"]:
             server("gotify_server", "srv.set.dest.gotify_server",
                    "srv.set.dest.gotify_port")
+            if "//[" in v["gotify_server"]:
+                # (an older Apprise reads another address out of an IPv6 one)
+                bad("srv.set.dest.gotify_server", "gotify_server")
         if v["enabled"] or v["secret"]:
             if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
                 bad("srv.set.dest.gotify_token", "secret")
@@ -5417,7 +5431,9 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
     if not 1 <= s["email_port"] <= 65535:
         bad("email_port", i18n.t("srv.set.mail.port"))
     host = addresses.host(s["email_host"])
-    if host:
+    if host and not re.search("[_:]", host):
+        # (one with these Apprise can't read: it logs in at the server of
+        # the user name's address then)
         s["email_host"] = host
     else:
         bad("email_host", i18n.t("srv.set.mail.host"))
@@ -5467,6 +5483,8 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         bad("email_to", i18n.t(
             "srv.set.mail.to_letters" if addresses.email_unsendable(odd[0])
             else "srv.set.mail.to_odd", address=odd[0]))
+        # (the others go on: an update never stops their emails)
+        found[-1].part = len(odd) < len(to)
     if found:
         return found
     s["email_to"] = ", ".join(to)
@@ -5529,9 +5547,14 @@ def in_the_clear(stored: str, s: Dict[str, Any]) -> bool:
 
 def _hostname(url: Any) -> str:
     try:
-        return (urlparse(str(url or "")).hostname or "").lower()
+        return _stored_host(urlparse(str(url or "")).hostname or "")
     except ValueError:
         return ""
+
+
+def _stored_host(name: str) -> str:
+    """As it is stored (addresses.host), to compare it by."""
+    return (addresses.host(name) or name).lower()
 
 
 def stored_scope(stored: str) -> str:
@@ -5547,7 +5570,7 @@ def stored_scope(stored: str) -> str:
     if len(parts) == 1:
         return ""
     if len(parts) == 2:
-        return f"{parts[0]}|{parts[1].lower()}"
+        return f"{parts[0]}|{_stored_host(parts[1])}"
     return f"{parts[0]}|{_hostname(parts[2])}"
 
 
@@ -5622,7 +5645,11 @@ def tidy_field(dtype: str, field: str, value: Any) -> str:
     the same thing in the form the service wants, where that can't be
     mistaken (a link in place of the ID in it, say). What isn't known stays
     as it was typed, and the checks say what is wrong with it."""
-    text = addresses.seen(value)
+    if field == "service_channel" and dtype in ("mqtt", "matrix"):
+        # (what can't be seen may belong to it: Persian is written with it)
+        text = str(value or "").strip()
+    else:
+        text = addresses.seen(value)
     if field in ("telegram_chat", "discord_user", "discord_mention"):
         text = _ascii_digits(text)
     if field == "telegram_chat":
@@ -6065,7 +6092,7 @@ def push_configured(s: Dict[str, Any]) -> bool:
 
 def email_configured(s: Dict[str, Any]) -> bool:
     return bool(s["enabled"] and s["email_enabled"] and s["email_host"]
-                and s["email_from"] and recipients(s))
+                and s["email_from"] and addresses.sendable(s["email_to"]))
 
 
 def webhook_configured(s: Dict[str, Any]) -> bool:
@@ -6733,7 +6760,7 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
                     quote(s["email_password"], safe="") + "@")
     # HTML card (pushraker.email_html) with the image inline; Apprise adds
     # a plain-text version
-    params = {"from": s["email_from"], "to": ",".join(recipients(s)),
+    params = {"from": s["email_from"], "to": ",".join(addresses.sendable(s["email_to"])),
               "format": "html", "inline": "yes" if inline else "no"}
     # The sender's name: from="Name <address>" where Apprise has
     # deprecated name= (2.x); name= on the older ones printers ship

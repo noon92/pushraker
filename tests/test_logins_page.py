@@ -135,6 +135,19 @@ def test_add_printer(pg):
           "add-printer")
 
 
+def test_general(pg):
+    print("A printer's General tab (standalone), a Moonraker user")
+    pg.evaluate("""() => { const me = PUSHRAKER_PRINTERS.find(
+        x => x.id === PUSHRAKER_PRINTER); me.login = 'user';
+        me.login_user = 'robin'; me.login_saved = true; }""")
+    S.tab(pg, "general")
+    pg.evaluate("""() => { ['nt-login-user-field', 'nt-login-field'].forEach(
+        i => document.getElementById(i).style.display = '');
+        document.getElementById('nt-login-tip').hidden = true; }""")
+    login(pg, "General", ".tb-panel[data-panel=general]", "#nt-login-user",
+          "#nt-login", "general")
+
+
 def run(p, args, tests):
     srv = subprocess.Popen([sys.executable, *args], stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL, text=True)
@@ -175,7 +188,7 @@ def main():
         run(p, [os.path.join(HERE, "serve_page.py"), str(P.free_port())],
             (test_destinations, test_restore))
         run(p, [os.path.join(HERE, "test_settings_page.py"), "--standalone"],
-            (test_add_printer,))
+            (test_add_printer, test_general))
 
 
 if __name__ == "__main__":

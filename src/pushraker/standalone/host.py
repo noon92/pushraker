@@ -2029,7 +2029,8 @@ class Host:
             word = str(p.conf.get("password") or "")
         if kind != "user" or not word.strip():
             # (a password stays as it was typed)
-            word = word.strip()
+            word = addresses.seen(word) if kind in ("key", "octoprint") \
+                else word.strip()
 
         def no(why: str) -> web.Response:
             return web.json_response({"error": {"message": why}}, status=400)
@@ -2040,7 +2041,8 @@ class Host:
             return no(i18n.t("srv.host.printer.login.bad"))
         why = await self._new_login_refused(p, kind, word, user)
         if why:
-            return no(why)
+            return no(i18n.t("srv.host.add.login.wrong")
+                      if kind == "user" else why)
         was = p.conf.get(field) or ""
         p = await self._again(p.id, **dict(
             {field: word}, **({"username": user} if user else {})))
@@ -2086,6 +2088,10 @@ class Host:
         if it takes that."""
         r = await scan.probe(self.session, scan.address_of(
             str(p.conf["url"])), {})
+        if not r.get("found"):
+            # (whether it can do without can't be told now)
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.printer.login.offline")}}, status=400)
         if r.get("login"):
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.printer.login.needed")}}, status=400)
@@ -3143,6 +3149,8 @@ class Host:
             if body.get(key):
                 body[key] = unicodedata.normalize(
                     "NFKC", addresses.seen(body[key]))
+        if body.get("api_key"):
+            body["api_key"] = addresses.seen(body["api_key"])
         name = cfgmod.clean_name(body.get("name"))
         address = scan.bare(body.get("address") or body.get("url"))
         if not name or not scan.is_ip_address(address):

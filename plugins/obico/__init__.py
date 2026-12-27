@@ -74,8 +74,10 @@ def origin(address: Any) -> str:
     if text and "://" not in text:
         # (a name on the internet, app.obico.io: the token goes there)
         text = ("https://" if re.match(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*"
-                                       r"\.(?!local\b|lan\b|home\b|internal\b)"
+                                       r"\.(?!local\b|lan\b|home\b|internal\b|localdomain\b"
+                                       r"|arpa\b)"
                                        r"[A-Za-z]{2,}(/|$)", text)
+                and not re.search(r"\.(fritz\.box|speedport\.ip)(/|$)", text)
                 else "http://") + text
     try:
         at = urllib.parse.urlsplit(text)

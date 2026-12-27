@@ -14,15 +14,19 @@ from __future__ import annotations
 
 import ipaddress
 import re
-import unicodedata
-from typing import Any, Optional
+from typing import Any, List, Optional
 from urllib.parse import SplitResult, urlsplit
 
+try:
+    import idna                 # (comes with requests)
+except ImportError:
+    idna = None  # type: ignore[assignment]
+
 # (an underscore isn't in the standard, and is in many a Docker name)
-_LABEL = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?")
+_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
 # A path as it goes into an address
 _PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*")
-# (an address may have an apostrophe, but Apprise takes what is before it for
+# (one may have an apostrophe, but Apprise takes what is before it for
 # a name: o'brien@... would go to brien@..., somebody else)
 _LOCAL = re.compile(r"[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]{1,64}")
 # What a copy brings along unseen, at either end or inside
@@ -51,10 +55,11 @@ def host(name: Any) -> str:
         except ValueError:
             return ""
     if not name.isascii():
+        # (by today's rules, as browsers do. By Python's own, older ones
+        # straße.example is strasse.example: somebody else's)
         try:
-            name = unicodedata.normalize("NFKC", name).encode(
-                "idna").decode("ascii")
-        except UnicodeError:
+            name = idna.encode(name, uts46=True).decode("ascii")
+        except Exception:
             return ""
     parts = name.rstrip(".").split(".")
     if len(name) > 253 or name.endswith("..") or not all(
@@ -150,6 +155,9 @@ def email(text: Any) -> str:
     if not at or not _LOCAL.fullmatch(local) or local[0] == "." \
             or local[-1] == "." or ".." in local:
         return ""
+    # (Apprise takes one + with something on both sides of it)
+    if "+" in local and not all(local.split("+")) or local.count("+") > 1:
+        return ""
     name = host(name)
     # (a mail address has a name with a dot, which is no IP address)
     if not name or "." not in name.rstrip(".") or "_" in name or \
@@ -162,8 +170,13 @@ def email_unsendable(text: Any) -> bool:
     """Whether one is right but for a character before the @ that nothing
     can be sent to."""
     local, _, name = seen(text).rpartition("@")
-    return bool(re.search(r"[^\x00-\x7f]|'", local)
+    return bool(re.search(r"[^\x00-\x7f]|['+]", local)
                 and email("x@" + name))
+
+
+def sendable(text: Any) -> List[str]:
+    """Those of several that can be sent to."""
+    return [x for x in map(email, emails(text).split(", ")) if x]
 
 
 def emails(text: Any) -> str:

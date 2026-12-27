@@ -317,8 +317,9 @@ def tidy(kind: str, field: str, text: str) -> str:
     if field == "secret":
         if kind == "bark":
             # (the app shows the whole address: https://api.day.app/<key>/)
-            m = re.fullmatch(r"https?://[^/\s]+/([A-Za-z0-9_-]{4,64})(?:/\S*)?",
-                             text)
+            # (one's own server's: its address belongs in Server URL)
+            m = re.fullmatch(r"(?i)https?://api\.day\.app/([A-Za-z0-9_-]{4,64})"
+                             r"(?:/\S*)?", text)
             return m.group(1) if m else text
         if kind == OTHER:
             return native_address(text)

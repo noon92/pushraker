@@ -36,7 +36,8 @@ import os
 import re
 import tempfile
 import threading
-from typing import Any, Dict, Iterable, Optional, Set
+from typing import Any, Dict, Iterable, Optional
+from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -333,6 +334,36 @@ def has(kind: str) -> bool:
 def service(kind: str) -> Any:
     """The installed Apprise's class for this kind of address, loaded."""
     return _table()[kind]
+
+
+def astray(url: str, services: Any) -> bool:
+    """Whether Apprise would send this somewhere else than the address says:
+    it takes a server's name it can't read for something else (ntfy.sh's
+    topics, the server of an email login). The last word on it, whatever the
+    checks of what was typed let through."""
+    kind, _, rest = url.partition("://")
+    if kind not in ("ntfy", "ntfys", "gotify", "gotifys", "json", "jsons",
+                    "mailto", "mailtos"):
+        return False
+    try:
+        want = (urlsplit("x://" + rest).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return True
+    for service in services:
+        got = getattr(service, "smtp_host" if kind.startswith("mailto")
+                      else "host", None)
+        if not got and not kind.startswith("mailto"):
+            # (ntfy: its public server)
+            if want in ("ntfy.sh", "www.ntfy.sh"):
+                continue
+            return True
+        got = str(got or "").strip("[]").rstrip(".").lower()
+        if got and got != want and not (
+                kind.startswith("mailto")
+                and got.split(".")[-2:] == want.split(".")[-2:]):
+            # (a mail provider's own server for its domain is right)
+            return True
+    return False
 
 
 def usable(kind: str) -> bool:

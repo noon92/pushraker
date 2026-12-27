@@ -2681,8 +2681,17 @@ class PushNotifications:
                     ap = had.pop()
                 else:
                     ap = apprise.Apprise()
-                    if not ap.add(url):
-                        raise ValueError(f"{key}: invalid notification URL")
+                    if not ap.add(url) or applite.astray(url, ap):
+                        if getattr(self, "store", None) is None:
+                            raise ValueError(
+                                f"{key}: invalid notification URL")
+                        # (only this one isn't sent: the others go on)
+                        if key.startswith("started"):
+                            logging.warning(
+                                "[pushraker] nothing is sent to %s: its "
+                                "address can't be used", dname or "a "
+                                "destination")
+                        continue
                     answers.limit(ap)
                     for srv in ap:
                         srv.socket_read_timeout = max(
@@ -7136,7 +7145,7 @@ class PushNotifications:
                         os.path.basename(path) if path else None,
                         datetime.datetime.now(self.tz), s["name"])
                 ap = apprise.Apprise()
-                if not ap.add(url):
+                if not ap.add(url) or applite.astray(url, ap):
                     lines.append("!! " + i18n.t(
                         "srv.cmp.test.address", destination=target))
                     failed += 1

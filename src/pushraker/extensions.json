@@ -677,7 +677,7 @@
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
     "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
-    "client.py": "9d41a871f89ded6e64b7be6d05c0f01f23bcd53d63079b2bdb0e41812896c783",
+    "client.py": "786ffed857bd598e4d5876698e14b6f9cecbdd4efc5bd50462e863753355fcaf",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
     "harness.json": "12e164b5d99c1a0bbfee9f31241c4fbe5e4f7412b52f7a5385c1547bb07d8d6a",
     "locales/tlh.po": "b364f9155e0393d5c47a6fb64894470f957a5f2777c942cea200dafcb7962faf",
@@ -690,7 +690,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 164540,
+   "size": 164826,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -1177,7 +1177,7 @@
    "docs": "plugins.md#obico",
    "experimental": true,
    "files": {
-    "__init__.py": "e241bf0dd8a73e68ef07cf799137bd8f9c4f0d1f352c684c20722d238a514009",
+    "__init__.py": "6d72d4654a4fc117ffd25fbd1ff7c45f7b5157c4d68f1a17a4a6c709e09febea",
     "locales/tlh.po": "ecf8b53b7771572ab765da066130b7e20f9471a187ece0306dcbd3ec753de4cb",
     "plugin.json": "9ee93f7f312dd50628e6c89eedfcd683fbbb2b4ba9e786cce703434750102ffc"
    },
@@ -1218,7 +1218,7 @@
    ],
    "requires_pushraker": "0.5.0b2",
    "rows": [],
-   "size": 21700,
+   "size": 21842,
    "translations": {
     "tlh": {
      "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
