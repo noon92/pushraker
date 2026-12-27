@@ -65,6 +65,9 @@ def test_addresses():
             # of it)
             ("http://straße.example", "http://xn--strae-oqa.example"),
             ("http://_x.example", ""),
+            # (Persian, with the joiner that belongs to it)
+            ("https://نامه\u200cای.example",
+             "https://xn--mgba3gch31f060k.example"),
             ("https://кат.рф/a", "https://xn--80atz.xn--p1ai/a"),
             ("http://例え.テスト", "http://xn--r8jz45g.xn--zckzah"),
             ("http://مثال.إختبار", "http://xn--mgbh0fb.xn--kgbechtv"),
@@ -379,6 +382,26 @@ def test_email():
           and "a%40x.example" in st.email_url(views[0])
           and "rgen" not in st.email_url(views[0]),
           (got["destinations"], len(views)))
+    check("...the page: ready, and nothing stopped", st.dest_ready(
+        got, got["destinations"][0]) and got["destinations"][0][
+            "problem_part"])
+    # The System notifications' own recipients
+    good, mixed, wrong = "a@x.example", "a@x.example, jürgen@x.example", \
+        "jürgen@x.example"
+    for printers, own, sent_p, sent_s in (
+            (good, mixed, True, True), (mixed, good, True, True),
+            (wrong, good, False, True), (good, wrong, True, False),
+            (mixed, wrong, True, False), (wrong, mixed, False, True),
+            (wrong, "", False, False), (good, good, True, True)):
+        s["dest_channels"] = {"d1": printers}
+        s["system_channels"] = {"d1": own} if own else {}
+        got = st.validate({}, json.loads(json.dumps(s)))
+        went = (len(st.email_views(got)) == 1,
+                len(st.email_views(st.system_settings(got))) == 1)
+        check(f"a printer's {printers!r}, the system's {own!r}: sent "
+              f"{sent_p}, {sent_s}", went == (sent_p, sent_s),
+              (went, got["destinations"][0].get("problems")))
+    s["system_channels"] = {}
     for host in ("my_mail", "[fd00::1]", "fd00::1"):
         _, d = saved("email", "a@x.example", **dict(
             base, email_host=host, email_username="me@b.example"))
@@ -443,6 +466,15 @@ def test_astray():
              "&to=a@x.example", True),
             ("mailtos://me:pw@smtp.example.com:587?from=me@b.example"
              "&to=a@x.example", False),
+            # (a mail provider's domain in place of its server, and an "Other"
+            # destination's own address: what Apprise makes of them is right)
+            *((f"mailtos://me:pw@{x}:587?from=me@{x}&to=a@x.example", False)
+              for x in ("gmx.de", "gmx.net", "hotmail.com", "live.com",
+                        "yahoo.ca", "yandex.com", "fastmail.fm", "gmail.com",
+                        "outlook.com", "foxmail.com", "sendgrid.com")),
+            ("ntfy://mytopic?" + services.MARK, False),
+            ("mailtos://me:pw@example.org?smtp=mail.host.example&"
+             + services.MARK, False),
             ("json://127.0.0.1:80/x", False), ("gotify://a.example/" + "A" * 15,
                                                False)):
         ap = apprise.Apprise()

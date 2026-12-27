@@ -8601,6 +8601,8 @@ window.Restore = {
     const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'discord_user', 'service_channel'];
     // One with only the System notifications' own: every printer's still go
     const sysProblem = d => !!d.problem && d.problem_field === 'system_channels';
+    // One of several recipients is wrong: the others get everything
+    const partOnly = d => !!(d.problem && d.problem_part);
     const chanProblem = d => !!(window.PUSHRAKER_PRINTER && d.problem && CHAN_FIELDS.includes(d.problem_field || ''));
     // Every printer whose own channel for this destination has a problem
     // (standalone): this one's, and each other printer's as last read
@@ -8609,12 +8611,12 @@ window.Restore = {
     function chanBadIds(d) {
         const me = window.PUSHRAKER_PRINTER;
         if (!me) return [];
-        const out = chanProblem(d) ? [me] : [];
+        const out = chanProblem(d) && !partOnly(d) ? [me] : [];
         for (const p of window.PUSHRAKER_PRINTERS || []) {
             if (p.id === me) continue;
             const src = ctxs[p.id] ? ctxs[p.id].server : others[p.id] && others[p.id].data;
             const x = ((src && src.destinations) || []).find(y => y.id === d.id);
-            if (x && x.problem && CHAN_FIELDS.includes(x.problem_field || '')) out.push(p.id);
+            if (x && x.problem && !partOnly(x) && CHAN_FIELDS.includes(x.problem_field || '')) out.push(p.id);
         }
         return out;
     }
@@ -8642,7 +8644,10 @@ window.Restore = {
             const go = () => { openDest(d.id); destOutline(d); setTimeout(() => Fields.go(el('ds-form')), 60); };
             a.onclick = go;
             const name = d.name || defaultDestName(d.type);
-            if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
+            if (partOnly(d) && !destOff(d)) {
+                a.textContent = d.problem;
+                line.append(name + ': ', a);
+            } else if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
             else putText(line, T('dest.js2.disabled'), { destination: name, check: a });
             return line;
         }));
@@ -8888,7 +8893,7 @@ window.Restore = {
             // (a problem with this printer's channel: its stretch red only)
             const badIds = destMissing(d) ? [] : chanBadIds(d);
             // (only the System notifications' own: not red while a printer's go)
-            const missing = destMissing(d) || (chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
+            const missing = destMissing(d) || (partOnly(d) || chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
             const off = destOff(d);
             segs.forEach(s => { s.bad = badIds.includes(s.id); });
             const lineKey = d._removed ? '' : off ? 'turned off' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
@@ -10872,7 +10877,7 @@ window.Restore = {
         }
         // The destinations as stored: one that isn't sent to until it's
         // filled in (one with a problem for some printer only still sends)
-        if (destsStored) openedDests.loaded.filter(d => d.enabled !== false && d.problem && !chanProblem(d) && !sysProblem(d))
+        if (destsStored) openedDests.loaded.filter(d => d.enabled !== false && d.problem && !partOnly(d) && !chanProblem(d) && !sysProblem(d))
             .forEach(d => lines.push('!! ' + T('save.js2.dest.unfinished', { destination: d.name || defaultDestName(d.type) })));
         if (upa) {
             try {

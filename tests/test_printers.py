@@ -186,6 +186,16 @@ async def test_moonraker_login():
               status == 200 and not any(conf().values())
               and w.host.printers[pid].client.connected.is_set(),
               (status, said, conf()))
+        w.fakes[0].login, w.fakes[0].logins = True, []
+        body = dict(address=w.address(), username="robin", password="no")
+        await w.client.post("/api/probe", json=body)
+        check("a wrong password is tried once (Moonraker counts them)",
+              w.fakes[0].logins == ["moonraker"], w.fakes[0].logins)
+        w.fakes[0].ldap = True
+        d = await (await w.client.post("/api/probe", json=dict(
+            body, password="pw"))).json()
+        check("a user of LDAP's, where that is Moonraker's own default: in",
+              d.get("found") and not d.get("login") and not d.get("error"), d)
         d = await (await w.client.post("/api/probe", json=dict(
             address=w.address(), api_key="cl\u00e9"))).json()
         check("an API key with letters no key has: said",

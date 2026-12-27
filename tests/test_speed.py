@@ -232,12 +232,19 @@ def test_services_kept():
               and aps("complete") == before["complete"]
               and c.rows["complete"][0] == "none", made)
         kept = c.rows
+        store, c.store = c.store, None
         try:
             c._apply_options(dict(opts, paused="none, nothing"))
-            check("an address that can't be read: refused", False)
+            check("in moonraker.conf, an address that can't be read: "
+                  "refused", False)
         except ValueError:
             pass
+        c.store = store or object()
         check("...and everything stays as it was", c.rows is kept)
+        c._apply_options(dict(opts, paused="none, nothing"))
+        check("in pushraker.conf: only that one is left out",
+              "paused" not in c.rows and "complete" in c.rows, c.rows)
+        c.store = store
         made.clear()
         c._apply_options(dict(opts))
         check("...the next one applied still finds its services",

@@ -85,6 +85,7 @@ class FakeMoonraker:
                         "extruder", "heater_bed", "idle_timeout",
                         "webhooks"]
         self.login = False
+        self.ldap, self.logins = False, []      # (its users are LDAP's)
         self.relayed = {}
 
     @property
@@ -108,6 +109,7 @@ class FakeMoonraker:
         app.router.add_get("/printer/objects/list", self.h_objects)
         app.router.add_get("/printer/info", self.h_pinfo)
         app.router.add_post("/access/login", self.h_login)
+        app.router.add_get("/access/info", lambda r: self.h_access(r))
         app.router.add_get("/access/oneshot_token", self.h_oneshot)
         return app
 
@@ -137,11 +139,17 @@ class FakeMoonraker:
 
     async def h_login(self, request):
         body = await request.json()
-        if body.get("username") == "robin" and body.get("password") == "pw":
+        self.logins.append(body.get("source", ""))
+        if body.get("username") == "robin" and body.get("password") == "pw" \
+                and not (self.ldap and body.get("source") == "moonraker"):
             return web.json_response({"result": {"token": "TOKEN"}})
         # (what the real one answers to a wrong password: 400)
         return web.json_response({"error": {"message": "Bad Request"}},
                                  status=400)
+
+    async def h_access(self, request):
+        return web.json_response({"result": {
+            "default_source": "ldap" if self.ldap else "moonraker"}})
 
     async def h_oneshot(self, request):
         if not self.authorised(request):

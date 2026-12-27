@@ -2685,8 +2685,12 @@ class PushNotifications:
                         if getattr(self, "store", None) is None:
                             raise ValueError(
                                 f"{key}: invalid notification URL")
-                        # (only this one isn't sent: the others go on)
-                        if key.startswith("started"):
+                        # (only this one isn't sent: the others go on. The
+                        # checks of what is typed say it on the page; this is
+                        # for what they let through)
+                        said = self.__dict__.setdefault("_unusable", set())
+                        if url not in said:
+                            said.add(url)
                             logging.warning(
                                 "[pushraker] nothing is sent to %s: its "
                                 "address can't be used", dname or "a "
@@ -7069,7 +7073,8 @@ class PushNotifications:
         for v in cfgmod.email_views(s):
             dests.append((i18n.t("srv.cmp.test.email",
                                  destination=v['dest_name'],
-                                 address=v['email_to'],
+                                 address=", ".join(
+                                     cfgmod.addresses.sendable(v['email_to'])),
                                  server=v['email_host']), cfgmod.email_url(v), None))
             who.append((v["dest_name"], "email"))
         for v in cfgmod.webhook_views(s):
