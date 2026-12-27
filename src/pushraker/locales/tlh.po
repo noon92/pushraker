@@ -4865,6 +4865,27 @@ msgctxt "gen.js2.login.user.tip"
 msgid "Type the new one if the password of the user Pushraker logs in to this printer as was changed."
 msgstr "choHlu'chugh lo'wI' pegh mu', chu' yIghItlh."
 
+#. A printer's General tab: the user name beside the password.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.login.user"
+msgid "User name"
+msgstr "pong"
+
+#. The ? beside User name on a printer's General tab.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.login.user.tip"
+msgid "The user Pushraker logs in to this printer as. Leave it empty if the printer no longer needs a login."
+msgstr "jan'e' 'elmeH pong. 'eltaHghach poQbe'choHchugh jan, chIm yIchoH."
+
+#. Read aloud by a screen reader: the ? beside User name.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.login.user.about"
+msgid "About User name"
+msgstr "pong bop"
+
 #. A printer's General tab: label of the list of printer models. A harness is what Pushraker knows about one model.
 # Machine translated.
 #, fuzzy
@@ -13687,6 +13708,13 @@ msgctxt "home.add.already"
 msgid "Already added, as {name}"
 msgstr "chellu'pu'; {name} 'oH pongDaj'e'"
 
+#. Standalone, Add a printer, under IP address: an address was typed, but Add printer wasn't pressed, and the user pressed Save & Apply.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.not_added"
+msgid "Not added yet: press Add printer, or clear this field"
+msgstr "chelbe'lu': Add printer yI'uy pagh yItlhutlhmoH"
+
 #. Standalone, Pushraker › Printers tab, Add a printer: a Bambu Lab printer: no address, or not an IP address, was typed.
 # Machine translated.
 #, fuzzy
@@ -13777,6 +13805,13 @@ msgstr "{name}: SeghDaj Sovlu'be'"
 msgctxt "home.add.pick.stopped"
 msgid "{name}: Klipper not running"
 msgstr "{name}: QaptaHbe' Klipper"
+
+#. Standalone, Add a printer: a Prusa printer in the list of printers that were found. Its model isn't known without its password.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.pick.prusa"
+msgid "Prusa printer"
+msgstr "Prusa chenmoHwI'"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: a printer a scan found, whose name isn't known; it fills {name} in the texts above.
 # Machine translated.
@@ -18150,6 +18185,13 @@ msgctxt "srv.host.printer.login.bad"
 msgid "Too short, too long, or with a space in it"
 msgstr "tlhoy run, tlhoy tIq, logh ghaj ghap"
 
+#. Under User name on a printer's General tab, after it was emptied.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.needed"
+msgid "This printer needs a user name and password"
+msgstr "pong ngoq je poQ janvam"
+
 #. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Bambu Lab or Elegoo printer refused it.
 # Machine translated.
 #, fuzzy
@@ -18654,12 +18696,19 @@ msgctxt "srv.set.dnd.unread"
 msgid "These Do not disturb times can't be read and do nothing: {rule}. Set them on Pushraker's Do not disturb tab."
 msgstr "poHmeyvam laDlaHbe'lu', pagh ta': {rule}. Pushraker yInuQQo' tab yIlo'."
 
-#. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.
+#. Shown when settings can't be saved (settings pages), under a destination's field (a password, a topic...).
 # Machine translated.
 #, fuzzy
-msgctxt "srv.set.dest.control"
-msgid "{setting}: control characters are not allowed"
-msgstr "{setting}: SeHmeH ngutlhmey luchaw'lu'be'"
+msgctxt "srv.set.dest.unseen"
+msgid "There is a tab or another character that can't be seen in it"
+msgstr "leghlaHbe'ghach ghItlh tu'lu'"
+
+#. Shown when settings can't be saved (settings pages): a server's address such as http://me:password@example.com.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.dest.login"
+msgid "The address can't have a user name or password in it"
+msgstr "mI' pong ngoq je ghajlaHbe' Daq"
 
 #. Shown when settings can't be saved (settings pages), under a destination's field (a server's address, a user name...). # is the character.
 # Machine translated.
@@ -18742,8 +18791,8 @@ msgstr "lo'wI' pong tu'lu'be' pagh lughbe'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.dest.ntfy_password"
-msgid "Password is missing or has leading or trailing spaces"
-msgstr "pegh mu' tu'lu'be', pagh tagh pagh rIn logh"
+msgid "Password is missing"
+msgstr "ngoq tu'lu'be'"
 
 #. Shown when settings can't be saved (settings pages): Gotify is a service's name.
 # Machine translated.
@@ -18826,8 +18875,8 @@ msgstr "Pushover API ngoq tu'lu'be' pagh lughbe'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.dest.pushover_device"
-msgid "Pushover device: up to 25 letters, digits, - or _"
-msgstr "Pushover jan: 'aqroS 25: ngutlhmey, mI'mey, - _ joq"
+msgid "Pushover device: up to 25 letters, digits, - or _ (several: iphone,tablet)"
+msgstr "Pushover jan: 25 ngutlh, mI', - _ joq (law': iphone,tablet)"
 
 #. Shown when settings can't be saved (settings pages): a notification's title or contents is too long.
 # Machine translated.
@@ -18955,6 +19004,13 @@ msgctxt "srv.set.mail.password_letters"
 msgid "An email password can only have English letters, digits and signs."
 msgstr "DIvI' Hol ngutlhmey, mI'mey, Degh'e' neH ghajlaH De'wI' QIn pegh mu'."
 
+#. Shown when settings can't be saved (settings pages): the email user name has a letter such as ü.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.mail.user_letters"
+msgid "An email user name can only have English letters, digits and signs."
+msgstr "DIvI' Hol ngutlh, mI', Degh je neH ghajlaH QIn pong"
+
 #. Shown when settings can't be saved (settings pages): From is the box for the sender's address.
 # Machine translated.
 #, fuzzy
@@ -18962,12 +19018,33 @@ msgctxt "srv.set.mail.from"
 msgid "From must be an email address"
 msgstr "De'wI' QIn Daq 'oHnIS «ngeHwI'»'e'"
 
+#. Shown when settings can't be saved (settings pages): the sender's address has a letter such as ü before the @.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.mail.from_letters"
+msgid "Before the @, an address can only have English letters, digits and signs (no ')."
+msgstr "@ nungDI' DIvI' Hol ngutlh, mI', Degh je neH ghajlaH Daq"
+
 #. Shown when settings can't be saved (settings pages): To is the box for the recipients.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.mail.to"
 msgid "To: 1 to {max} email addresses, separated by commas"
 msgstr "HevwI': rav 1, 'aqroS {max} De'wI' QIn Daq; chevmeH ',' yIlo'"
+
+#. Shown when settings can't be saved (settings pages): a recipient's address has a letter such as ü before the @. {address}: as it was typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.mail.to_letters"
+msgid "{address}: before the @, an address can only have English letters, digits and signs (no ')"
+msgstr "{address}: @ nungDI' DIvI' Hol ngutlh, mI', Degh je neH ghajlaH Daq"
+
+#. Shown when settings can't be saved (settings pages): one of the recipients. {address}: as it was typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.mail.to_odd"
+msgid "{address} isn't an email address"
+msgstr "QIn Daq 'oHbe' {address}'e'"
 
 #. Shown when settings can't be saved (settings pages): a channel is a destination's topic, chat or recipients for one printer.
 # Machine translated.
@@ -20102,6 +20179,13 @@ msgstr "mIllogh qonlu'be': qawHaqDaq {free} MB chIm neH ghaj chenmoHwI'"
 msgctxt "srv.cmp.cam.silent"
 msgid "the camera didn't answer ({why})"
 msgstr "jangbe' mIllogh qonwI' ({why})"
+
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cam.login"
+msgid "the camera asks for a login, or refused the one in its address"
+msgstr "'eltaHghach poQ mIllogh qonwI', pagh lajQo'"
 
 #. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place: {kind} is WebRTC or HLS, kinds of video streams.
 # Machine translated.
@@ -23367,8 +23451,8 @@ msgstr "chenmoHtaHvIS chaw'lu'be'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.hooks.name"
-msgid "A name of letters, digits, spaces, . _ or -, up to 40 characters"
-msgstr "pong: ngutlhmey, mI'mey, loghmey, . _ - je; 'aqroS 40"
+msgid "A name that starts with a letter or digit, of letters, digits, spaces and . _ ' & ( ) + -, up to 40 characters"
+msgstr "ngutlh mI' joq tagh pong, ngutlh, mI', logh, . _ ' & ( ) + - je, 40 vuS"
 
 #. An error on the settings pages: the name typed for a new incoming webhook.
 # Machine translated.
@@ -24213,6 +24297,27 @@ msgctxt "srv.svc.why.token"
 msgid "access refused, check the token"
 msgstr "'elmeH chaw' lajQo'lu', ngoq yI'ol"
 
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. The access token of a Matrix account.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.expired"
+msgid "the access token has expired or was signed out, enter a new one"
+msgstr "Qapbe'choH ngoq, ngoq chu' yIghItlh"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.address"
+msgid "nothing takes notifications at this address, check it"
+msgstr "naDev ghuHmoHmeH QIn Hevlu'be', Daq yI'ol"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Discord's forum channels; thread_id is a word in the address.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.thread"
+msgid "a forum channel needs a post: add ?thread_id= and the post's ID to the webhook URL"
+msgstr "ja'chuq mev Daq: ?thread_id= mI' je yIchel"
+
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Slack's apps have permissions.
 # Machine translated.
 #, fuzzy
@@ -24574,7 +24679,7 @@ msgstr "'elmeH ngoq"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.secret.matrix.tip"
-msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token."
+msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token. On matrix.org that one stops working after minutes: the guide has another way."
 msgstr "ElementDaq, ngeHbogh lo'wI' Dalo'taHvIS: Settings > Help & About > Access Token."
 
 #. A destination's tab: label of a box. Home Assistant's own term.
@@ -28812,12 +28917,12 @@ msgctxt "srv.svc.bad.login.password"
 msgid "Enter the password that belongs to the user name."
 msgstr "lo'wI' pong pegh mu' yIghItlh."
 
-#. In red, when an MQTT topic is wrong. + and # are characters.
+#. In red, when an MQTT topic is wrong. + and # are characters. {max}: a number.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.bad.channel.mqtt"
-msgid "A topic can't have + or # in it, or start or end with /."
-msgstr "+ # ghap ghajlaHbe' qech."
+msgid "A topic can't have + or # in it or start with $, and can have up to {max} bytes (a letter that isn't English is 2 to 4)"
+msgstr "+ # joq ghajlaHbe' qech, $ taghlaHbe', {max} byte vuS (DIvI' Hol ngutlhbe'chugh, 2 4 joq)"
 
 #. The Channel column of the Destinations table: what goes in the box. MQTT's own term.
 # Machine translated.

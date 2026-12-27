@@ -33,6 +33,11 @@ msgctxt "moonraker.login_refused"
 msgid "login refused (HTTP {code})"
 msgstr ""
 
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "moonraker.login_wrong"
+msgid "the user name or password is wrong"
+msgstr ""
+
 #. Why the printer isn't connected, on its page and when it is added. The connection ended while waiting for an answer.
 msgctxt "moonraker.disconnected"
 msgid "disconnected"

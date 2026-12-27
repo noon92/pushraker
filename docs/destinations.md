@@ -164,7 +164,8 @@ or a self-hosted one.
 Bark can only show pictures that are on a public website, so notifications
 arrive as text. Tapping one opens its first button's address.
 Anyone who has your device key can send notifications to your phone, and
-notifications pass through the server you use.
+notifications pass through the server you use. A self-hosted Bark server
+that asks for a user name and password can't be used.
 
 ## Discord
 
@@ -210,15 +211,22 @@ gives you for that channel.
    followed by a role ID, `everyone` or `here`.
 4. Press **Send Test**, then **Save & Apply**.
 
+**To post in a thread, or in a forum channel,** add `?thread_id=` and the
+ID of the thread or post to the end of the webhook's address. A forum
+channel only takes messages for a post. To see IDs, turn on **Developer
+Mode** in Discord's settings, under **Advanced**; then right-click the
+thread or post and choose **Copy Thread ID**.
+
 Discord has no priorities of its own. Pushraker shows a notification's
 priority as the colour of the stripe beside the message: blue for low
 priority, red for high priority, and no colour for default priority.
 
 ## Email
 
-Pushraker can send notifications as emails from any email account,
+Pushraker can send notifications as emails from most email accounts,
 through the account's SMTP server (SMTP is the standard way programs
-send email).
+send email). An Outlook.com, Hotmail or Live account can't be used:
+Microsoft no longer lets other programs send with its password.
 
 The recipients are set for each printer, in the **Channel** column of
 the **Destinations** table on the printer's **General** tab. Enter up to
@@ -352,7 +360,9 @@ public server such as matrix.org or a self-hosted one, and both are free.
 4. Sign in to Element as Pushraker's account and open **Settings > Help &
    About**. The page shows the homeserver's address and, under **Access
    Token**, the token. Close Element without signing out: signing out
-   makes the token invalid.
+   makes the token invalid. **On matrix.org, don't use this token:** it
+   stops working after a few minutes. Get one that lasts as described
+   [below](#an-access-token-that-lasts).
 5. In Pushraker, add a destination, set its **Type** to **Matrix**, and
    enter the address in **Server URL** and the token in **Access token**.
 6. In Element, open the room's **Settings**. Enter the room's address (for
@@ -367,6 +377,31 @@ apps don't alert you about by default.
 **To keep a printer's notifications in one thread,** choose **Share** on a
 message in the room, copy its link (it starts with `https://matrix.to/`)
 and enter the link in **Room**.
+
+### An access token that lasts
+
+Some Matrix servers, matrix.org among them, sign people in with software
+called Matrix Authentication Service. The access token that Element shows
+there is replaced every few minutes, so notifications sent with it soon
+fail with "the access token has expired or was signed out". A program that
+signs in by itself gets a token that lasts:
+
+1. Give Pushraker's Matrix account a password, if you made the account by
+   signing in with Google, Apple or another company.
+2. On a computer, open a terminal (on Windows, Command Prompt). Enter this
+   command on one line, with the account's user name and password in place
+   of `printerbot` and `password`. For a server other than matrix.org,
+   replace `matrix-client.matrix.org` with its address too.
+
+   ```
+   curl -X POST https://matrix-client.matrix.org/_matrix/client/v3/login -d "{\"type\":\"m.login.password\",\"identifier\":{\"type\":\"m.id.user\",\"user\":\"printerbot\"},\"password\":\"password\"}"
+   ```
+
+3. The answer contains `"access_token":"..."`. Enter the text between the
+   last two quotation marks in **Access token** in Pushraker, and
+   `https://matrix-client.matrix.org` in **Server URL**.
+
+Removing that sign-in from the account's list of devices ends the token.
 
 ## MQTT
 
@@ -786,7 +821,10 @@ priority, goes in the address itself.
 for. In Teams, notifications go through a Workflows webhook, and Microsoft
 describes it for Teams with a Microsoft 365 subscription. Google only
 offers webhooks to Google Workspace accounts for businesses. If you have
-such an account, use the `workflows://` or `gchat://` address.
+such an account, paste the link that Teams or Google Chat gives you into
+**Apprise address**; Pushraker turns it into an Apprise address. In Teams,
+let **Anyone** trigger the workflow. With the type **Webhook** the link
+doesn't work: neither service can read what a webhook destination sends.
 **WhatsApp** only lets businesses send from a program and charges for most
 messages.
 

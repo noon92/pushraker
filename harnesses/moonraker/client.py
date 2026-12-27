@@ -159,10 +159,15 @@ class MoonrakerClient:
             return
         async with self.session.post(
                 self.url + "/access/login",
-                json={"username": self.username, "password": self.password,
-                      "source": "moonraker"},
+                # (no source: Moonraker takes its own default_source, LDAP
+                # where its owner set that)
+                json={"username": self.username, "password": self.password},
                 timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT)) as r:
             data = await r.json(content_type=None)
+            if r.status in (400, 401, 403):
+                # (Moonraker says 400 "Bad Request" of a wrong one)
+                raise RpcError(T("moonraker.login_wrong",
+                                 "the user name or password is wrong"), 401)
             if r.status >= 400:
                 msg = ((data or {}).get("error") or {}).get("message") \
                     if isinstance(data, dict) else None

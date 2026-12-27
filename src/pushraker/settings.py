@@ -26,17 +26,18 @@ import re
 import threading
 import urllib.error
 import urllib.request
+import unicodedata
 import zlib
 from typing import (Any, Callable, Collection, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import examples, i18n, old_defaults, services, wholefile
+from . import addresses, examples, i18n, old_defaults, services, wholefile
 from . import mute as mutemod
 from . import cost as costmod
 from . import maintenance
 from . import updates as updmod
-from . import versions
+from . import versions, webhook
 from .extensions import DOCS_MAIN
 from .wholefile import to_disk as _to_disk
 
@@ -493,27 +494,27 @@ SPOOLMAN_ONLY = ("filament_short", "filament_low")
 # _PUSHRAKER_CANCEL_PRINT)
 HOOK_ROWS = ("complete", "cancelled", "error")
 
-RX_SERVER = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?")
 RX_TOPIC = re.compile(r"[A-Za-z0-9_\-]{1,64}")
 RX_TOKEN = re.compile(r"[A-Za-z0-9_\-]{1,128}")
 RX_USER = re.compile(r"[^\s:]{1,64}")
 RX_PUSHOVER_KEY = re.compile(r"[A-Za-z0-9]{20,40}")
-# Gotify server (may sit under a path behind a proxy) and app token
-RX_GOTIFY_SERVER = re.compile(
-    r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?")
 RX_GOTIFY_TOKEN = re.compile(r"[A-Za-z0-9._\-]{8,64}")
-RX_PUSHOVER_DEVICE = re.compile(r"[A-Za-z0-9_\-]{0,25}")
-RX_TELEGRAM_TOKEN = re.compile(r"\d{5,16}:[A-Za-z0-9_\-]{30,64}")
-RX_TELEGRAM_CHAT = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31}")
+# (several, as Pushover takes them: iphone,tablet)
+RX_PUSHOVER_DEVICE = re.compile(
+    r"(?:[A-Za-z0-9_\-]{1,25}(?:,[A-Za-z0-9_\-]{1,25}){0,19})?")
+RX_TELEGRAM_TOKEN = re.compile(r"[0-9]{5,16}:[A-Za-z0-9_\-]{30,64}")
+RX_TELEGRAM_CHAT = re.compile(r"-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31}")
 RX_DISCORD_WEBHOOK = re.compile(
-    r"https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api(?:/v\d+)?"
-    r"/webhooks/(\d{5,25})/([A-Za-z0-9_\-]{20,100})/?")
+    r"https://(?:(?:www|ptb|canary)\.)?discord(?:app)?\.com/api(?:/v[0-9]+)?"
+    r"/webhooks/([0-9]{5,25})/([A-Za-z0-9_\-]{20,100})/?"
+    # (a thread, or a post in a forum channel, which needs one)
+    r"(?:\?thread_id=([0-9]{5,25}))?")
 RX_DISCORD_TOKEN = re.compile(r"[A-Za-z0-9_\-]{20,40}\.[A-Za-z0-9_\-]{4,10}"
                               r"\.[A-Za-z0-9_\-]{20,60}")
-RX_DISCORD_ID = re.compile(r"\d{5,25}")
-RX_DISCORD_MENTION = re.compile(r"|\d{5,25}|role:\d{5,25}|everyone|here")
+RX_DISCORD_ID = re.compile(r"[0-9]{5,25}")
+RX_DISCORD_MENTION = re.compile(
+    r"|[0-9]{5,25}|role:[0-9]{5,25}|everyone|here")
 RX_WEBHOOK = re.compile(r"https?://[^\s]{3,2000}")
-RX_PRINTER_URL = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]+(/[^\s]*)?")
 # A maker's app as the UI link (Bambu Handy: bambulab://bbl, Android and
 # iPhone): an app's own scheme with a plain host and path; never a web,
 # script or intent scheme
@@ -538,11 +539,34 @@ NAME_NOT = "\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069" \
 RX_NAME = re.compile(f"[^{NAME_NOT}]{{1,{NAME_MAX}}}")
 
 
+# ...of those, what nobody sees and nobody typed: a name copied from a web
+# page or an app brings it along. Taken out; the others are a space
+NAME_UNSEEN = "\u202a-\u202e\u2066-\u2069\ud800-\udfff"
+# A name of nothing but these can't be seen at all
+RX_BLANK = re.compile("[\\s\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5"
+                      "\u180b-\u180f\u200b-\u200f\u2060-\u206f\u3164\ufe00-\ufe0f"
+                      "\ufeff\uffa0]*")
+
+
+def tidy_name(text: Any) -> str:
+    """A printer's or destination's name as typed or pasted, without what a
+    name can't have. "" when nothing that can be seen is left."""
+    text = re.sub(f"[{NAME_UNSEEN}]+", "", str(text or ""))
+    text = re.sub(f"[{NAME_NOT}]+", " ", text).strip()
+    return "" if RX_BLANK.fullmatch(text) else text
+
+
 def clean_name(text: Any) -> str:
-    """A printer's name as it can be saved: what a name can't have is a
-    space, and it ends at NAME_MAX. "" when nothing is left."""
-    text = re.sub(f"[{NAME_NOT}]+", " ", str(text or "")).strip()
-    return text[:NAME_MAX].strip()
+    """tidy_name, ending at NAME_MAX: a name that wasn't typed just now."""
+    return tidy_name(text)[:NAME_MAX].strip()
+
+
+def same_name(a: str, b: str) -> bool:
+    """Whether two names look the same: capitals, and an accent typed as a
+    character of its own, don't tell them apart."""
+    def plain(x: str) -> str:
+        return unicodedata.normalize("NFC", x).casefold()
+    return plain(a) == plain(b)
 
 
 # Notification buttons (the Buttons/links tab): three slots and the fault
@@ -731,26 +755,12 @@ RX_CAMERA = re.compile(r"[^\x00-\x1f\x7f]{0,64}")   # a Moonraker webcam name
 RX_TIMEZONE = re.compile(r"[A-Za-z0-9_+\-/]{0,64}")
 RX_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 RX_HALF = re.compile("[\ud800-\udfff]")
-RX_HOST = re.compile(r"[A-Za-z0-9.\-]{1,253}")
 # The printer's remote access IP or hostname (General): a name or an
 # address, no port (a button's own part after it has the port and path)
-RX_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-RX_REMOTE_NAME = re.compile(rf"(?=.{{1,253}}$){RX_HOST_LABEL}(?:\.{RX_HOST_LABEL})*\.?")
-
-
 def remote_host_ok(host: str) -> bool:
-    """A valid IPv4 or IPv6 address, or a valid host name (letters,
-    digits and hyphens in dot-separated parts; no scheme, port or
-    slashes). All-number names must be real IPv4 addresses."""
-    h = host.strip()
-    try:
-        ipaddress.ip_address(h.strip("[]"))
-        return True
-    except ValueError:
-        pass
-    if not RX_REMOTE_NAME.fullmatch(h):
-        return False
-    return not all(p.isdigit() for p in h.rstrip(".").split("."))
+    """A valid IPv4 or IPv6 address, or a valid host name; no scheme, port
+    or slashes."""
+    return bool(addresses.host(host))
 
 
 def phone_host_ok(host: str) -> bool:
@@ -771,8 +781,7 @@ def phone_host_ok(host: str) -> bool:
 # A Web UI or Live Camera button's address after the IP or hostname:
 # a port and/or a path (":4408/", "/webcam/?action=stream")
 RX_LINK_PATH = re.compile(r"(:\d{1,5})?(/[^\s\"<>]{0,500})?")
-RX_EMAIL = re.compile(r"[^@\s,;:<>\"'()\[\]\\]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,63}")
-RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
+RX_EMAIL_USER = re.compile(r"[^\s]{1,255}")
 MAX_RECIPIENTS = 5
 
 
@@ -866,7 +875,8 @@ OLD_FILE = "_old"
 UI_UNKNOWN = "web_ui_default"
 # In a backup's settings: its Web UI link is the default's
 UI_DEFAULT = "_ui_default"
-RX_HOOK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}")
+# (letters of any script)
+RX_HOOK_NAME = re.compile(r"[^\W_][\w .'()&+-]{0,39}")
 # event.source for anything sent with G-code
 GCODE_SOURCE = "gcode"
 # Settings the form fills in for common providers
@@ -3674,15 +3684,6 @@ def check_cost(s: Dict[str, Any]) -> None:
     refuse(found)
 
 
-def _port_ok(url: str) -> bool:
-    """An address's port, if it has one, is 1 to 65535."""
-    try:
-        p = urlparse(url).port
-    except ValueError:
-        return False
-    return p is None or 0 < p < 65536
-
-
 def _host_in_url(host: str) -> str:
     host = host.strip("[]")
     return f"[{host}]" if ":" in host else host
@@ -4082,7 +4083,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             s[key] = bool(data[key])
     for key in STRING_FIELDS:
         if key in data:
-            s[key] = str(data[key] or "").strip()
+            s[key] = tidy_name(data[key]) if key == "name" else \
+                str(data[key] or "").strip()
     if "camera" in data:
         s["camera_none"] = not s["camera"] and bool(
             data.get("camera_none", True))
@@ -4207,10 +4209,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                     r["to"] = [i for i in r["to"] if i not in mine]
                 elif not any(i in mine for i in r["to"]):
                     r["to"] = r["to"] + mine
+    types = {str(d.get("id")): str(d.get("type")) for d in (
+        data["destinations"] if isinstance(data.get("destinations"), list)
+        else s.get("destinations") or []) if isinstance(d, dict)}
     if "dest_channels" in data:
-        s["dest_channels"] = clean_channels(data["dest_channels"])
+        s["dest_channels"] = clean_channels(data["dest_channels"], types)
     if "system_channels" in data:
-        s["system_channels"] = clean_channels(data["system_channels"])
+        s["system_channels"] = clean_channels(data["system_channels"], types)
     if "buttons" in data:
         raw = data["buttons"]
         if isinstance(raw, dict):
@@ -4359,6 +4364,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.filament_events"),
                           "filament_change_events")
     s["filament_change_events"] = ",".join(events)
+    s["name"] = tidy_name(s["name"])
     if not RX_NAME.fullmatch(s["name"]):
         raise ConfigError(i18n.t("srv.set.name"), "name")
     if not s["timezone"]:
@@ -4366,9 +4372,12 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     for key in ("timezone", "browser_timezone"):
         if not RX_TIMEZONE.fullmatch(s[key]):
             raise ConfigError(i18n.t("srv.set.timezone"), key)
-    s["remote_host"] = (s.get("remote_host") or "").strip()
-    if s["remote_host"] and not remote_host_ok(s["remote_host"]):
-        raise ConfigError(i18n.t("srv.set.remote_host"), "remote_host")
+    s["remote_host"] = addresses.seen(s.get("remote_host"))
+    if s["remote_host"]:
+        if not remote_host_ok(s["remote_host"]):
+            raise ConfigError(i18n.t("srv.set.remote_host"), "remote_host")
+        if not s["remote_host"].isascii():
+            s["remote_host"] = addresses.host(s["remote_host"])
     # A Web UI link sent with a port and path of its own: chosen (not the
     # default, nor the one there already)
     path = _after_host(s["printer_url"]) or "/"
@@ -4388,22 +4397,16 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     choose_ui(s, env, chosen)
     derive_links(s, env)
     s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
-    if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
-            and not is_app_url(s["printer_url"]):
-        raise ConfigError(i18n.t("srv.set.ui_link"), "printer_url")
-    lc = s.get("live_camera") or ""
-    if lc and lc != "bridge" and not (RX_PRINTER_URL.fullmatch(lc)
-                                      and _port_ok(lc)):
-        raise ConfigError(i18n.t("srv.set.live_camera"),
-                          "live_camera")
     if s["printer_url"] and not is_app_url(s["printer_url"]):
-        try:
-            u = urlparse(s["printer_url"])
-            if not u.hostname or (u.port is not None
-                                  and not 0 < u.port < 65536):
-                raise ValueError("host or port")
-        except ValueError:
+        s["printer_url"] = addresses.link(s["printer_url"])
+        if not s["printer_url"]:
             raise ConfigError(i18n.t("srv.set.ui_link"), "printer_url")
+    lc = s.get("live_camera") or ""
+    if lc and lc != "bridge":
+        s["live_camera"] = addresses.link(lc)
+        if not s["live_camera"]:
+            raise ConfigError(i18n.t("srv.set.live_camera"),
+                              "live_camera")
     if not data.get(WHOLE):
         _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
@@ -4817,26 +4820,26 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         if d["type"] != dtype:
             d["lookup_failed"] = ""     # (the other service's)
         d["type"] = dtype
-        name = str(item.get("name") or "").strip() or \
+        name = tidy_name(item.get("name")) or \
             new_destination(dtype, ident)["name"]
         if not RX_DEST_NAME.fullmatch(name):
             found.append(_dest_error(d, i18n.t("srv.set.dest.name"), "name",
                                      named=False))
-        elif name.lower() in names:
+        elif any(same_name(name, x) for x in names):
             found.append(_dest_error(d, i18n.t(
                 "srv.set.dest.name_twice", name=name), "name", named=False))
-        names.add(name.lower())
+        names.add(name)
         d["name"] = name
         d["enabled"] = bool(item.get("enabled", True))
         for key in DEST_STRING_FIELDS:
             if key in item:
-                d[key] = str(item[key] or "").strip()
+                d[key] = tidy_field(dtype, key, item[key])
                 # What the settings file can't hold: a line break would be
                 # settings of its own there, a # after a space a comment
                 # (the value cut off at it, its password then dropped)
                 if RX_CONTROL.search(d[key]):
-                    found.append(_dest_error(d, i18n.t(
-                        "srv.set.dest.control", setting=key), key))
+                    found.append(_dest_error(
+                        d, i18n.t("srv.set.dest.unseen"), key))
                 elif plain(d[key], key) != d[key]:
                     found.append(_dest_error(
                         d, i18n.t("srv.set.dest.hash"), key))
@@ -4857,7 +4860,15 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
             typed = str(item.get(key) or "")
             if not typed.strip() or not is_password(
                     dtype, key, d.get("auth")):
-                typed = typed.strip()
+                typed = tidy_field(dtype, key, typed)
+            if key == "email_password" and d["email_host"].lower() == \
+                    EMAIL_PRESETS["gmail"]["host"]:
+                # (copied from Google's page, where the groups of an app
+                # password have these between them)
+                typed = typed.replace("\u00a0", " ")
+            if typed and RX_CONTROL.search(typed):
+                found.append(_dest_error(
+                    d, i18n.t("srv.set.dest.unseen"), key))
             if typed:
                 d[key] = typed
                 if key == "secret":
@@ -5086,8 +5097,22 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         found.append(ConfigError(i18n.t(key), field))
     for key in DEST_STRING_FIELDS + SECRET_FIELDS:
         if RX_CONTROL.search(str(v[key])):
-            raise _dest_error(d, i18n.t("srv.set.dest.control", setting=key))
-    v["server"] = v["server"].rstrip("/")
+            # (typed by hand in the file: one typed on the page is refused
+            # before it gets here)
+            bad("srv.set.dest.unseen", key)
+    if found:
+        return found
+
+    def server(field: str, text: str, port: str = "", path: bool = True
+               ) -> None:
+        """A server's address, checked and tidied."""
+        good = addresses.server(v[field], path)
+        if good:
+            v[field] = good
+        else:
+            bad("srv.set.dest.login" if addresses.has_login(v[field]) else
+                port if port and addresses.port_wrong(v[field]) else text,
+                field)
     # The push secret is one field for every service (ntfy token or
     # password, Pushover app token, Telegram bot token, Discord token or
     # webhook). A stored one is only reused for the service, and for ntfy
@@ -5122,7 +5147,8 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     if v["webhook_enabled"]:
         try:
             u = urlparse(v["webhook_url"])
-            ok = bool(RX_WEBHOOK.fullmatch(v["webhook_url"]) and u.hostname
+            ok = bool(RX_WEBHOOK.fullmatch(v["webhook_url"])
+                      and addresses.host(u.hostname)
                       and (u.port is None or 0 < u.port < 65536))
         except ValueError:
             ok = False
@@ -5132,10 +5158,8 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         pass
     elif v["provider"] == "ntfy":
         if v["enabled"] or v["server"]:
-            if not RX_SERVER.fullmatch(v["server"]):
-                bad("srv.set.dest.ntfy_server", "server")
-            elif not _port_ok(v["server"]):
-                bad("srv.set.dest.ntfy_port", "server")
+            server("server", "srv.set.dest.ntfy_server",
+                   "srv.set.dest.ntfy_port", path=False)
             if not RX_TOPIC.fullmatch(v["topic"]):
                 bad("srv.set.dest.ntfy_topic", "topic")
             elif is_public(v["server"]) and len(v["topic"]) < 16:
@@ -5154,12 +5178,8 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             v["secret"] = ""
     elif v["provider"] == "gotify":
         if v["enabled"] or v["gotify_server"]:
-            try:
-                urlparse(v["gotify_server"]).port
-                if not RX_GOTIFY_SERVER.fullmatch(v["gotify_server"]):
-                    bad("srv.set.dest.gotify_server", "gotify_server")
-            except ValueError:
-                bad("srv.set.dest.gotify_port", "gotify_server")
+            server("gotify_server", "srv.set.dest.gotify_server",
+                   "srv.set.dest.gotify_port")
         if v["enabled"] or v["secret"]:
             if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
                 bad("srv.set.dest.gotify_token", "secret")
@@ -5186,7 +5206,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     elif v["provider"] in LABELLED_SERVICES:
         if v["enabled"] or v["secret"] or v["service_server"]:
             found += [ConfigError(*p)
-                      for p in services.problems(v, _server_ok)]
+                      for p in services.problems(v, addresses.server)]
     else:
         if v["enabled"] or v["pushover_user"]:
             if not RX_PUSHOVER_KEY.fullmatch(v["pushover_user"]):
@@ -5202,15 +5222,6 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
 
 
 LABELLED_SERVICES = (*services.TYPES, services.OTHER)
-
-
-def _server_ok(address: str) -> bool:
-    """A server's address (it may sit under a path behind a proxy)."""
-    try:
-        return bool(RX_GOTIFY_SERVER.fullmatch(address)
-                    and urlparse(address).port != 0)
-    except ValueError:
-        return False
 
 
 def clean_text(value: Any, cap: int) -> str:
@@ -5388,7 +5399,7 @@ def progress_marks(s: Dict[str, Any]) -> List[int]:
 
 
 def recipients(s: Dict[str, Any]) -> List[str]:
-    return [a.strip() for a in s["email_to"].split(",") if a.strip()]
+    return [a for a in addresses.emails(s["email_to"]).split(", ") if a]
 
 
 def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
@@ -5405,11 +5416,17 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         bad("email_security", i18n.t("srv.set.mail.security"))
     if not 1 <= s["email_port"] <= 65535:
         bad("email_port", i18n.t("srv.set.mail.port"))
-    if not RX_HOST.fullmatch(s["email_host"]):
+    host = addresses.host(s["email_host"])
+    if host:
+        s["email_host"] = host
+    else:
         bad("email_host", i18n.t("srv.set.mail.host"))
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
         bad("email_username", i18n.t("srv.set.mail.user"))
+    elif not s["email_username"].isascii():
+        # (nor a user name, as the password below)
+        bad("email_username", i18n.t("srv.set.mail.user_letters"))
     if not s["email_username"] and s["email_host"].lower() in (
             p["host"] for p in EMAIL_PRESETS.values()):
         # (a server of one's own may do without; these don't)
@@ -5431,13 +5448,25 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         bad("email_password", i18n.t("srv.set.mail.password"))
     if s["email_username"] and not s["email_password"].isascii():
         # (Python's smtplib can't send one)
-        bad("email_password", i18n.t("srv.set.mail.password_letters"))
-    if not RX_EMAIL.fullmatch(s["email_from"]):
-        bad("email_from", i18n.t("srv.set.mail.from"))
+        bad("email_password", i18n.t(
+            "srv.set.dest.unseen" if RX_ODD_SPACE.sub(
+                "", s["email_password"]).isascii()
+            else "srv.set.mail.password_letters"))
+    sender = addresses.email(s["email_from"])
+    if sender:
+        s["email_from"] = sender
+    else:
+        bad("email_from", i18n.t(
+            "srv.set.mail.from_letters" if addresses.email_unsendable(
+                s["email_from"]) else "srv.set.mail.from"))
     to = recipients(s)
-    if not to or len(to) > MAX_RECIPIENTS or \
-            not all(RX_EMAIL.fullmatch(a) for a in to):
+    odd = [a for a in to if not addresses.email(a)]
+    if not to or len(to) > MAX_RECIPIENTS:
         bad("email_to", i18n.t("srv.set.mail.to", max=MAX_RECIPIENTS))
+    elif odd:
+        bad("email_to", i18n.t(
+            "srv.set.mail.to_letters" if addresses.email_unsendable(odd[0])
+            else "srv.set.mail.to_odd", address=odd[0]))
     if found:
         return found
     s["email_to"] = ", ".join(to)
@@ -5576,9 +5605,73 @@ def new_destination(dtype: str, ident: str, name: str = "") -> Dict[str, Any]:
     return d
 
 
-def clean_channels(raw: Any) -> Dict[str, str]:
+# Spaces that look like the usual one, and what can't be seen at all
+RX_ODD_SPACE = re.compile("[\u00a0\u00ad\u2000-\u200f\u202a-\u202f\u205f-\u2069"
+                          "\u3000\ufeff]")
+RX_MINUS = re.compile("^[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]")
+
+
+def _ascii_digits(text: str) -> str:
+    """Digits of any script as 0 to 9."""
+    return "".join(str(unicodedata.digit(c)) if c.isdigit()
+                   and not c.isascii() else c for c in text)
+
+
+def tidy_field(dtype: str, field: str, value: Any) -> str:
+    """A destination's setting as it is stored, of what was typed or pasted:
+    the same thing in the form the service wants, where that can't be
+    mistaken (a link in place of the ID in it, say). What isn't known stays
+    as it was typed, and the checks say what is wrong with it."""
+    text = addresses.seen(value)
+    if field in ("telegram_chat", "discord_user", "discord_mention"):
+        text = _ascii_digits(text)
+    if field == "telegram_chat":
+        text = RX_MINUS.sub("-", text)
+        m = re.fullmatch(r"(?i)(?:https?://)?(?:www\.)?t(?:elegram)?\.me/"
+                         r"(?:c/([0-9]+)|([a-z][a-z0-9_]{3,31}))"
+                         r"(?:/[0-9]+)*/?(?:\?\S*)?", text)
+        if m and m.group(1):
+            return f"-100{m.group(1)}"
+        if m and m.group(2).lower() not in ("joinchat", "addstickers",
+                                            "share", "proxy", "socks"):
+            return f"@{m.group(2)}"
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{3,31}", text):
+            return f"@{text}"
+    elif field == "discord_user":
+        m = re.fullmatch(r"<@!?([0-9]+)>", text)
+        return m.group(1) if m else text
+    elif field == "discord_mention":
+        m = re.fullmatch(r"<@([!&]?)([0-9]+)>", text)
+        if m:
+            return ("role:" if m.group(1) == "&" else "") + m.group(2)
+        if text.lower().lstrip("@") in ("everyone", "here"):
+            return text.lower().lstrip("@")
+    elif field == "pushover_device":
+        return re.sub(r"\s*,\s*", ",", text)
+    elif field == "email_to":
+        return addresses.emails(text)
+    elif field == "email_from":
+        return addresses.email(text) or text
+    elif field == "secret" and dtype == "discord":
+        # (only the thread is kept of what comes after it: ?wait=true)
+        base, _, q = text.partition("?")
+        m = re.search(r"(?:^|&)thread_id=([0-9]+)", q)
+        return base + (f"?thread_id={m.group(1)}" if m else "")
+    elif field == "secret" and dtype in (
+            "discord_dm", "homeassistant", "matrix", "gotify", "ntfy",
+            "slack"):
+        return re.sub(r"(?i)^(?:bot|bearer)\s+", "", text)
+    elif field in ("service_channel", "service_mention", "secret",
+                   "service_server"):
+        return services.tidy(dtype, field, text)
+    return text
+
+
+def clean_channels(raw: Any, types: Optional[Dict[str, str]] = None
+                   ) -> Dict[str, str]:
     """Each destination's channel for this printer, checked lightly (the
-    destination's checks say what's wrong with one)."""
+    destination's checks say what's wrong with one). types: each one's type,
+    for what was typed on the page (tidy_field)."""
     if not isinstance(raw, dict):
         raise ConfigError(i18n.t("srv.set.invalid_request"))
     out: Dict[str, str] = {}
@@ -5586,6 +5679,9 @@ def clean_channels(raw: Any) -> Dict[str, str]:
         k, v = str(k), str(v if v is not None else "").strip()
         if not RX_DEST_ID.fullmatch(k):
             continue
+        dtype = (types or {}).get(k, "")
+        if v and dtype in CHANNEL_FIELD:
+            v = tidy_field(dtype, CHANNEL_FIELD[dtype], v)
         if RX_CONTROL.search(v) or len(v) > CHANNEL_MAX:
             raise ConfigError(i18n.t("srv.set.channel"), "destinations")
         out[k] = v
@@ -5624,8 +5720,9 @@ def _clean_button(raw: Any) -> Dict[str, str]:
         if not RX_BUTTON_NAME.fullmatch(name):
             raise ConfigError(i18n.t("srv.set.button.name"),
                               "buttons")
-        if not ((RX_PRINTER_URL.fullmatch(url) and _port_ok(url))
-                or is_app_url(url)):
+        if not is_app_url(url):
+            url = addresses.link(url)
+        if not url:
             raise ConfigError(i18n.t("srv.set.button.address"),
                               "buttons")
         out.update(name=name, url=url)
@@ -5646,7 +5743,8 @@ def clean_plugin_links(raw: Any) -> Dict[str, str]:
             continue
         if not RX_PLUGIN_ID.fullmatch(k):
             raise ConfigError(i18n.t("srv.set.plugin.unknown", plugin=k[:64]))
-        if len(v) > 500 or not RX_PRINTER_URL.fullmatch(v):
+        v = addresses.link(v)
+        if not v or len(v) > 500:
             raise ConfigError(i18n.t("srv.set.plugin.address", plugin=k))
         out[k] = v
     return out
@@ -5746,8 +5844,8 @@ def _clean_urls(raw: Any) -> Dict[str, str]:
             raise ConfigError(i18n.t("srv.set.invalid_request"))
         if whole:
             # (Spoolman's, or the Live Camera's in place of the bridge)
-            if len(v) > 500 or not (RX_PRINTER_URL.fullmatch(v)
-                                    and _port_ok(v)):
+            v = addresses.link(v)
+            if not v or len(v) > 500:
                 raise ConfigError(i18n.t(
                     "srv.set.button.spoolman_url" if kind == "spoolman"
                     else "srv.set.button.camera_url"), "buttons")
@@ -6482,7 +6580,8 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
         port = f":{u.port}" if u.port else ""
         path = (u.path or "/").rstrip("/") + "/"
         params = {"priority": GOTIFY_PRIORITY[priority], "format": "markdown"}
-        return (f"{scheme}://{u.hostname}{port}{path}{s['secret']}"
+        host = f"[{u.hostname}]" if ":" in str(u.hostname) else u.hostname
+        return (f"{scheme}://{host}{port}{path}{s['secret']}"
                 f"?{query(params)}")
     if s["provider"] == "telegram":
         # Sent as HTML, links in the text (the component adds them);
@@ -6504,12 +6603,16 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
         if m is None:
             raise ValueError("Discord webhook URL")
         params["name"] = s["name"]
+        if m.group(3):
+            params["thread"] = m.group(3)
         if s["discord_mention"] and priority in DISCORD_PING:
             params["ping"] = s["discord_mention"]
         return f"discordwh://{m.group(1)}/{m.group(2)}?{query(params)}"
     u = urlparse(s["server"])
     scheme = "ntfys" if u.scheme == "https" else "ntfy"
-    params = {"image": "no", "priority": priority}
+    # (private: this server only. Without it Apprise takes one it can't read,
+    # http://192.168.1.300 say, for a topic at ntfy.sh, and sends there)
+    params = {"image": "no", "priority": priority, "mode": "private"}
     items = button_items(s, rid, env)
     if items:
         params["actions"] = ntfy_actions(items)
@@ -6566,8 +6669,13 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
             for part in u.query.split("&") if part)]
     base = (f"{scheme}://{userinfo}{host}{u.path or '/'}"
             + ("?" + "&".join(own) if own else ""))
-    params = [f":event={quote(WEBHOOK_EVENTS.get(rid, rid), safe='')}",
-              f":printer={quote(s['name'], safe='')}"]
+    event = WEBHOOK_EVENTS.get(rid, rid)
+
+    def twice(v: str) -> str:
+        """(Apprise decodes these fields twice: "50%20off" lost its %)"""
+        return quote(quote(v, safe="") if "%" in v else v, safe="")
+    params = [f":event={quote(event, safe='')}",
+              f":printer={twice(s['name'])}"]
     # The links, as fields (a webhook has no buttons)
     # (named as they always were: an MMU's panel by the unit's own name)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
@@ -6600,7 +6708,10 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
                         and f"{c.get('id')}_{name}" not in fields), "button")
             name = f"{cid}_{name}"
         fields[name] = url
-    params += [f":{k}={quote(url, safe='')}" for k, url in fields.items()]
+    if not webhook.plain(s["webhook_url"]):
+        return webhook.url(s["webhook_url"], dict(
+            event=event, printer=s["name"], **fields))
+    params += [f":{k}={twice(url)}" for k, url in fields.items()]
     return base + ("&" if own else "?") + "&".join(params)
 
 
@@ -7906,7 +8017,7 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
 def backup_name(s: Dict[str, Any], day: str) -> str:
     """The same name with or without tokens and passwords in it: a name
     that says so marks the file worth taking."""
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", s.get("name") or "Printer")
+    name = re.sub(r"[^\w.-]+", "-", s.get("name") or "Printer")
     return f"pushraker-backup-{name.strip('-') or 'Printer'}-{day}.json"
 
 

@@ -127,6 +127,64 @@ class World:
         return self.comp(pid).store.load()
 
 
+async def test_moonraker_login():
+    print("A Moonraker user's login (the real one says 400 to a wrong one)")
+    from pushraker import i18n
+    wrong = i18n.t("srv.host.add.login.wrong")
+    async with World(2) as w:
+        for trusts in (True, False):
+            w.fakes[0].login = not trusts
+            body = dict(address=w.address(), name="U1", username="steve",
+                        password="no")
+            d = await (await w.client.post("/api/probe", json=body)).json()
+            check(f"Test{' (it trusts this network)' if trusts else ''}: "
+                  "says that it is wrong", d.get("error") == wrong, d)
+            pid, err = await w.add("U1", username="steve", password="no")
+            check("...and it isn't added", pid is None and wrong in str(err)
+                  and not w.host.printers, err)
+        w.fakes[0].login = True
+        # One that can't be added doesn't keep the others from it
+        status, job = await T.apply_printers(w.client, [
+            dict(address=w.address(1), name="Bad", kind="marlin",
+                 api_key="short"),
+            dict(address=w.address(), name="U1", username="steve",
+                 password="pw", macros=False)])
+        got = [(x["name"], x["ok"], bool(x["error"])) for x in job["result"]]
+        check("two at once, one with a key that can't be: the other is "
+              "added, and the report says it of the one", status == 200
+              and got == [("Bad", False, True), ("U1", True, False)], got)
+        pid = next(iter(w.host.printers))
+
+        async def login(**body):
+            r = await w.client.post(f"/api/printers/{pid}/login", json=body)
+            d = await r.json()
+            return r.status, (d.get("error") or {}).get("message") \
+                or d.get("line")
+        conf = lambda: {k: w.host.printers[pid].conf.get(k)  # noqa: E731
+                        for k in ("username", "password")}
+        right = {"username": "steve", "password": "pw"}
+        for body in ({"login": "no"}, {"login": "no", "user": "steve"},
+                     {"login": "", "user": "marian"}):
+            status, said = await login(**body)
+            check(f"General, {body}: refused, the working one stays",
+                  status == 400 and conf() == right
+                  and w.host.printers[pid].client.connected.is_set(),
+                  (status, said, conf()))
+        status, said = await login(user="", login="")
+        check("no login any more, on a printer that needs one: refused",
+              status == 400 and conf() == right, (status, said))
+        w.fakes[0].login = False
+        status, said = await login(user="", login="")
+        check("...on one that doesn't: taken off, and connected",
+              status == 200 and not any(conf().values())
+              and w.host.printers[pid].client.connected.is_set(),
+              (status, said, conf()))
+        d = await (await w.client.post("/api/probe", json=dict(
+            address=w.address(), api_key="cl\u00e9"))).json()
+        check("an API key with letters no key has: said",
+              d.get("error") == i18n.t("srv.host.add.key.wrong"), d)
+
+
 def hook(**kw):
     return dict({"id": "d1", "type": "webhook", "name": "Hook",
                  "enabled": True, "webhook_url": "http://127.0.0.1:9/x"}, **kw)
@@ -167,7 +225,11 @@ def test_name_kept():
                 f.write(f"[pushraker]\nname: {line}\n")
             got = st.Store(d, d).load()["name"]
             check(f"typed by hand: {line}", got == want, got)
-    for name in ("", " ", "a\x85b", "a\u202eb", "x" * 61):
+    for name, kept in (("a\x85b", "a b"), ("a\u202eb", "ab"),
+                       ("a\tb ", "a b")):
+        got = st.validate({"name": name}, st.defaults("U1"))["name"]
+        check(f"what can't be seen goes: {name!r}", got == kept, got)
+    for name in ("", " ", "\u200b", "x" * 61):
         try:
             st.validate({"name": name}, st.defaults("U1"))
             check(f"refused: {name[:8]!r}", False)
@@ -1099,7 +1161,7 @@ def test_rows_without_klipper():
               sorted(gone))
 
 
-TESTS = [test_rows_without_klipper, test_name_kept, test_name_sent, test_name_added, test_time_left,
+TESTS = [test_rows_without_klipper, test_moonraker_login, test_name_kept, test_name_sent, test_name_added, test_time_left,
          test_camera_restored, test_added_once, test_address_kind,
          test_address_links, test_links_a_phone_opens,
          test_third_party_again, test_last_destination,

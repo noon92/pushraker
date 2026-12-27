@@ -141,6 +141,10 @@ def _why(e: BaseException) -> Dict[str, str]:
         # (by a printer's own client: nothing around the system's error)
         return {"error_kind": "refused",
                 "error": i18n.t("srv.host.probe.refused")}
+    if isinstance(e, ValueError):
+        # (an answer that isn't Moonraker's: a router's page, Pushraker's own)
+        return {"error_kind": "not_moonraker",
+                "error": i18n.t("srv.host.probe.other")}
     return {"error_kind": "error", "error": s}
 
 

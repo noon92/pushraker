@@ -3479,6 +3479,21 @@ msgctxt "gen.js2.login.user.tip"
 msgid "Type the new one if the password of the user Pushraker logs in to this printer as was changed."
 msgstr ""
 
+#. A printer's General tab: the user name beside the password.
+msgctxt "gen.login.user"
+msgid "User name"
+msgstr ""
+
+#. The ? beside User name on a printer's General tab.
+msgctxt "gen.login.user.tip"
+msgid "The user Pushraker logs in to this printer as. Leave it empty if the printer no longer needs a login."
+msgstr ""
+
+#. Read aloud by a screen reader: the ? beside User name.
+msgctxt "gen.login.user.about"
+msgid "About User name"
+msgstr ""
+
 #. A printer's General tab: label of the list of printer models. A harness is what Pushraker knows about one model.
 msgctxt "gen.harness"
 msgid "Printer harness"
@@ -9801,6 +9816,11 @@ msgctxt "home.add.already"
 msgid "Already added, as {name}"
 msgstr ""
 
+#. Standalone, Add a printer, under IP address: an address was typed, but Add printer wasn't pressed, and the user pressed Save & Apply.
+msgctxt "home.add.not_added"
+msgid "Not added yet: press Add printer, or clear this field"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab, Add a printer: a Bambu Lab printer: no address, or not an IP address, was typed.
 msgctxt "home.add.need.ip.bambu"
 msgid "Enter the printer's IP address, like 192.168.1.50"
@@ -9864,6 +9884,11 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: a printer a scan found, in the drop-down. {name} is its name on the network, or “Printer”. Klipper is a printer firmware.
 msgctxt "home.add.pick.stopped"
 msgid "{name}: Klipper not running"
+msgstr ""
+
+#. Standalone, Add a printer: a Prusa printer in the list of printers that were found. Its model isn't known without its password.
+msgctxt "home.add.pick.prusa"
+msgid "Prusa printer"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: a printer a scan found, whose name isn't known; it fills {name} in the texts above.
@@ -13009,6 +13034,11 @@ msgctxt "srv.host.printer.login.bad"
 msgid "Too short, too long, or with a space in it"
 msgstr ""
 
+#. Under User name on a printer's General tab, after it was emptied.
+msgctxt "srv.host.printer.login.needed"
+msgid "This printer needs a user name and password"
+msgstr ""
+
 #. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Bambu Lab or Elegoo printer refused it.
 msgctxt "srv.host.printer.login.code"
 msgid "The printer refused this access code"
@@ -13369,9 +13399,14 @@ msgctxt "srv.set.dnd.unread"
 msgid "These Do not disturb times can't be read and do nothing: {rule}. Set them on Pushraker's Do not disturb tab."
 msgstr ""
 
-#. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.
-msgctxt "srv.set.dest.control"
-msgid "{setting}: control characters are not allowed"
+#. Shown when settings can't be saved (settings pages), under a destination's field (a password, a topic...).
+msgctxt "srv.set.dest.unseen"
+msgid "There is a tab or another character that can't be seen in it"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): a server's address such as http://me:password@example.com.
+msgctxt "srv.set.dest.login"
+msgid "The address can't have a user name or password in it"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages), under a destination's field (a server's address, a user name...). # is the character.
@@ -13431,7 +13466,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages): ntfy.
 msgctxt "srv.set.dest.ntfy_password"
-msgid "Password is missing or has leading or trailing spaces"
+msgid "Password is missing"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): Gotify is a service's name.
@@ -13491,7 +13526,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages): Pushover is a service's name.
 msgctxt "srv.set.dest.pushover_device"
-msgid "Pushover device: up to 25 letters, digits, - or _"
+msgid "Pushover device: up to 25 letters, digits, - or _ (several: iphone,tablet)"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): a notification's title or contents is too long.
@@ -13584,14 +13619,34 @@ msgctxt "srv.set.mail.password_letters"
 msgid "An email password can only have English letters, digits and signs."
 msgstr ""
 
+#. Shown when settings can't be saved (settings pages): the email user name has a letter such as ü.
+msgctxt "srv.set.mail.user_letters"
+msgid "An email user name can only have English letters, digits and signs."
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): From is the box for the sender's address.
 msgctxt "srv.set.mail.from"
 msgid "From must be an email address"
 msgstr ""
 
+#. Shown when settings can't be saved (settings pages): the sender's address has a letter such as ü before the @.
+msgctxt "srv.set.mail.from_letters"
+msgid "Before the @, an address can only have English letters, digits and signs (no ')."
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): To is the box for the recipients.
 msgctxt "srv.set.mail.to"
 msgid "To: 1 to {max} email addresses, separated by commas"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): a recipient's address has a letter such as ü before the @. {address}: as it was typed.
+msgctxt "srv.set.mail.to_letters"
+msgid "{address}: before the @, an address can only have English letters, digits and signs (no ')"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): one of the recipients. {address}: as it was typed.
+msgctxt "srv.set.mail.to_odd"
+msgid "{address} isn't an email address"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): a channel is a destination's topic, chat or recipients for one printer.
@@ -14402,6 +14457,11 @@ msgstr ""
 #. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
 msgctxt "srv.cmp.cam.silent"
 msgid "the camera didn't answer ({why})"
+msgstr ""
+
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
+msgctxt "srv.cmp.cam.login"
+msgid "the camera asks for a login, or refused the one in its address"
 msgstr ""
 
 #. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place: {kind} is WebRTC or HLS, kinds of video streams.
@@ -16735,7 +16795,7 @@ msgstr ""
 
 #. An error on the settings pages: the name typed for a new incoming webhook.
 msgctxt "srv.cmp.hooks.name"
-msgid "A name of letters, digits, spaces, . _ or -, up to 40 characters"
+msgid "A name that starts with a letter or digit, of letters, digits, spaces and . _ ' & ( ) + -, up to 40 characters"
 msgstr ""
 
 #. An error on the settings pages: the name typed for a new incoming webhook.
@@ -17344,6 +17404,21 @@ msgctxt "srv.svc.why.token"
 msgid "access refused, check the token"
 msgstr ""
 
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. The access token of a Matrix account.
+msgctxt "srv.svc.why.expired"
+msgid "the access token has expired or was signed out, enter a new one"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.address"
+msgid "nothing takes notifications at this address, check it"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Discord's forum channels; thread_id is a word in the address.
+msgctxt "srv.svc.why.thread"
+msgid "a forum channel needs a post: add ?thread_id= and the post's ID to the webhook URL"
+msgstr ""
+
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Slack's apps have permissions.
 msgctxt "srv.svc.why.scope"
 msgid "the Slack app lacks a permission"
@@ -17601,7 +17676,7 @@ msgstr ""
 
 #. A destination's tab: the ? beside a box. Element is an app for Matrix; the words after it are its menus.
 msgctxt "srv.svc.secret.matrix.tip"
-msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token."
+msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token. On matrix.org that one stops working after minutes: the guide has another way."
 msgstr ""
 
 #. A destination's tab: label of a box. Home Assistant's own term.
@@ -20624,9 +20699,9 @@ msgctxt "srv.svc.bad.login.password"
 msgid "Enter the password that belongs to the user name."
 msgstr ""
 
-#. In red, when an MQTT topic is wrong. + and # are characters.
+#. In red, when an MQTT topic is wrong. + and # are characters. {max}: a number.
 msgctxt "srv.svc.bad.channel.mqtt"
-msgid "A topic can't have + or # in it, or start or end with /."
+msgid "A topic can't have + or # in it or start with $, and can have up to {max} bytes (a letter that isn't English is 2 to 4)"
 msgstr ""
 
 #. The Channel column of the Destinations table: what goes in the box. MQTT's own term.

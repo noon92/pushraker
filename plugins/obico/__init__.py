@@ -72,7 +72,11 @@ def origin(address: Any) -> str:
     ("http://192.168.1.20:3334/printers/": without the page)."""
     text = str(address or "").strip()
     if text and "://" not in text:
-        text = "http://" + text
+        # (a name on the internet, app.obico.io: the token goes there)
+        text = ("https://" if re.match(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*"
+                                       r"\.(?!local\b|lan\b|home\b|internal\b)"
+                                       r"[A-Za-z]{2,}(/|$)", text)
+                else "http://") + text
     try:
         at = urllib.parse.urlsplit(text)
         host, port = at.hostname or "", at.port

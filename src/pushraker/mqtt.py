@@ -26,6 +26,8 @@ import uuid
 from typing import Any, List, Optional, Tuple
 from urllib.parse import urlsplit
 
+from . import addresses
+
 PORTS = {"mqtt": 1883, "mqtts": 8883}
 SCHEMES = {"mqtt": "mqtt", "tcp": "mqtt", "mqtts": "mqtts", "ssl": "mqtts"}
 CONNECT_TIMEOUT = 10.
@@ -33,7 +35,7 @@ ANSWER_TIMEOUT = 20.
 MAX_ANSWER = 1024           # a broker's answers are a few bytes
 MAX_ANSWERS = 50
 PICTURE_MAX = 8 * 1024 * 1024
-RX_HOST = re.compile(r"[A-Za-z0-9._:-]{1,253}")
+TOPIC_MAX = 200             # bytes: a letter of another script is 2 to 4
 
 
 class Refused(Exception):
@@ -58,11 +60,11 @@ def address(text: Any) -> str:
         return ""
     scheme = SCHEMES.get(at.scheme, "")
     if not scheme or at.username or at.password or port == 0 or \
-            at.path or at.query or not RX_HOST.fullmatch(host):
+            at.path or at.query:
         return ""
-    if ":" not in host and not all(
-            0 < len(part) < 64 for part in host.rstrip(".").split(".")):
-        return ""               # (192.168..30: Python can't look it up)
+    host = addresses.host(host)
+    if not host:
+        return ""
     if port == 8883:
         scheme = "mqtts"
     host = f"[{host}]" if ":" in host else host
@@ -71,10 +73,9 @@ def address(text: Any) -> str:
 
 def topic_ok(text: str) -> bool:
     """A topic that can be published to: no wildcards, not the broker's
-    own ($SYS), no empty part at either end."""
-    return 0 < len(text.encode("utf-8")) <= 200 and not (
-        re.search(r"[+#\x00-\x1f\x7f]", text) or text[0] in "$/"
-        or text[-1] == "/")
+    own ($SYS). (A / at its start or end is part of it: another topic.)"""
+    return 0 < len(text.encode("utf-8")) <= TOPIC_MAX and not (
+        re.search(r"[+#\x00-\x1f\x7f]", text) or text[0] == "$")
 
 
 def _text(s: str) -> bytes:

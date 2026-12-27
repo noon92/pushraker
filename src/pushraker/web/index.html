@@ -1398,6 +1398,10 @@
                 <label for="nt-addr">[[t:gen.addr]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.addr.tip]]" aria-label="[[t:gen.addr.about]]">?</button></label>
                 <input class="nt-input" id="nt-addr" autocomplete="off" inputmode="decimal" spellcheck="false" placeholder="192.168.1.50">
             </div>
+            <div class="nt-field" id="nt-login-user-field" style="display:none">
+                <label for="nt-login-user">[[t:gen.login.user]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.login.user.tip]]" aria-label="[[t:gen.login.user.about]]">?</button></label>
+                <input class="nt-input" id="nt-login-user" autocomplete="off" spellcheck="false">
+            </div>
             <div class="nt-field" id="nt-login-field" style="display:none">
                 <label for="nt-login"><span id="nt-login-label"></span> <button type="button" class="nt-i pr-info" id="nt-login-tip" data-info="" aria-label="[[t:gen.login.about]]">?</button></label>
                 <input class="nt-input" id="nt-login" type="password" autocomplete="new-password" spellcheck="false">
@@ -9591,6 +9595,9 @@ window.Restore = {
             user: [T('gen.js2.login.user'), T('gen.js2.login.user.tip')] }[me.login];
         el('nt-login-field').style.display = box ? '' : 'none';
         el('nt-login').value = box && data._login || '';
+        // (a Moonraker user: its name too, empty for no login any more)
+        el('nt-login-user-field').style.display = box && me.login === 'user' ? '' : 'none';
+        el('nt-login-user').value = data._login_user !== undefined ? data._login_user : (me && me.login_user || '');
         if (box) {
             el('nt-login-label').textContent = box[0];
             el('nt-login-tip').dataset.info = box[1];
@@ -9930,7 +9937,8 @@ window.Restore = {
             // (standalone: Pushraker's, saved on their own: uniPayload)
             ...(SA ? {} : { system_channels: Object.assign({}, state.system_channels || {}) }),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
-            ...(el('nt-login-field').style.display !== 'none' ? { _login: el('nt-login').value.trim() ? el('nt-login').value : '' } : {}),
+            ...(el('nt-login-field').style.display !== 'none' ? { _login: el('nt-login-user-field').style.display !== 'none' || el('nt-login').value.trim() ? el('nt-login').value : '' } : {}),
+            ...(el('nt-login-user-field').style.display !== 'none' ? { _login_user: el('nt-login-user').value.trim() } : {}),
             ...(el('nt-hn-field').style.display !== 'none' ? { _harness: el('nt-hn').value } : {}),
             name: el('nt-name').value.trim(),
             camera: el('nt-camera').value,
@@ -10052,14 +10060,17 @@ window.Restore = {
     // No remote access IP or hostname saved, and none known to fill in:
     // the box may stay empty (render)
     var hostUnknown = false;
-    // The remote access IP or hostname (settings.remote_host_ok)
+    // An address to open in a browser (addresses.link says the rest)
+    const linkOk = v => /^https?:\/\/[^\s\/?#@]+([\/?#]\S*)?$/i.test(v);
+    // The remote access IP or hostname (addresses.host)
     function remoteHostOk(h) {
         const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
         if (v4) return v4.slice(1).every(n => +n <= 255);
         if (/^\[?[0-9A-Fa-f:]+(%\w+)?\]?$/.test(h) && h.includes(':')) return h.replace(/[\[\]]/g, '').split(':').length <= 8;
-        const label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
-        if (h.length > 253 || !new RegExp(`^${label}(?:\\.${label})*\\.?$`).test(h)) return false;
-        return !h.replace(/\.$/, '').split('.').every(p => /^\d+$/.test(p));
+        // (letters of any script: stored as the internet has them)
+        const label = '[\\p{L}\\p{N}_](?:[\\p{L}\\p{M}\\p{N}_-]{0,61}[\\p{L}\\p{M}\\p{N}_])?';
+        if (h.length > 253 || !new RegExp(`^${label}(?:\\.${label})*\\.?$`, 'u').test(h)) return false;
+        return !/(^|\.)\d+$/.test(h);
     }
     // Live checks, as you type: a number outside its range, a printer name
     // with characters it can't have; outlined in red with what it must be
@@ -10069,7 +10080,9 @@ window.Restore = {
             const v = Number(input.value), lo = Number(input.min), hi = Number(input.max);
             if (input.value === '' || !Number.isInteger(v) || v < lo || v > hi) bad = T('save.js2.live.range', { low: lo, high: hi });
         } else if (input.id === 'nt-name' || input.id === 'pf-name') {
-            if (input.value && !/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]{1,60}$/u.test(input.value)) bad = T('save.js2.live.name');
+            // (what a copy brings along unseen is taken out as it is saved:
+            // settings.tidy_name)
+            if ([...input.value.replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim()].length > 60) bad = T('save.js2.live.name');
             // (setting up a printer: the Printer screen asks for it)
             else if (!input.value.trim() && (input.id === 'pf-name') === !!(pfView && pfView.needed)) bad = T('save.js2.need.name');
         } else if (input.id === 'nt-addr') {
@@ -10099,7 +10112,7 @@ window.Restore = {
             // (empty: its default; a Custom URL in place of the bridge needs one)
             const v = input.value.trim();
             if (!v && input.id === 'bu-cam-url' && input.parentElement.querySelector('.bu-chev')) bad = T('save.js2.live.camera');
-            else if (v && !/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/\S*)?$/.test(v)) bad = T('save.js2.live.url');
+            else if (v && !linkOk(v)) bad = T('save.js2.live.url');
         } else if (/^bu-c[0-9a-z]+-(name|url)$/.test(input.id)) {
             // A custom button: both or neither (empty: no button)
             const base = input.id.replace(/-(name|url)$/, '');
@@ -10109,7 +10122,7 @@ window.Restore = {
                     if (!name) bad = T('save.js2.live.button.name');
                     else if (!/^[\p{L}\p{N}_ .()\-&'!/+#]{1,24}$/u.test(name)) bad = T('save.js2.live.button.name.bad');
                 } else if (!url) bad = T('save.js2.live.button.url');
-                else if (!/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/\S*)?$/.test(url) && !/^[a-z][a-z0-9.+-]{1,30}:\/\/[A-Za-z0-9._~-]*(\/[A-Za-z0-9._~\/-]*)?$/.test(url)) bad = T('save.js2.live.button.url.bad');
+                else if (!linkOk(url) && !/^[a-z][a-z0-9.+-]{1,30}:\/\/[A-Za-z0-9._~-]*(\/[A-Za-z0-9._~\/-]*)?$/.test(url)) bad = T('save.js2.live.button.url.bad');
             }
         }
         Fields.mark(input, bad, { set: true });
@@ -10752,11 +10765,12 @@ window.Restore = {
             // A blank line between printers
             if (lines.length && lines[lines.length - 1] !== '') { lines.push(''); showConsole(lines); }
             const say = l => { lines.push(many && !l.startsWith('!! ') ? (l.startsWith('++ ') ? '++ ' : '') + T('save.js2.line', { printer: name, line: l.replace(/^\+\+ /, '') }) : l); showConsole(lines); };
-            const address = job.payload._address, harness = job.payload._harness, login = job.payload._login;
+            const address = job.payload._address, harness = job.payload._harness, login = job.payload._login, loginUser = job.payload._login_user;
             const body = Object.assign({}, job.payload, { page: job.opened });
             delete body._address;
             delete body._harness;
             delete body._login;
+            delete body._login_user;
             try {
                 // Standalone, a new address: the printer must answer there
                 const pr = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
@@ -10775,23 +10789,27 @@ window.Restore = {
                 }
                 // Standalone, another access code, key or password: kept
                 // unless the printer refuses it
-                if (pr && login) {
+                const otherUser = pr && loginUser !== undefined && loginUser !== (pr.login_user || '');
+                if (pr && (login || otherUser)) {
                     const r = await fetch(`/api/printers/${encodeURIComponent(pr.id)}/login`, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ login }), credentials: 'same-origin' });
+                        body: JSON.stringify(otherUser ? { login, user: loginUser } : { login }), credentials: 'same-origin' });
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) {
                         const why = (d.error && d.error.message) || `HTTP ${r.status}`;
                         if (job.id === me) {
-                            Fields.mark(el('nt-login'), why);
-                            afterClose.push(() => { goToSetting('general', '#nt-login-field'); el('nt-login').focus({ preventScroll: true }); });
+                            const box = loginUser === '' ? 'nt-login-user' : 'nt-login';
+                            Fields.mark(el(box), why);
+                            afterClose.push(() => { goToSetting('general', `#${box}-field`); el(box).focus({ preventScroll: true }); });
                         }
                         throw new Error(why);
                     }
                     // (stored: not sent again if the rest can't be saved)
                     delete job.payload._login;
+                    delete job.payload._login_user;
+                    if (otherUser) pr.login_user = loginUser;
                     if (job.id === me) el('nt-login').value = '';
-                    else if (ctxs[job.id]) delete ctxs[job.id].page._login;
+                    else if (ctxs[job.id]) { delete ctxs[job.id].page._login; delete ctxs[job.id].page._login_user; }
                     if (d.line) say(d.line);
                 }
                 // Standalone, another harness: the printer reconnects with it
@@ -11390,7 +11408,7 @@ window.Restore = {
         // (today here, not in Greenwich)
         const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
         const w = bkWhat(el('bk-what'));
-        const one = w.ids.length === 1 ? bkName(w.ids[0]).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'Printer' : '';
+        const one = w.ids.length === 1 ? bkName(w.ids[0]).replace(/[^\p{L}\p{N}_.-]+/gu, '-').replace(/^-+|-+$/g, '') || 'Printer' : '';
         el('bk-out-file').textContent = `📄 pushraker-backup-${one ? one + '-' : ''}${day}.json`;
         el('bk-out-never').textContent = T('backup.js2.never') + (w.ids.length && !w.dest ? ' ' + T('backup.js2.never.dest') : '');
         el('bk-go').disabled = !w.ok;
@@ -13109,7 +13127,7 @@ window.Restore = {
         // (a field outlined before is as it was saved)
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });
         ['co-body', 'ds-form'].forEach(id => Fields.clear(el(id)));
-        ['nt-login', 'nt-mute-codes'].forEach(id => Fields.mark(el(id), ''));
+        ['nt-login', 'nt-login-user', 'nt-mute-codes'].forEach(id => Fields.mark(el(id), ''));
         loadDest(curDest());
         showError('');
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;
