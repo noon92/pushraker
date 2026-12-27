@@ -657,6 +657,7 @@ async def test_cc2_whole(w):
           and w.p.conf["url"] == "elegoo2://127.0.0.1"
           and w.p.conf["username"] == fe.SERIAL
           and w.p.conf["password"] == f.code, w.p.conf)
+    check("no web page: no Web UI button", c._no_web_page())
     page = await (await w.client.get(f"/p/{w.p.id}/")).text()
     r = await (await w.client.get("/api/printers")).text()
     check("the access code isn't on a page", f.code not in page + r)

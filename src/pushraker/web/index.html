@@ -503,6 +503,8 @@
     .nt-ext-lbl { margin-top: 12px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
     .nt-ext .nt-i { top: 0; }
     .nt-ext-row { display: inline-block; margin-top: 10px; }
+    .nt-space { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .nt-space:empty { display: none; }
     .nt-ext .nt-hint { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.4; }
     .nt-hook { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
     /* Waiting for Save & Apply: dashed, and what goes is struck out with a
@@ -1672,6 +1674,7 @@
                     <input class="nt-input" id="nt-sv-secret" type="password" autocomplete="new-password" spellcheck="false">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-sv-secret">[[t:dest.svc.show]]</button>
                 </div>
+                <div class="nt-space" data-of="nt-sv-secret" role="status"></div>
             </div>
             <div class="nt-field">
                 <label for="nt-sv-mention"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
@@ -1715,6 +1718,7 @@
                     <input class="nt-input" id="nt-secret" type="password" autocomplete="new-password" spellcheck="false">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-secret">[[t:dest.ntfy.show]]</button>
                 </div>
+                <div class="nt-space" data-of="nt-secret" role="status"></div>
             </div>
         </div>
         </div>
@@ -1767,6 +1771,7 @@
                     <input class="nt-input" id="nt-email-password" type="password" autocomplete="new-password" spellcheck="false">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-email-password">[[t:dest.email.show]]</button>
                 </div>
+                <div class="nt-space" data-of="nt-email-password" role="status"></div>
             </div>
             <div class="nt-field">
                 <label for="nt-email-from">[[t:dest.email.from]]</label>
@@ -7631,6 +7636,9 @@ window.Restore = {
     const btCamName = () => T('btn.js2.name.camera');
     const btCamChoice = () => btMeta.bridge && bu.camMode === 'bridge' ? T('btn.js2.choice.camera.bridge') : T('btn.js2.choice.camera');
     const btMmuName = () => btMeta.mmu_ui || T('btn.js2.name.mmu');
+    // A printer without a web page of its own, or an app: no Web UI button
+    // (settings.no_ui; a port or path somebody entered before stays)
+    const btNoUi = () => !!btMeta.no_web_page && ['', '/'].includes(bu.ui || '');
     const btHasSpoolman = () => !!(btMeta.spoolman || bt.urls.spoolman);
     const btCustom = id => bt.custom.find(c => c.id === id);
     // What a button can open on this printer: [value, name] (cur: chosen
@@ -7638,7 +7646,8 @@ window.Restore = {
     // key: the notification whose button it is (none: the Buttons/links tab)
     function btChoices(cur, own, key) {
         const app = (btMeta.app_urls || []).find(a => a.default);
-        const o = [['none', T('btn.js2.choice.none')], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btCamChoice()]];
+        const o = [['none', T('btn.js2.choice.none')], ['camera', btCamChoice()]];
+        if (!btNoUi()) o.splice(1, 0, ['ui', app ? (app.menu || btUiName()) : btUiName()]);
         if (btMeta.error_page || cur === 'error') o.push(['error', T('btn.js2.choice.error')]);
         if (btHasSpoolman() || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
@@ -7663,7 +7672,7 @@ window.Restore = {
     // print; else Spoolman where the printer has it)
     // (saved in another place from before: what it stood for there)
     function btAutoName(slot) {
-        if (slot === 0) return btUiName();
+        if (slot === 0) return btNoUi() ? '' : btUiName();
         if (slot === 1) return btCamName();
         if (slot === 'fault') return btMeta.error_page ? T('btn.js2.name.error.auto') : '';
         return btMeta.mute_url ? T('btn.js2.name.mute') : btHasSpoolman() ? 'Spoolman' : '';
@@ -7671,13 +7680,13 @@ window.Restore = {
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
         if (b.kind === 'custom') return (btCustom(b.id) || {}).name || T('btn.js2.name.custom');
-        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '', stop: btMeta.mute_url ? T('btn.js2.name.stop') : '' }[b.kind] || '';
+        return { none: '', ui: btNoUi() ? '' : btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '', stop: btMeta.mute_url ? T('btn.js2.name.stop') : '' }[b.kind] || '';
     }
     // What each kind of button opens, as the page has it now (Button/link
     // URLs, saved or not); "" nothing
     function buUrlOf(kind) {
         const root = remoteRoot();
-        if (kind === 'ui') { const app = (btMeta.app_urls || []).find(a => a.default); return app ? app.url : (bu.ui ? root + bu.ui : ''); }
+        if (kind === 'ui') { const app = (btMeta.app_urls || []).find(a => a.default); return app ? app.url : (bu.ui && !btNoUi() ? root + bu.ui : ''); }
         if (kind === 'camera') {
             const ck = buCamKind();
             return ck === 'bridge' ? btBridgeUrl() : ck === 'custom' ? buCamOut() : (bu.camPath ? root + bu.camPath : '');
@@ -7816,7 +7825,7 @@ window.Restore = {
         const row = (kind, name, body, note) => `<div class="bu-row" id="bu-row-${kind}"><a class="bu-name" data-kind="${kind}" target="_blank" rel="noopener">${esc(name)}</a>${body}${reset(kind)}${note || ''}</div>`;
         const camPick = sel => `<option value="bridge"${sel === 'bridge' ? ' selected' : ''}>${TH('btn.js2.url.bridge')}</option><option value="custom"${sel === 'custom' ? ' selected' : ''}>${TH('btn.js2.url.custom')}</option>`;
         const rows = [];
-        rows.push(row('ui', btUiName(), buAppUi()
+        if (!btNoUi()) rows.push(row('ui', btUiName(), buAppUi()
             ? '<div class="bu-box"><input class="bu-all" value="' + TH('btn.js2.url.app') + '" aria-label="' + TH('btn.js2.url.app.aria') + '" disabled></div>'
             : pre('bu-ui', bu.ui, '/')));
         const ck = buCamKind();
@@ -8492,7 +8501,10 @@ window.Restore = {
         discord: 'nt-dc-hook', discord_dm: 'nt-dc-token' };
     const secretBox = t => SECRET_BOX[t] || (svcOf(t).fields ? 'nt-sv-secret' : '');
     // A token saved for this destination, still for the same service
-    const savedSecret = t => { const d = curDest(); return !!d && !!d.has_secret && !!d._orig && d._orig.type === t && d.type === t; };
+    const savedSecret = t => { const d = curDest(); return !!d && !!d.has_secret && !!d._orig && d._orig.type === t && d.type === t && !inTheClear(d); };
+    // An MQTT password entered for an encrypted connection, which no longer
+    // is one: asked for again (settings.in_the_clear)
+    const inTheClear = d => d.type === 'mqtt' && !!d.secret_encrypted && !/^(mqtts|ssl):|:8883$/i.test(String(d.service_server || '').trim());
     const DEST_NAMES = { ntfy: 'ntfy', gotify: 'Gotify', pushover: 'Pushover', telegram: 'Telegram', discord: 'Discord',
         discord_dm: 'Discord', email: 'Email', webhook: 'Webhook' };
     const defaultDestName = t => DEST_NAMES[t] || svcOf(t).name || t || T('dest.js2.name.new');
@@ -8544,6 +8556,8 @@ window.Restore = {
                 break;
             case 'webhook': need(t.webhook_url || d.has_webhook_url, 'nt-wh-url', T('dest.js2.missing.webhook')); break;
         }
+        // (its login is optional; a user name needs its password)
+        if (d.type === 'mqtt') need(!has('service_user') || t.secret || (saved && !inTheClear(d)), 'nt-sv-secret', T('dest.js2.missing.mqtt.password'));
         (svcOf(d.type).fields || []).forEach(f => need(f.optional || (f.key === 'secret' ? secret : has(f.key)), SVC_BOX[f.key], T('dest.svc.missing', { label: f.label })));
         return out;
     }
@@ -8742,6 +8756,22 @@ window.Restore = {
         dpRender();
         dnHere();
     }
+    // The box of the open destination that holds a password somebody chose
+    // (the others hold tokens)
+    function passwordBox() {
+        const t = (curDest() || {}).type;
+        return t === 'email' ? 'nt-email-password' : t === 'mqtt' ? 'nt-sv-secret' : t === 'ntfy' && el('nt-auth').value === 'basic' ? 'nt-secret' : '';
+    }
+    const typedPassword = id => el(id).value.trim() ? el(id).value : '';
+    // A space at an end of a password can't be seen: said under its box. It
+    // is kept, as it may belong to it
+    function spaceNote() {
+        const box = passwordBox();
+        document.querySelectorAll('.nt-space').forEach(n => {
+            const p = n.dataset.of === box ? typedPassword(box) : '';
+            n.textContent = /\s$/.test(p) ? T('dest.js2.password.space_end') : /^\s/.test(p) ? T('dest.js2.password.space_start') : '';
+        });
+    }
     // The form back into the open destination
     function storeDest() {
         const d = curDest();
@@ -8772,11 +8802,13 @@ window.Restore = {
             });
         }
         d._typed = {
-            secret: k === 'push' ? v(secretBox(d.type)) : '',
-            email_password: k === 'email' ? el('nt-email-password').value : '',
+            // (a password as it was typed, its spaces too: settings.is_password)
+            secret: k !== 'push' ? '' : passwordBox() === secretBox(d.type) ? typedPassword(secretBox(d.type)) : v(secretBox(d.type)),
+            email_password: k === 'email' ? typedPassword('nt-email-password') : '',
             webhook_url: k === 'webhook' ? v('nt-wh-url') : ''
         };
         el('ds-heading').textContent = d.name || defaultDestName(d.type);
+        spaceNote();
         dnHere();
         dpNudge();
     }

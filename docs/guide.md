@@ -43,6 +43,8 @@ This guide explains how to set up Pushraker after
 - **For the curious**
   - [Values for templates](values.md): what a notification's text can show
   - [Configuration file](configuration-file.md): settings by hand
+  - [Third-party software](third-party.md): what Pushraker uses, and its
+    licenses
 
 ## Setup
 

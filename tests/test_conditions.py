@@ -309,6 +309,39 @@ async def test_set():
           time.strftime("%Y", time.gmtime()), r["text"])
 
 
+async def test_mqtt_test():
+    """Test, in the editor, to a destination that gets data: the preview's
+    values, not an idle printer's."""
+    print("Test, to MQTT")
+    import mqtt_broker
+    b = mqtt_broker.Broker(user="")
+    server, c, data = await component()
+    dest = st.new_destination("mqtt", "m1")
+    dest.update(name="Broker", service_server=b.address,
+                service_channel="u1")
+    data = json.loads(json.dumps(data))
+    data["destinations"] = [dest]
+    data["rows"]["paused"]["to"] = ["m1"]
+    data["rows"]["complete"]["to"] = ["m1"]
+    try:
+        r = await call(server, "test_notification", **dict(data, note={
+            "key": "paused", "conditions": {"job.file": "Vase"}}))
+        got = json.loads(b.of("u1")[-1])
+        check("paused: the file that was set, the sample's rest",
+              r.get("ok") and got["event"] == "paused"
+              and (got["state"], got["file"]) == ("paused", "Vase")
+              and got["layer"] and got["progress"] is not None
+              and got["layers"] and got["eta"] and got["time"], (r, got))
+        r = await call(server, "test_notification", **dict(data, note={
+            "key": "complete"}))
+        got = json.loads(b.of("u1")[-1])
+        check("complete: its file, and no progress, as a real one",
+              r.get("ok") and got["state"] == "complete" and got["file"]
+              and got["progress"] is None and got["eta"] is None, (r, got))
+    finally:
+        b.stop()
+
+
 async def test_limits():
     print("What isn't taken")
     server, c, data = await component()
@@ -744,6 +777,7 @@ async def main():
     await test_every_text()
     if not LIST:
         await test_set()
+        await test_mqtt_test()
         await test_limits()
         await test_isolation()
         await test_sends()

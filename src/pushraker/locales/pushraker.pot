@@ -1980,6 +1980,16 @@ msgctxt "dest.js2.email.password.saved"
 msgid "Saved (leave empty to keep)"
 msgstr ""
 
+#. A destination's tab, under the password that was just typed: its last character is a space, which can't be seen.
+msgctxt "dest.js2.password.space_end"
+msgid "Password ends with a space"
+msgstr ""
+
+#. A destination's tab, under the password that was just typed: its first character is a space, which can't be seen.
+msgctxt "dest.js2.password.space_start"
+msgid "Password starts with a space"
+msgstr ""
+
 #. A box asked before using the public ntfy server. Random is a button's name.
 msgctxt "dest.js2.public.warning"
 msgid "ntfy.sh is a public server. Anyone who knows or guesses your topic can read your notifications, including camera images, model previews and file names.\n\nIt is fine for testing. For everyday use, setting up your own ntfy server is a good idea. On the public server, use a long random topic (one is filled in for you)."
@@ -2118,6 +2128,11 @@ msgstr ""
 #. In red: what an Email destination still needs.
 msgctxt "dest.js2.missing.email.password"
 msgid "Enter email password."
+msgstr ""
+
+#. A destination's tab, in red under Password (MQTT): there is a user name and no password.
+msgctxt "dest.js2.missing.mqtt.password"
+msgid "Enter the password that belongs to the user name."
 msgstr ""
 
 #. In red: what an Email destination still needs. From is a box's label.
@@ -9248,6 +9263,46 @@ msgctxt "home.updates.new.link"
 msgid "What's new"
 msgstr ""
 
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker. {version}: the version.
+msgctxt "home.banner.new"
+msgid "Pushraker {version} is available."
+msgstr ""
+
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker. {version}: the version. {date}: the day it came out.
+msgctxt "home.banner.new_dated"
+msgid "Pushraker {version} is available ({date})."
+msgstr ""
+
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker that closes a security hole. {version}: the version.
+msgctxt "home.banner.security"
+msgid "⚠️ Security update: Pushraker {version} is available."
+msgstr ""
+
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker that closes a security hole. {version}: the version. {date}: the day it came out.
+msgctxt "home.banner.security_dated"
+msgid "⚠️ Security update: Pushraker {version} is available ({date})."
+msgstr ""
+
+#. Standalone's page before the first printer is added, the banner at its top: a link to what changed.
+msgctxt "home.banner.whats_new"
+msgid "What's new"
+msgstr ""
+
+#. Standalone's page before the first printer is added, the banner at its top: a link to the Updates part of About.
+msgctxt "home.banner.update"
+msgid "Update"
+msgstr ""
+
+#. Standalone's page before the first printer is added, the banner at its top: its close button (✕), read out by screen readers.
+msgctxt "home.banner.close"
+msgid "Close"
+msgstr ""
+
+#. A tooltip, and read out by screen readers: the arrow beside About in the menu of standalone's page before the first printer is added.
+msgctxt "home.nav.update_available"
+msgid "Update available"
+msgstr ""
+
 #. Standalone, Pushraker › About tab: a button. {version} is the newer version's number.
 msgctxt "home.updates.go"
 msgid "Update to {version}"
@@ -13302,6 +13357,11 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages): a destination was changed to another service or server.
 msgctxt "srv.set.dest.secret_other"
 msgid "The server changed. Enter its token or password."
+msgstr ""
+
+#. In red under an MQTT destination's password: its server's address was mqtts:// and is now mqtt://.
+msgctxt "srv.set.dest.secret_clear"
+msgid "The connection is no longer encrypted. Enter the password again."
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages).
@@ -20527,6 +20587,11 @@ msgstr ""
 #. In red, when an MQTT destination has a password and no user name.
 msgctxt "srv.svc.bad.login.user"
 msgid "Enter the user name that the password belongs to."
+msgstr ""
+
+#. In red, when an MQTT destination has a user name and no password.
+msgctxt "srv.svc.bad.login.password"
+msgid "Enter the password that belongs to the user name."
 msgstr ""
 
 #. In red, when an MQTT topic is wrong. + and # are characters.

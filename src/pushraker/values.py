@@ -52,7 +52,7 @@ ALSO = frozenset({
     "event.minutes_left", "event.part",
     "event.parts", "event.pause.skipped", "event.resume", "event.started_ago",
     "event.unseen",
-    "event.z", "job.time.estimated"})
+    "event.z"})
 
 
 def _chain(node: Any) -> Optional[List[str]]:

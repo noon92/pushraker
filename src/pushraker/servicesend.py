@@ -553,7 +553,10 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     except (ValueError, TypeError):
         buttons = []
     prio = q.get("prio") or "default"
-    job = Job(kind, q.get("at") or "", q.get("key") or "", q.get("to") or "",
+    key = q.get("key") or ""
+    if q.get("quoted") == "key":
+        key = key[1:-1]
+    job = Job(kind, q.get("at") or "", key, q.get("to") or "",
               q.get("who") or "", q.get("mention") or "",
               prio if prio in LEVELS else "default",
               q.get("group") or "", buttons, title or "", body or "",

@@ -347,6 +347,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   whether it stayed open or was opened again, the download starts by itself;
   a banner says so on every tab, until it is closed or used.
 - A text box and a drop-down side by side are the same height and level.
+- **A password is kept exactly as it was typed** (decided 27 Dec), spaces at
+  its ends too: only the server it is for knows whether they belong to it.
+  "Password ends with a space" is under the field then. A token or an
+  address loses them.
 - **A user name and its password belong together** (decided 26 Dec): on a
   line of their own, the user name left, the password right. On a phone the
   password is directly under the user name, with nothing between them. What
@@ -616,6 +620,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   for a printer that has no harness. What's specific to models (their
   names, nozzles, chamber sensor, camera) goes in a harness for those
   models, even when only one printer has been seen.
+- **What Pushraker sends to a printer is written down** (decided 27 Dec):
+  every connector that talks to a printer, or to its server, in another way
+  than through Moonraker has a `NOTICE.md` with a section **Requests sent**,
+  which lists all of them and says when each is sent. A change that sends
+  something new adds it there. tests/test_docs.py checks for the section.
 - **The light for pictures is the one the harness defines, with the way to
   set it, never one found by its name** (decided 26 Dec). A name can lie:
   the Creality Hi has a pin called LED that isn't its light. A harness

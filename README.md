@@ -146,7 +146,8 @@ responsible for damage to your printer or anything else, including failed
 prints or notifications that don't arrive. **Don't rely on it for
 safety.**
 
-The goose tab icon is from [Noto Emoji ↗](https://github.com/googlefonts/noto-emoji) (Google, Apache License 2.0).
+Pushraker uses other people's free software.
+[Third-party software](docs/third-party.md) lists all of it, with the licenses.
 
 ## Support this project
 

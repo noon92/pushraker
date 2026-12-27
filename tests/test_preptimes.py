@@ -62,6 +62,14 @@ def test_expect():
     print("What the next one is expected to take")
     check("none yet: the harness's own", secs(times()) is None)
     check("one: as it was", secs(times(400)) == 400)
+    check("...the printer waited for hours: the harness's own",
+          secs(times(10200)) is None)
+    check("...and the next one after it goes by itself, not by their average",
+          secs(times(10200, 400)) == 400 and secs(times(400, 10200)) == 400)
+    check("...three such: that is what it takes",
+          secs(times(10200, 10100, 10300)) == 10200)
+    check("...a harness with no time of its own: as it was",
+          secs(times(10200), usual=0.) == 10200)
     check("two: their average", secs(times(400, 460)) == 430)
     check("...neither is enough to tell the first layer's time",
           not times(400).expect(like(), 0.).sure

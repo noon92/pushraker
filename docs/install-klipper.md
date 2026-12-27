@@ -327,7 +327,7 @@ You can also update by hand:
 | To | With one command | With pip |
 |---|---|---|
 | Remove Pushraker | Add `--uninstall` after the command | Run `~/moonraker-env/bin/python -m pushraker uninstall` |
-| Remove Pushraker's settings too | Add `--uninstall --purge` | Add `--purge` |
+| Remove Pushraker's settings, notification history, plugins and logs too | Add `--uninstall --purge` | Add `--purge` |
 | See every option | Add `--help` | Run `~/moonraker-env/bin/python -m pushraker install --help` |
 
 If you added the [print-end macros](print-end-macros.md), removing

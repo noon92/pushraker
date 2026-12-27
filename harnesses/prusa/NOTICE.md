@@ -16,11 +16,16 @@ GPL-3.0; `master`, and the tags 5.1.2, 6.1.3, 6.2.6, 6.3.4, 6.4.0, 6.5.1 and
 - The words on the printer's screen: `src/gui/screen_prusa_link.hpp`,
   `screen_menu_network.hpp`, `MItem_menus.hpp`.
 
-What follows from it:
+## Requests sent
+
+`GET` only, never a command and never the print's file: `/api/v1/status`,
+`/api/v1/job`, `/api/job`, `/api/version`, `/api/v1/info` and the print's
+picture, `/thumb/l/...`.
+
+## What follows from it
 
 | | |
 |---|---|
-| Asked | `GET` only: `/api/v1/status`, `/api/v1/job`, `/api/job`, `/api/version`, `/api/v1/info`, `/thumb/l/...`. Never a command, never the print's file. |
 | Finding a printer | One `GET /api/v1/status` without a login: PrusaLink answers 401 with its realm, "Printer API". The printers also announce `_prusalink._tcp` over mDNS (`lib/WUI/mdns/mdns.c`); that isn't used, as it doesn't reach a container. |
 | ATTENTION | A question, a filament change or runout, a warning: PrusaLink never says which. Not an error. |
 | ERROR | The word exists, but nothing on `master` sets it. After a fatal error the printer shows it on its screen, without PrusaLink: the connection is lost. |

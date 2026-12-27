@@ -164,7 +164,8 @@ def parse(argv: List[str]) -> argparse.Namespace:
                         "<file><SUFFIX> before their first change (an "
                         "existing copy is kept)")
     p.add_argument("--purge", action="store_true",
-                   help="uninstall: also remove pushraker.conf and the secrets")
+                   help="uninstall: also remove pushraker.conf, the secrets, "
+                        "the history, the plugins and the logs")
     p.add_argument("--helixscreen-dir", default=None,
                    help="HelixScreen's folder in Moonraker's config "
                    "(default: <data-dir>/config/helixscreen): uninstall "
@@ -487,17 +488,52 @@ BY_HAND = """\
 #"""
 
 
+OURS = "# pushraker (python -m pushraker install); settings are in " \
+    "pushraker.conf"
+
+
+def by_hand() -> List[str]:
+    from .extensions import DOCS_MAIN
+    return (BY_HAND % (DOCS_MAIN + "docs/guide.md#removing-by-hand")
+            ).splitlines()
+
+
+def add_by_hand(conf: str, owner: str) -> bool:
+    """A [pushraker] section that a version before 0.5.0b3 wrote gets the
+    steps to remove Pushraker too. Nothing else in it changes, and one that
+    somebody else wrote (a firmware, an owner) stays as it is."""
+    try:
+        # (its line ends as they are)
+        with open(conf, encoding="utf-8", errors="surrogateescape",
+                  newline="") as f:
+            lines = f.read().splitlines(True)
+    except FileNotFoundError:
+        return False
+    at, inside = -1, False
+    for i, ln in enumerate(lines):
+        if header(ln):
+            inside = is_header(ln, SECTION)
+        elif inside and "To remove Pushraker" in ln:
+            return False
+        elif inside and ln.strip() == OURS:
+            at = i + 1
+    if at < 0:
+        return False
+    end = "\r\n" if lines[at - 1].endswith("\r\n") else "\n"
+    lines[at - 1] = lines[at - 1].rstrip("\r\n") + end
+    return write(conf, "".join(
+        lines[:at] + [ln + end for ln in by_hand()] + lines[at:]),
+        owner=owner, copy=True)
+
+
 def section_text(a: argparse.Namespace) -> str:
     # (Moonraker takes a # or ; after a space for a comment, unless there's
     # a backslash before it)
     name = re.sub(r"(^| )([#;])", r"\1\\\2",
                   cfgmod.clean_name(a.name) or "Printer")
-    from .extensions import DOCS_MAIN
-    how = BY_HAND % (DOCS_MAIN + "docs/guide.md#removing-by-hand")
     lines = [f"[{SECTION}]",
-             "# pushraker (python -m pushraker install); settings are in "
-             "pushraker.conf",
-             *how.splitlines(),
+             OURS,
+             *by_hand(),
              f"name: {name}"]
     if a.error_index_url:
         lines.append(f"error_index_url: {a.error_index_url}")
@@ -578,7 +614,8 @@ def cmd_install(a: argparse.Namespace) -> int:
             changed.append(p["moonraker_include"])
     else:
         if ensure_section(p["moonraker_conf"], SECTION, section_text(a),
-                          a.owner):
+                          a.owner) or \
+                add_by_hand(p["moonraker_conf"], a.owner):
             changed.append(p["moonraker_conf"])
     if not a.no_klipper:
         with open(macro_file()) as f:
@@ -643,6 +680,24 @@ def cmd_install(a: argparse.Namespace) -> int:
               + ("" if a.no_klipper else " and Klipper")
               + " to load it, then open the notifications page.")
     return 0
+
+
+def remove_data(data_dir: str) -> List[str]:
+    """What Pushraker kept for this printer besides its settings: the
+    history, pictures, plugins (the folder pushraker) and its logs."""
+    gone, logs = [], os.path.join(data_dir, "logs")
+    folder = os.path.join(data_dir, "pushraker")
+    if os.path.isdir(folder) and not os.path.islink(folder):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not os.path.isdir(folder):
+            gone.append(folder)
+    try:
+        names = sorted(os.listdir(logs))
+    except OSError:
+        names = []
+    return gone + [os.path.join(logs, n) for n in names
+                   if re.fullmatch(r"pushraker\.log(\.\d+)?", n)
+                   and remove(os.path.join(logs, n))]
 
 
 def cmd_uninstall(a: argparse.Namespace) -> int:
@@ -721,6 +776,10 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
                      *p["store"].copies()]:
             if remove(path):
                 removed.append(path)
+        # (install.py does this once Moonraker has restarted: until then
+        # Pushraker still writes there)
+        if not os.environ.get("PUSHRAKER_INSTALLER"):
+            removed += remove_data(a.data_dir)
     for path in removed:
         print(f"Removed {path}")
     if not removed:

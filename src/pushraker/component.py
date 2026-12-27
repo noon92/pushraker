@@ -631,6 +631,10 @@ PAUSE_REASON_MAX = 320     # Happy Hare adds what to do
 CUSTOM_CALL = "pushraker."
 RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
                             re.I | re.S)
+# A week's sum (_week_late): not looked at for this long, its time may have
+# passed meanwhile; and how far apart the times are that are then looked at (s)
+WEEK_GAP = 600.
+WEEK_STEP = 1800.
 # Custom notifications' conditions are checked this often (seconds); one
 # isn't sent again within CUSTOM_GAP of the last
 CUSTOM_INTERVAL = 5.
@@ -2510,7 +2514,10 @@ class PushNotifications:
         self._closed = True
         if self._thumb_spare:
             shutil.rmtree(self._thumb_spare, ignore_errors=True)
-        if self._guard is not None:
+        # (its folder deleted by uninstall --purge: not made again)
+        purged = self._guard is not None and not os.path.isdir(
+            os.path.dirname(self._guard.path))
+        if self._guard is not None and not purged:
             self._guard.stopped()
         ErrorLog.remove(self)
         obicomod.LINK.detach(self._obico)
@@ -2528,7 +2535,8 @@ class PushNotifications:
             up.stop()
         # (before the tasks go, and the connection)
         await self._light.close()
-        self._holds_save(closing=True)
+        if not purged:
+            self._holds_save(closing=True)
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
@@ -2828,6 +2836,10 @@ class PushNotifications:
         self._custom_at: Dict[str, float] = {}
         self._custom_before: Dict[str, Tuple[str, str]] = {}
         self._custom_disk: Optional[Dict[str, Any]] = None
+        # A week's sum (_week_sum): its When, and when that last turned
+        # true (or was first looked at); when it was last looked at
+        self._week_rose: Dict[str, Tuple[str, float]] = {}
+        self._week_seen: Dict[str, float] = {}
         # (how long before the start each was sent, by the clock then)
         self._custom_ago: Dict[str, float] = {}
         self._custom_from = time.monotonic()
@@ -3322,6 +3334,7 @@ class PushNotifications:
                           printer_host=self._probe_host() or "",
                           ui_path=str(getattr(self.printer, "web_page", "")
                                       or "").partition("{host}")[2],
+                          no_web_page=self._no_web_page(),
                           rows_missing=missing,
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
                           # The profile's own (the U1) or stock Klipper's
@@ -4149,6 +4162,13 @@ class PushNotifications:
             out["meta"]["sending"] = "repaired"
         return out
 
+    def _no_web_page(self) -> bool:
+        """This printer is known to have no web page (its harness says that
+        there is no port to look at), nor an app for the button."""
+        return getattr(self.printer, "web_ports", None) == () and \
+            not getattr(self.printer, "web_page", "") and \
+            not getattr(self.printer, "app_urls", None)
+
     def _page_meta(self, out: Dict[str, Any]) -> None:
         """For the page's UI link: the printer profile's web page
         (Printer.web_page) and the web pages found on the machine."""
@@ -4157,6 +4177,7 @@ class PushNotifications:
             "url": tpl, "name": str(getattr(self.printer, "web_page_name",
                                             "") or "Web UI")} \
             if "{host}" in tpl else None
+        out["meta"]["no_web_page"] = self._no_web_page()
         out["meta"]["web_pages"] = [p for p in self._web_pages
                                     if p.get("port") != self._page_port()]
         # The harness this printer runs with (top of the page): its name
@@ -7333,6 +7354,9 @@ class PushNotifications:
             "test", key, f"Send Test: {self._hist_label(rid, key)}", title,
             body, me._links(rid), test=True)
 
+        # (what a destination that gets data is told besides the text)
+        FACTS.set(self._test_facts(rid, ctx))
+
         async def one(d: Destination) -> Tuple[Destination, bool, str]:
             carded = card if me._takes_card(d) else None
             shown_title, text = (ctitle, cbody) if carded else (title, body)
@@ -7371,6 +7395,36 @@ class PushNotifications:
                     "srv.cmp.test.undelivered",
                     destination=d.name or d.channel, why=cause_text(why))
                     for d, ok, why in done if not ok]}
+
+    def _test_facts(self, rid: str, ctx: Dict[str, Any]) -> Dict[str, Any]:
+        """_facts for a test: the preview's values, not the printer's."""
+        out: Dict[str, Any] = {}
+        try:
+            def v(root: str, *path: str) -> Any:
+                got = conditions.read(ctx[root], path)
+                return got if got is None or isinstance(
+                    got, (int, float)) else str(got)
+            at = conditions.read(ctx["event"], ("time",))
+            out.update(
+                time=(at.at if isinstance(at, tp.Clock) else
+                      datetime.datetime.now(self.tz)).isoformat(
+                          timespec="seconds"),
+                state=CARD_ROW_STATE.get(rid) or v("job", "state"),
+                file=v("job", "file"),
+                reason=v("event", "reason"),
+                code=v("event", "fault", "code"))
+            if out["state"] in ("printing", "paused"):
+                done = v("job", "progress")
+                eta = conditions.read(ctx["job"], ("time", "eta"))
+                out.update(
+                    progress=int(done) if isinstance(
+                        done, (int, float)) else None,
+                    layer=v("job", "layer"), layers=v("job", "layers"),
+                    eta=eta.at.isoformat(timespec="seconds")
+                    if isinstance(eta, tp.Clock) else None)
+        except Exception:
+            logging.exception("[pushraker] what a test is about")
+        return out
 
     async def _test_picture(
             self, key: str, tpl: Dict[str, Any], sets: Dict[str, str]
@@ -9288,6 +9342,7 @@ class PushNotifications:
             n("time", children=[
                 n("remaining", children=remaining),
                 leaf("time.elapsed"),
+                leaf("time.estimated"),
                 leaf("time.eta"),
                 *([leaf("time.prep")]
                   if self.printer.prep_minutes or measured else []),
@@ -15992,6 +16047,11 @@ class PushNotifications:
                     ago = time.time() - at
                     if ago >= 0:
                         self._custom_ago.setdefault(name, ago)
+                rose = d.get("rose")
+                if isinstance(rose, list) and len(rose) == 2 and \
+                        isinstance(rose[0], str) and \
+                        isinstance(rose[1], (int, float)):
+                    self._week_rose[name] = (rose[0], float(rose[1]))
                 if isinstance(d.get("when"), str):
                     self._custom_before[name] = (d["when"],
                                                  str(d.get("print") or ""))
@@ -16015,6 +16075,8 @@ class PushNotifications:
                 d["when"], d["print"] = self._custom_before[name]
             elif self._custom_was.get(name) and "job" in c["when"]:
                 d["when"], d["print"] = c["when"], self._print_id()
+            if self._week_rose.get(name, ("",))[0] == c["when"]:
+                d["rose"] = list(self._week_rose[name])
             if d:
                 data[name] = d
         at = time.monotonic()
@@ -16223,6 +16285,11 @@ class PushNotifications:
             self._custom_when[name] = c["when"]
             self._custom_was[name] = now
             self._custom_state[name] = bool(now)
+            if self._week_sum(c) and await self._week_late(
+                    c, text, ctx, bool(now) and was is False):
+                if self._custom_due(c):
+                    self._spawn(self._send_custom(c, "condition"))
+                continue
             if now and was is False:
                 if self._custom_due(c):
                     self._spawn(self._send_custom(c, "condition"))
@@ -16232,6 +16299,56 @@ class PushNotifications:
                     self._custom_was[name] = False
         self._holds_save()
         self._custom_save()
+
+    # A week's sum (what the week's prints cost), due while Pushraker or the
+    # printer was off: sent when they are back
+
+    @staticmethod
+    def _week_sum(c: Dict[str, Any]) -> bool:
+        """A notification that sums the week up, at a time: its When reads
+        only the clock. (Any other clock's time that has passed is over: a
+        reminder for the evening isn't one for the next morning.)"""
+        if c.get("evaluate", "poll") != "poll" or \
+                "machine.cost.week" not in c["title"] + c["contents"]:
+            return False
+        reads = list(jj.chains(cfgmod.when_template(c["when"])))
+        return bool(reads) and all(
+            root == "event" and path[:1] == ["time"] for root, path in reads)
+
+    async def _week_late(self, c: Dict[str, Any], text: str,
+                         ctx: Dict[str, Any], rises: bool) -> bool:
+        """Whether its time came while nobody looked, in the last 7 days.
+        rises: it turned true at this look, which is told as any other."""
+        name, now = c["name"], time.time()
+        seen, self._week_seen[name] = self._week_seen.get(name), now
+        when, rose = self._week_rose.get(name, ("", 0.))
+        if rises or when != c["when"] or rose > now:
+            # (new, or the clock was ahead: from now on)
+            self._week_rose[name] = (c["when"], now)
+            self._custom_save(True)
+            return False
+        if seen is not None and 0 <= now - seen < WEEK_GAP:
+            return False
+        # Back from now, each half hour: the last time it turned true
+        since = max(rose, now - costlog.WEEK)
+        at, later = now, False
+        while at > since - WEEK_STEP:
+            try:
+                true = await self._render(text, dict(ctx, event=dict(
+                    ctx["event"], name=name, trigger="condition",
+                    time=self._time_view(at)))) == "1"
+            except jj.TemplateError as e:
+                logging.info("[pushraker] custom notification %s: %s", name,
+                             i18n.in_english(e))
+                return False
+            if later and not true:
+                self._week_rose[name] = (c["when"], now)
+                self._custom_save(True)
+                return True
+            later = true
+            at = at // WEEK_STEP * WEEK_STEP - (
+                0. if at % WEEK_STEP else WEEK_STEP)
+        return False
 
     # "for 3 minutes" in a When (engine.Holds)
 

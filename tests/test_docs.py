@@ -116,6 +116,27 @@ def run_facts_tests():
     check("notification files: every notification's id",
           set(settings.ROW_IDS) <= ids, sorted(set(settings.ROW_IDS) - ids))
     guide = read("docs", "porting-guide.md")
+    page = read("docs", "third-party.md").lower()
+    pips = re.findall(r'^    "([A-Za-z0-9-]+)', read("pyproject.toml").split(
+        "\ndependencies = [")[1].split("]")[0], re.M) + ["aiohttp", "tornado"]
+    for f in glob.glob(os.path.join(ROOT, "*", "*", "*.json")):
+        pips += re.findall(r'"pip": "([A-Za-z0-9-]+)', open(
+            f, encoding="utf-8").read())
+    missing = sorted({p for p in pips if f"| [{p.lower()} " not in page})
+    check("third-party software: every library Pushraker installs",
+          len(set(pips)) >= 8 and not missing, (sorted(set(pips)), missing))
+    # Every connector that talks to a printer in its own way says what it
+    # sends (docs/design.md)
+    own = [os.path.dirname(f) for f in glob.glob(os.path.join(
+        ROOT, "harnesses", "*", "harness.json"))
+        if json.load(open(f, encoding="utf-8")).get("connector")
+        == os.path.basename(os.path.dirname(f))
+        and os.path.basename(os.path.dirname(f)) != "moonraker"]
+    silent = [os.path.basename(d) for d in own if not os.path.isfile(
+        os.path.join(d, "NOTICE.md")) or "\n## Requests sent\n" not in
+        read("harnesses", os.path.basename(d), "NOTICE.md")]
+    check("every connector's NOTICE.md lists the requests it sends",
+          len(own) >= 5 and not silent, (own, silent))
     names = [n for n in vars(printers.Printer) if not n.startswith("_")
              and n not in ("MMU_SENSORS", "ace_mod")]
     missing = [n for n in names if not re.search(rf"\b{n}\b", guide)]
