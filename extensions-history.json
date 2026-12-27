@@ -8008,7 +8008,7 @@
    "version": "1.2.13"
   },
   {
-   "commit": "42a99c57ae8f3e51c94cb514bad035ff6f86b2f1",
+   "commit": "b7f9d5ad88776b5574864d551fd5d05a113c6bc2",
    "description": "AFC (Box Turtle, BMCU and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
@@ -8040,7 +8040,7 @@
    "version": "1.3.1"
   },
   {
-   "commit": "42a99c57ae8f3e51c94cb514bad035ff6f86b2f1",
+   "commit": "b7f9d5ad88776b5574864d551fd5d05a113c6bc2",
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {

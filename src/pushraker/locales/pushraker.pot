@@ -8461,6 +8461,16 @@ msgctxt "home.general.password.box"
 msgid "Password"
 msgstr ""
 
+#. Standalone, Pushraker's own password, under the box: the last character that was typed is a space, which can't be seen.
+msgctxt "home.general.password.space_end"
+msgid "Password ends with a space"
+msgstr ""
+
+#. Standalone, Pushraker's own password, under the box: the first character that was typed is a space, which can't be seen.
+msgctxt "home.general.password.space_start"
+msgid "Password starts with a space"
+msgstr ""
+
 #. Standalone, Pushraker › General tab: a button: signs every browser out of Pushraker.
 msgctxt "home.general.logout"
 msgid "Log out"

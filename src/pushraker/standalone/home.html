@@ -196,6 +196,7 @@
             <div class="nt-section">[[t:home.general.password]] <button type="button" class="nt-i pr-info" data-info="[[t:home.general.password.tip]]" aria-label="[[t:home.info]]">?</button></div>
             <label class="hm-chk"><input type="checkbox" id="hm-pwuse"> [[t:home.general.password.use]]</label>
             <input class="nt-input hm-narrow" id="hm-pw" type="password" autocomplete="new-password" aria-label="[[t:home.general.password.box]]">
+            <div class="nt-space" id="hm-pw-space" role="status"></div>
             <form method="post" action="/logout" id="hm-logout" style="margin:10px 0 0" hidden><button class="btn btn-secondary">[[t:home.general.logout]]</button></form>
         </div>
 
@@ -1035,7 +1036,7 @@ function resetSettings() {
     portCheck();
     el('hm-port').title = state.docker ? T('home.general.port.docker') : state.port_fixed ? T('home.general.port.fixed') : '';
     el('hm-pwuse').checked = state.password;
-    el('hm-pw').value = '';
+    el('hm-pw').value = ''; el('hm-pw-space').textContent = '';
     pwField();
     el('hm-logout').hidden = !state.password;
     dirty();
@@ -1073,7 +1074,7 @@ el('hm-port').addEventListener('input', portCheck);
 function pwField() {
     const on = el('hm-pwuse').checked;
     el('hm-pw').disabled = !on;
-    if (!on) el('hm-pw').value = '';
+    if (!on) { el('hm-pw').value = ''; el('hm-pw-space').textContent = ''; }
     el('hm-pw').placeholder = !on ? T('home.general.password.none') : (state.password ? T('home.general.password.same') : T('home.general.password.new'));
 }
 const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
@@ -2250,6 +2251,12 @@ function dirty() {
     el('unsaved').style.display = any ? '' : 'none';
 }
 for (const id of ['hm-port', 'hm-pw']) el(id).addEventListener('input', dirty);
+// A space at an end of it can't be seen; it belongs to the password
+function pwSpace() {
+    const p = el('hm-pw').value;
+    el('hm-pw-space').textContent = !p.trim() ? '' : /\s$/.test(p) ? T('home.general.password.space_end') : /^\s/.test(p) ? T('home.general.password.space_start') : '';
+}
+el('hm-pw').addEventListener('input', pwSpace);
 function discard() {
     pending = []; removing = new Set(); pxPending = [];
     tsSel = null; tsSiteEdited = false; if (tsData) { tsShow(tsData); tsSiteCheck(); }

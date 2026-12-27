@@ -497,7 +497,7 @@
     #pr-data.pr-ro #pr-data-delete { display: none; }
     .nt-icon { display: inline-block; width: 24px; }
     .nt-table select.nt-input.nt-layer { width: auto; padding: 4px 6px; display: inline-block; font-family: inherit; }
-    .nt-sub { display: block; margin-top: 4px; padding-inline-start: 26px; font-size: 12px; color: #a4a9b2; white-space: normal; }
+    .nt-sub { display: block; margin-top: 4px; padding-inline: 26px 10px; font-size: 12px; color: #a4a9b2; white-space: normal; }
     .nt-ext { margin-bottom: 20px; font-size: 13px; }
     .nt-ext .nt-chk { display: flex; gap: 6px; align-items: center; color: var(--text); }
     .nt-ext-lbl { margin-top: 12px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -5255,6 +5255,8 @@ window.Restore = {
             || !!f.filament_unknown !== el('nt-fl-unknown').checked);
     }
     function updateGuides() {
+        // (set up: something is sent somewhere. Help, at the top, stays)
+        el('tb-general-guide').style.display = savedState && savedState.enabled && (savedState.destinations || []).length ? 'none' : '';
         const touched = stockTouched();
         el('tb-stock-guide').style.display = touched ? 'none' : '';
         el('tb-stock-link').style.display = touched ? '' : 'none';
@@ -9697,15 +9699,10 @@ window.Restore = {
         loadDest(curDest());
         renderDestNav();
         el('nt-email-preset').onchange = applyPreset;
-        el('nt-email-from').onchange = () => {
-            const from = el('nt-email-from').value.trim();
-            if (from && !el('nt-email-to').value.trim()) el('nt-email-to').value = from;
-        };
         el('nt-email-username').onchange = () => {
             const u = el('nt-email-username').value.trim();
             if (!el('nt-email-from').value.trim() && el('nt-email-preset').value === 'gmail' && u.includes('@')) {
                 el('nt-email-from').value = u;
-                el('nt-email-from').onchange();
             }
         };
         updateEnabled();
@@ -10164,7 +10161,8 @@ window.Restore = {
     async function apiAt(id, path, method, body) {
         if (!id || id === window.PUSHRAKER_PRINTER) return api(path, method, body);
         const headers = body ? { 'Content-Type': 'application/json' } : {};
-        const r = await fetch(`/p/${encodeURIComponent(id)}${path}`, { method: method || 'GET', headers, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+        const r = await fetch(`/p/${encodeURIComponent(id)}${path}`, { method: method || 'GET', headers, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' })
+            .catch(() => { throw new Error(T('save.js1.unreachable')); });
         let d = null;
         try { d = JSON.parse(await r.text()); } catch (e) { d = null; }
         if (r.status === 401) {
@@ -10452,6 +10450,7 @@ window.Restore = {
         // This printer's page as it is, to come back to
         storeDest();
         ctxs[from] = {
+            chanSaid: new Map(live.map(d => [d.id, probs(d).filter(p => CHAN_FIELDS.includes(p.field || ''))])),
             server: savedState, page: collect(false), saved, savedTpl, savedCustoms, opened,
             customs, queued, reminders,
             snap: [...fieldSnap].filter(([c]) => c.isConnected).map(([c, v]) => [nodePath(c), v]).filter(x => x[0]),
@@ -10527,6 +10526,16 @@ window.Restore = {
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });
         // The destinations are every printer's: as they are on the page
         dests = live;
+        // (but what is missing for the printer just opened, its topic or
+        // recipients, is that printer's to say, not the one left)
+        const isChan = p => CHAN_FIELDS.includes(p.field || '');
+        const own = kept ? kept.chanSaid : new Map(((data || {}).destinations || []).map(d => [d.id, probs(d).filter(isChan)]));
+        dests.forEach(d => {
+            const all = probs(d).filter(p => !isChan(p)).concat(own.get(d.id) || []);
+            d.problems = all;
+            d.problem = all.length ? all[0].message : '';
+            d.problem_field = all.length ? all[0].field : '';
+        });
         if (uniKeep) {
             UNIVERSAL_ROWS.forEach(rid => {
                 const r = uniKeep.rows[rid];
@@ -10924,8 +10933,8 @@ window.Restore = {
         markDirty();
         if (!after) afterClose.push(() => goToMissing(mine));
         if (ok && destTouched && !after) afterClose.push(enableAsk);
-        el('pr-status').textContent = ok ? T('save.js2.end.saved') : (lines.some(l => !l.startsWith('!! ')) ? T('save.js2.end.partly') : '');
-        runEnd(ok ? TH('save.js2.run.done') : (lines.some(l => !l.startsWith('!! ')) ? TH('save.js2.run.partly') : TH('save.js2.run.not')), ok);
+        el('pr-status').textContent = ok ? T('save.js2.end.saved') : (lines.some(l => l && !l.startsWith('!! ')) ? T('save.js2.end.partly') : '');
+        runEnd(ok ? TH('save.js2.run.done') : (lines.some(l => l && !l.startsWith('!! ')) ? TH('save.js2.run.partly') : TH('save.js2.run.not')), ok);
         // Other printers saved: read again (their channels' problems show
         // on this page's destination lines and above the buttons)
         if (window.PUSHRAKER_PRINTER) loadOthers();
@@ -13019,7 +13028,7 @@ window.Restore = {
         // (bkSay's places)
         const saidBk = (...texts) => ['bk-status', 'nt-import-said', 'pr-status'].forEach(id => said(id, ...texts));
         if (d) saidBk(T('import.js2.same'));
-        if (d) said('pr-status', T('save.js2.end.saved'), T('save.js2.end.partly'), T('save.js2.discarded'));
+        if (d) said('pr-status', T('save.js2.end.saved'), T('save.js2.end.partly'), T('save.js2.discarded'), T('save.js2.nothing'));
         else if (wasDirty) saidBk(T('import.js2.done'));
         wasDirty = d;
         if (!d) { saidBk(T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }

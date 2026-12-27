@@ -5107,7 +5107,8 @@ async def test_mmus():
             (True, True, "None", "ready"), (False, True, "None", "ready"),
             (False, False, "None", "empty"), (None, None, "None", "empty"),
             (None, None, "Loaded", "ready")):
-        STATE["AFC_lane lane1"].update(status=raw, load=load, prep=prep)
+        c._status["AFC_lane lane1"] = dict(
+            STATE["AFC_lane lane1"], status=raw, load=load, prep=prep)
         out = await c._render_template("{{ mmu.afc.Turtle_1.slots[0].status }}")
         check(f"AFC: load {load}, prep {prep}, status {raw}: {want}",
               out == want, out)

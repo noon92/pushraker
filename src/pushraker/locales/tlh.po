@@ -11828,6 +11828,20 @@ msgctxt "home.general.password.box"
 msgid "Password"
 msgstr "pegh mu'"
 
+#. Standalone, Pushraker's own password, under the box: the last character that was typed is a space, which can't be seen.
+# Machine translated.
+#, fuzzy
+msgctxt "home.general.password.space_end"
+msgid "Password ends with a space"
+msgstr "rInDI' pegh mu', chIm Daq"
+
+#. Standalone, Pushraker's own password, under the box: the first character that was typed is a space, which can't be seen.
+# Machine translated.
+#, fuzzy
+msgctxt "home.general.password.space_start"
+msgid "Password starts with a space"
+msgstr "taghDI' pegh mu', chIm Daq"
+
 #. Standalone, Pushraker › General tab: a button: signs every browser out of Pushraker.
 # Machine translated.
 #, fuzzy
