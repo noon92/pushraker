@@ -352,7 +352,7 @@ class Moonraker:
 
 
 def fill(folder):
-    with open(os.path.join(folder, "timelapse.mp4"), "wb") as f:
+    with open(os.path.join(folder, "timelapse.mp4"), "wb", 0) as f:
         try:
             while True:
                 f.write(b"x" * 4096)
