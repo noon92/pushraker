@@ -1638,7 +1638,7 @@ class Host:
                 return web.json_response({"error": {
                     "message": i18n.t("srv.host.door.site")}}, status=403)
         if OPEN.match(request.path) and not hook and \
-                request.method not in door.READS and (
+                request.can_read_body and (
                     request.content_length is None
                     or request.content_length > OPEN_BODY):
             return web.json_response({"error": {

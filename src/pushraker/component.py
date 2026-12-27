@@ -7970,10 +7970,17 @@ class PushNotifications:
             loop = asyncio.get_running_loop()
             args = (self._render_in_zone, text, ctx, tz, loop,
                     threading.get_ident())
-            # (the tests' stand-in runs work in place, in a set order)
-            work = loop.run_in_executor(RENDER_POOL, *args) \
-                if lowprio.USE_POOL else self.eventloop.run_in_thread(*args)
-            return await asyncio.wait_for(work, TEMPLATE_TIMEOUT)
+            for again in (True, False):
+                # (the tests' stand-in runs work in place, in a set order)
+                work = loop.run_in_executor(RENDER_POOL, *args) \
+                    if lowprio.USE_POOL else \
+                    self.eventloop.run_in_thread(*args)
+                try:
+                    return await asyncio.wait_for(work, TEMPLATE_TIMEOUT)
+                except jj.TemplateMemory:
+                    if not again:
+                        raise
+            raise AssertionError    # (never here)
         except asyncio.TimeoutError:
             raise jj.TemplateBusy(
                 f"wasn't done in {TEMPLATE_TIMEOUT:.0f} seconds (this "

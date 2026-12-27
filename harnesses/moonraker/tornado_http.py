@@ -463,7 +463,15 @@ def let_go(conn: Any) -> None:
     async def rest() -> None:
         while await conn.read_message() is not None:
             pass
-    asyncio.ensure_future(rest())
+    # (its end goes to one reader only: not to this one, if another reads)
+    asyncio.ensure_future(asyncio.wait({asyncio.ensure_future(rest())},
+                                       timeout=10)).add_done_callback(_over)
+
+
+def _over(waited: "asyncio.Future[Any]") -> None:
+    if not waited.cancelled():
+        for task in waited.result()[1]:
+            task.cancel()
 
 
 def _close_unwanted(coming: "asyncio.Future[Any]") -> None:

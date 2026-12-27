@@ -126,13 +126,11 @@ def _limited(mqtt: Any, most: int) -> Any:
     """paho's client, one that hangs up on a message announced as longer than
     `most`: it gathers up to 256 MB before anybody sees it."""
     class Client(mqtt.Client):      # type: ignore[misc]
-        def _packet_read(self) -> Any:
-            rc = super()._packet_read()
-            coming = getattr(self, "_in_packet", None)
-            if isinstance(coming, dict) and \
-                    (coming.get("remaining_length") or 0) > most:
-                return mqtt.MQTT_ERR_PROTOCOL
-            return rc
+        def _sock_recv(self, size: int) -> Any:
+            # (it asks for all that is left of the message)
+            if size > most:
+                raise ConnectionError("the message is too large")
+            return super()._sock_recv(size)
     return Client
 
 
@@ -394,7 +392,7 @@ class AnycubicClient:
                     # (again: before Python 3.12 a cancel can get lost
                     # in asyncio.wait_for, and this waited for ever)
                     self._task.cancel()
-                    await asyncio.wait({self._task}, timeout=1)
+                    await asyncio.wait({self._task}, timeout=5)
                 await self._task
             except BaseException:
                 pass

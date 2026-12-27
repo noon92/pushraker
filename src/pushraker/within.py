@@ -15,6 +15,7 @@ import http.client
 import socket
 import ssl
 import threading
+import time
 import urllib.request
 import weakref
 from typing import Any, Iterator, Optional
@@ -39,6 +40,7 @@ class Limit:
         self._lock = threading.Lock()
         self._timer = threading.Timer(seconds, self._cut)
         self._timer.daemon = True
+        self._end = time.monotonic() + seconds
 
     def __enter__(self) -> "Limit":
         self._timer.start()
@@ -70,6 +72,8 @@ class Limit:
                 self._shut()
 
     def sooner(self, seconds: float) -> None:
+        if time.monotonic() + seconds >= self._end:
+            return
         self._timer.cancel()
         self._timer = threading.Timer(seconds, self._cut)
         self._timer.daemon = True

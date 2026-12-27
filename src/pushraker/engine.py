@@ -1769,6 +1769,11 @@ class TemplateBusy(TemplateError):
     not the template's (so nothing is held against the template)."""
 
 
+class TemplateMemory(TemplateError):
+    """The memory in use grew too much during a render. Nobody can say that
+    it was the template: rendered once more before it is held against it."""
+
+
 def _deadline_tracer() -> Callable[..., Any]:
     """A trace function stopping the template's own code (its lines, not
     the Python it calls) once the render's deadline passes (charge()
@@ -1782,7 +1787,7 @@ def _deadline_tracer() -> Callable[..., Any]:
             lines += 1
             if before and lines % LINES_LOOK == 0 and \
                     _memory() - before > GROWTH_MAX:
-                raise _limit(i18n.t("srv.tmpl.memory"))
+                raise TemplateMemory(i18n.t("srv.tmpl.memory"))
         return line
 
     def call(frame: Any, event: str, _arg: Any) -> Any:

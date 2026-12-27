@@ -289,6 +289,16 @@ async def test_own_login():
                   r.status == 413 and time.monotonic() - t0 < 2,
                   (r.status, time.monotonic() - t0))
 
+            if path != "/login":
+                r = await client.get(path.replace("mute_press", "mute_print"),
+                                     data=body, headers={
+                                         "Content-Type": "application/json"})
+                check("...with a GET too", r.status == 413, r.status)
+                r = await client.post(path + "?key=made-up", headers={
+                    "Content-Length": "0"})
+                check("...one with nothing in it is answered",
+                      r.status not in (413, 500), r.status)
+
             async def pieces():
                 yield body
             r = await client.post(path, data=pieces())
