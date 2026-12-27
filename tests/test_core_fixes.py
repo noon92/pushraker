@@ -776,7 +776,7 @@ async def test_hook_texts():
     with patched(pn.i18n, t=t):
         said = [await refused(c._ep_hooks(Request("POST", a))) for a in (
             {"add": "a/b"}, {"add": "Home"}, {"add": "home"}, {})]
-    check("English as it was", "A name of letters" in said[0]
+    check("English as it was", "A name that starts with a letter" in said[0]
           and said[1] == "" and "There is already one named home" in said[2]
           and "Nothing to do" in said[3], said)
     check("...from the language file", {
