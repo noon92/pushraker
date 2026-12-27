@@ -5,6 +5,8 @@
 This guide explains how to set up Pushraker after
 [installing](installation.md) it, and where to find everything else.
 
+**This is easier than it looks, I swear.**
+
 ## In this guide
 
 - **Start here**
