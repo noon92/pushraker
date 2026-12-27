@@ -63,6 +63,8 @@ jobs:
           ls wheel
       - name: Build the plugin
         run: |
+          # (the test renders Zmod's hooks)
+          pip install --quiet jinja2
           python tests/test_packaging.py
           python install/plugin/build.py --wheel wheel/pushraker-*.whl --out plugin \
             --origin "https://github.com/$PLUGIN_REPO.git"
