@@ -409,12 +409,6 @@ RX_ADDRESS = re.compile(r"([A-Za-z0-9][A-Za-z0-9_+.-]{0,30})://\S{0,3000}")
 # for them
 LOCAL = frozenset(("dbus", "kde", "qt", "glib", "gnome", "macosx",
                    "windows", "syslog", "blink1"))
-def forget() -> None:
-    """What was worked out and can be again (low RAM mode)."""
-    _english.cache_clear()
-    _address_problem.cache_clear()
-
-
 # In a file whose kinds can't be read from its text (applite.index)
 UNLISTED = frozenset(("kodi", "kodis", "xbmc", "xbmcs"))
 

@@ -51,7 +51,7 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Set, Tuple)
 
-from . import __version__, diskroom, i18n, lowram, putback, versions, wholefile
+from . import __version__, diskroom, i18n, putback, versions, wholefile
 from .versions import newer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -815,7 +815,6 @@ class Registry:
             raise RuntimeError(i18n.t(NO_FOLDER))
         # (nothing downloaded to a disk that is almost full)
         diskroom.need(self.install_dir)
-        lowram.need()
         folder = KINDS[entry["kind"]]
         for name in entry.get("files") or {}:
             # From a downloaded list: never outside its folder
@@ -1252,7 +1251,6 @@ class Registry:
         src = f"https://codeload.github.com/{owner}/{repo}/tar.gz/{ref}"
         opener = opener or self.opener or urllib.request.urlopen
         diskroom.need(self.install_dir or "")
-        lowram.need()
         try:
             with opener(src, timeout=TIMEOUT) as r:
                 blob = r.read(MAX_REPO_BYTES + 1)
@@ -1271,7 +1269,6 @@ class Registry:
         plugin.json at its root or one folder down). A printer's
         connector never comes this way. At the user's own risk."""
         diskroom.need(self.install_dir or "")
-        lowram.need()
         if len(blob) > MAX_REPO_BYTES:
             raise RuntimeError(i18n.t("srv.ext.file_big"))
         if not blob.startswith(b"PK"):
