@@ -183,7 +183,7 @@ Apprise 1.2.x works, with two quirks pushraker handles (§8). Verify with `check
 
 | Found | Then |
 |---|---|
-| the vendor's default hostname carries the model ("Creality Hi-A1B2") | profile `model()`: parse it |
+| the vendor's default hostname carries the model ("Creality Hi-12AB") | profile `model()`: parse it |
 | renamed printers keep a model code in a vendor file | a short code → name table, only codes seen first-hand |
 | neither | `model_name`, else the profile name |
 
@@ -431,5 +431,5 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | Camera | USB UVC camera encoding H.264; `cam_app` sends every frame to up to 6 clients of `/var/run/h264_uds`; live page on `:8000` (WebRTC) | `snapshot()` reads one keyframe from the socket (≤ 2.5 s), decodes with the firmware's ffmpeg; fallback: Creality's `capture`, with its timelapse file restored unless that would cut Creality's own frame; stream `":8000/"` for Live Camera |
 | Calibrations | `START_PRINT` meshes the bed on Fluidd-started prints | generic pre-print watch |
 | Web UI | Fluidd on 4408; port 80 is Creality's own service (404 at `/`) | `web_page = "http://{host}:4408/"` |
-| Model | hostname "Creality Hi-A1B2"; model code in `system_config.json` | `model()` |
+| Model | hostname "Creality Hi-12AB"; model code in `system_config.json` | `model()` |
 | Hooks | no print hooks | *Print complete* / *Cancelled* from the job event |
