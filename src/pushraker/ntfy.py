@@ -79,7 +79,10 @@ def request(meta: Dict[str, Any], body: str, title: str,
     if qsd.get("token"):
         headers["Authorization"] = f"Bearer {qsd['token']}"
     elif qsd.get("user"):
-        pair = f"{qsd['user']}:{qsd.get('pass', '')}".encode("utf-8")
+        word = qsd.get("pass", "")
+        if qsd.get("quoted") == "pass":
+            word = word[1:-1]
+        pair = f"{qsd['user']}:{word}".encode("utf-8")
         headers["Authorization"] = "Basic " + \
             base64.b64encode(pair).decode("ascii")
     path = _attachment(attach)

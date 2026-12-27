@@ -157,7 +157,7 @@ starts or Pushraker restarts.
 | `job.queue.time` | duration | `4h 03m` | The printing time remaining in the queue: how long all the waiting prints take together, as their slicers estimated it. The print that is running isn't included. Empty when none are waiting. |
 | `job.state` |  | `printing` | What the printer is doing with the print: standby (nothing started), printing, paused, complete, cancelled or error. It stays complete until the next print starts. |
 | `job.time.elapsed` | duration | `18h 51m` | How long the printer has been printing. Pauses don't count. |
-| `job.time.estimated` | duration |  | How long the whole print takes, as the slicer estimated it. Empty when the slicer doesn't say. |
+| `job.time.estimated` | duration | `46h 03m` | How long the whole print takes, as the slicer estimated it. Empty when the slicer doesn't say. |
 | `job.time.eta` | time |  | The time the print should finish. Tomorrow's times start with +1d. Before printing begins, the printer's preparation is included. Empty when no time zone is known: choose one under Time zone on the printer's General tab. |
 | `job.time.first_layer` | duration | `16m` | Roughly how long until the first layer starts. Empty once it is printing. Also empty when the length of one of the chosen calibrations isn't known. Has data on: the Snapmaker U1. |
 | `job.time.prep` | duration | `16m` | Roughly how long the printer still needs to heat up, home and calibrate before it starts printing. Empty once it is printing. Has data on: the Snapmaker U1, the Creality Hi. |

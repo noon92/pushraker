@@ -422,6 +422,18 @@ def run_settings_tests():
           and "-k=1" in wurl and ":event=complete" in wurl
           and ":printer=U1" in wurl and ":web_ui=http%3A%2F%2Fu1%2F" in wurl,
           wurl)
+    for rid, name in (("progress_25", "progress_a"),
+                      ("progress_50", "progress_b"),
+                      ("progress_75", "progress_c"),
+                      ("custom_progress_25", "custom_progress_25")):
+        check(f"webhook: {rid} is {name}", f":event={name}&" in
+              st.webhook_url(P(w, "webhook"), rid, ENV) + "&")
+    bare = st.Env(no_web_page=True)
+    check("a printer without a web page: no Web UI button, unless somebody "
+          "entered an address", "web_ui" not in st.webhook_url(
+              P(w, "webhook"), "complete", bare)
+          and "web_ui" in st.webhook_url(P(dict(w, buttons=dict(
+              w["buttons"], urls={"ui": ":81/"})), "webhook"), "complete", bare))
     check("webhook is added alongside the push service",
           wopts["complete"].startswith("snapshot, ntfys://")
           and wopts["complete_webhook"].startswith("snapshot, jsons://"))
@@ -4060,19 +4072,22 @@ def run_review_25dec_tests():
             mail, hook]}, s, ENV)
         store.save(mem)
         got = store.load()
-        check("a token or password with a space pasted after it: the same "
-              "before and after a restart",
+        check("a token with a space pasted after it: without it. A password: "
+              "as it was typed, and the same after a restart",
               s["destinations"][0]["secret"] == "tk_abc"
-              and s["destinations"][1]["email_password"] == "p w"
+              and s["destinations"][1]["email_password"] == "p w "
               and s["destinations"][2]["webhook_url"] == hook["webhook_url"]
-              and mem["destinations"][0]["secret"] == "pa ss"
+              and mem["destinations"][0]["secret"] == "pa ss "
               == got["destinations"][0]["secret"]
               and not mem["destinations"][0].get("problem"),
               (s["destinations"], mem["destinations"][0]))
+        store.save(s)
+        check("...an email account's too", store.load()["destinations"][1][
+            "email_password"] == "p w ")
         s = st.validate({"destinations": [dict(push, secret="  "), mail,
                                           hook]}, got, ENV)
         check("...only spaces: the one stored stays",
-              s["destinations"][0]["secret"] == "pa ss",
+              s["destinations"][0]["secret"] == "pa ss ",
               s["destinations"][0])
 
         check("a new password beside a mail server that can't be kept: "

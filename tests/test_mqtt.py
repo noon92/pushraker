@@ -131,6 +131,30 @@ def test_settings():
           not got.get("problem") and not got["secret"], got)
     check("...as it was: its password stays", saved()["secret"]
           == "let-me-in")
+    # An encrypted address that no longer is
+    old = saved(service_server="mqtts://h1:8883", secret="let-me-in")
+    check("entered for mqtts://: kept there", old["secret"] == "let-me-in"
+          and saved(service_server="mqtts://h1")["secret"] == "let-me-in",
+          old)
+    for typed in ("mqtt://h1", "h1", "mqtt://h1:1883"):
+        got = saved(service_server=typed)
+        check(f"...{typed}: asked for again, never sent unencrypted",
+              not got["secret"] and got["problem_field"] == "secret"
+              and "no longer encrypted" in got["problem"], got)
+    got = saved(service_server="mqtt://h1", secret="let-me-in")
+    check("...entered again: used", got["secret"] == "let-me-in"
+          and not got.get("problem"), got)
+    old = got
+    got = saved(service_server="mqtts://h1")
+    check("from mqtt:// to mqtts://: kept", got["secret"] == "let-me-in",
+          got)
+    old = dest("mqtts://h1", secret_for="mqtt|h1|encrypted")
+    kept = dict(old, service_server="mqtt://h1:1883")
+    st._check_scopes(kept)
+    check("...changed by hand in the file: dropped too", not kept["secret"]
+          and old["secret"], kept)
+    check("a user name without its password (a restored one) is said",
+          problem(dest("h", secret=""))[0][1] == "secret")
     d = services.describe()["mqtt"]
     check("its form: broker, user name, password; the last two optional",
           [(f["key"], f["optional"]) for f in d["fields"]] == [
@@ -201,6 +225,11 @@ def test_send():
     check("a picture too large: the message without it", ok
           and len(b.messages) == n + 1
           and json.loads(b.messages[-1][1])["picture"] is None)
+    b2 = mqtt_broker.Broker(password=" let me in  ")
+    ok, why = go(dest(b2.address, secret=" let me in  "))
+    check("a password with spaces at its ends arrives as it was typed", ok
+          and b2.logins == [("ha", " let me in  ")], (b2.logins, why))
+    b2.stop()
     ok, why = go(dest(b.address, secret="wrong"))
     check("a wrong password: said, and not tried again", not ok
           and why == i18n.t(services.CAUSES["login"], i18n.ENGLISH)

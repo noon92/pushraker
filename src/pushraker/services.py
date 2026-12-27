@@ -197,6 +197,9 @@ def row_url(s: Dict[str, Any], priority: str,
     q = {"at": at, "key": s["secret"], "to": s["service_channel"],
          "who": s["service_user"], "mention": s["service_mention"],
          "prio": priority, "group": s.get("name") or ""}
+    if q["key"] != q["key"].strip():
+        # (Apprise takes the spaces off a value's ends)
+        q["key"], q["quoted"] = f'"{q["key"]}"', "key"
     url = f"{SCHEMA}://{urlparse(at).netloc}/{t}?" + "&".join(
         f"{k}={quote(str(v), safe='')}" for k, v in q.items() if v)
     return with_buttons(url, items)
@@ -391,6 +394,9 @@ def problems(v: Dict[str, Any], server_ok: Callable[[str], bool]
                 out.append((i18n.t("srv.svc.bad.login"), key))
         if v["secret"] and not v["service_user"]:
             out.append((i18n.t("srv.svc.bad.login.user"), "service_user"))
+        if v["service_user"] and not v["secret"]:
+            # (one restored from a backup: a backup has no passwords)
+            out.append((i18n.t("srv.svc.bad.login.password"), "secret"))
     elif t in SERVERS and not (t in PUBLIC and not v["service_server"]) \
             and not server_ok(v["service_server"]):
         out.append((i18n.t("srv.svc.bad.server", service=label,

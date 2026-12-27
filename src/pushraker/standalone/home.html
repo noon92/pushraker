@@ -113,6 +113,7 @@
 <body>
 <div class="container">
 <h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">[[t:home.head.help]]</a><span id="ver"></span></small></h1>
+<div class="up-banner" id="hm-up-banner" role="status" hidden><span id="hm-up-banner-text"></span><button type="button" class="up-banner-x" id="hm-up-banner-x" aria-label="[[t:home.banner.close]]">✕</button></div>
 <div class="card">
 <div class="nt">
 <div class="tb-shell">
@@ -763,7 +764,11 @@ function nav() {
             `<div class="tb-acc"><a class="tb-acc-head" data-go href="/p/${encodeURIComponent(p.id)}/">${esc(p.name)}</a></div>`).join('');
     el('hm-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
     if (el('hm-dest-head')) el('hm-dest-head').onclick = e => { e.preventDefault(); e.target.parentNode.classList.toggle('open'); };
-    n.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+    n.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.onclick = () => {
+        showTab(b.dataset.tab);
+        if (b.dataset.tab === 'hm-info') upGlow();
+    });
+    upArrow();
     if (el('hm-nav-add')) el('hm-nav-add').onclick = () => showTab('printers');
     let first = on ? on.dataset.tab : 'printers';
     // The last tab this browser used, once there's a printer: with none,
@@ -788,7 +793,35 @@ const UP_TEXT = {firmware: T('home.updates.how.firmware'), source: T('home.updat
 async function upCall(body) {
     return body ? api('/api/selfupdate', 'POST', body) : api('/api/selfupdate');
 }
+// As the printer page's upBanner and upArrow (this page has no printer yet)
+let upNewer = false;
+function upArrow() {
+    const t = document.querySelector('.tb-tab[data-tab="hm-info"]'), was = t && t.querySelector('.tb-new');
+    if (was && !upNewer) was.remove();
+    if (!t || !upNewer || was) return;
+    t.insertAdjacentHTML('afterbegin', `<span class="tb-new" role="img" aria-label="${TH('home.nav.update_available')}" title="${TH('home.nav.update_available')}"><svg viewBox="2 1 12 14" aria-hidden="true"><path d="M8 13.6V2.6M3.4 7L8 2.4L12.6 7"/></svg></span>`);
+}
+function upGlow() {
+    if (upNewer) pulse(el(el('hm-up-go').hidden ? 'hm-up-check' : 'hm-up-go'));
+}
+function upBanner(d) {
+    upNewer = !!(d.newer && d.latest);
+    upArrow();
+    const b = el('hm-up-banner');
+    if (!upNewer || d.closed === d.latest) { b.hidden = true; return; }
+    const v = {version: d.latest, date: d.date};
+    const said = d.security ? (d.date ? T('home.banner.security_dated', v) : T('home.banner.security', v))
+        : d.date ? T('home.banner.new_dated', v) : T('home.banner.new', v);
+    el('hm-up-banner-text').innerHTML = `${esc(said)} <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">${TH('home.banner.whats_new')}</a> · <a href="#" id="hm-up-banner-go">${TH('home.banner.update')}</a>`;
+    el('hm-up-banner-go').onclick = e => { e.preventDefault(); showTab('hm-info'); upShow(d, true); upGlow(); };
+    el('hm-up-banner-x').onclick = () => {
+        b.hidden = true;
+        upCall({action: 'close', version: d.latest}).catch(() => { /* hidden here anyway */ });
+    };
+    b.hidden = false;
+}
 function upShow(d, checked) {
+    upBanner(d);
     const t = el('hm-up-text'), st = el('hm-up-status');
     el('hm-info-ver').textContent = d.version || '';
     st.classList.remove('bk-red');
@@ -811,6 +844,7 @@ async function upLoad() {
     if (EMBED || upBusy) return;
     try { upShow(await upCall(), false); } catch (e) { /* shown on Check */ }
 }
+if (!EMBED) upLoad();
 if (!EMBED) el('hm-up-check').onclick = async () => {
     const st = el('hm-up-status');
     st.classList.remove('bk-red'); st.textContent = T('home.updates.checking');

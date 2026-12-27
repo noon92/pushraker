@@ -117,11 +117,12 @@
    "connector": "bambu",
    "description": "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on.",
    "files": {
-    "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
+    "LICENSE-ha-bambulab.txt": "16e1b2998d4f5ec43e95ad531e479f60efb76e9aeba71d5da39a9618cf5f2c77",
+    "NOTICE.md": "e30e69adb558ee88470ac50ac300cef87445fbcf76b6b32008f6799e0d190a8a",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
     "client.py": "587c23d7b21951d2cfcc194e9366a8780b6d62321669c1621d236e599735e8f8",
     "diagnostics.py": "0b65173e3704a91ed06300f4f91be9c898a3f7ccd3466e11cdd1ebea1b2e2b5a",
-    "harness.json": "d90164cd22602deb97f8fccd064866c059cafc97413b8a613808bbf01bfd648f",
+    "harness.json": "48ea1057d2a854b0d62fe2c497833e184230f293212b111fbdf29192109ef72b",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
@@ -134,7 +135,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 309866,
+   "size": 311938,
    "standalone_requires": [
     {
      "import": "paho",
@@ -146,7 +147,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.8.5"
+   "version": "1.8.6"
   },
   {
    "connector": "bambu",
@@ -405,14 +406,14 @@
    "connector": "elegoo",
    "description": "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on.",
    "files": {
-    "NOTICE.md": "4b4bf72d7e2fbcb1f4b793a093a06e0bc0dea141dd384f2cc8f82e9a04bfa4dc",
+    "NOTICE.md": "c39fad07796f075679bd89f5180249e8db53a3907eb9994ea6b9f773a2f101cd",
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "72b5eee28a08e12cc652677a0a2b0bccedd09cc97eaf8dcb3421b11da350d995",
     "camera.py": "dbe0ea015e70f8b0376b828152b5b023e484fb95bd9fb96d2ba1670850d86cfc",
     "cc2.py": "2fa34a14d80024e65ec904909a862efd13faf5a04186bc08f6f9cf9f1b2e2e1d",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "88ffbff801cb38c91e4c77428baabee92633a3cedf6c8cd418dfc6a0b7a77620",
+    "harness.json": "2800802c13484f18bb14f7c8ae70afe616b832809da7fdba9e2f9682f462da90",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "5103f525c34a81153715fea6f3594679efcf0926d6b8422315d650898f8b7c59",
     "sdcp.py": "fcacd3c62163ff81f88443fc64dc48225bda8e186a03e86ab28d1165e07741d5",
@@ -422,14 +423,14 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 155775,
+   "size": 156557,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.8"
+   "version": "1.1.9"
   },
   {
    "connector": "elegoo",
@@ -610,11 +611,11 @@
    "connector": "marlin",
    "description": "Printers that run Marlin, through OctoPrint: the connector the Marlin printer harnesses run on.",
    "files": {
-    "NOTICE.md": "ac3ce572aa3f434134c6c201d92de817ee2b4b1b3819b1b51f4175245f324cba",
+    "NOTICE.md": "b97828df364bcc2fc42ac9e22942770ab4f9ebc0f4820d30e03a37f44bc4f779",
     "__init__.py": "d0c7073e9b20d8d92e30f64a4217fb3cd92e6e50d121aa4bc424d993168c14d0",
     "base.py": "8890148ac2024285a00017b7ca26efe5779273e9b5d44082d1b72c1464c87aa6",
     "diagnostics.py": "7b8ba32d095c35f5d24bdad2d2bd64ec5634fb38aa55128c4595bb3735306364",
-    "harness.json": "cea1ec1fa417b9977f8354a0c0802bdd8611422d07416ab488191dbc5b403ba9",
+    "harness.json": "34f528d8f458a3ef25d6cbb1cc18838181e02b47241dc16a6a635e0039dde642",
     "lines.py": "34e61c0e9f1b3bb564130ecb560e196061704091d640fcacd8a297e6d10eaf16",
     "locales/tlh.po": "70822c386b5f7c75aaab0ba0f6cc51cd3915c4bdba44a527aec334cdfee21f17",
     "moonraker.py": "912940248b9d0b7bdfe5c35c6ce16da598013e4d92257c848e9e428d8aa802ea",
@@ -626,13 +627,13 @@
    "kind": "harness",
    "name": "Marlin",
    "rows": [],
-   "size": 124032,
+   "size": 124765,
    "translations": {
     "tlh": {
      "marlin.manifest.description": "Marlin lo'bogh chenmoHwI'mey, OctoPrint lo'taHvIS: rarwI', Marlin harnessmey lo'bogh."
     }
    },
-   "version": "1.0.5"
+   "version": "1.0.6"
   },
   {
    "connector": "marlin",
@@ -703,11 +704,11 @@
    "connector": "prusa",
    "description": "Prusa's printers, over PrusaLink on your own network: the connector the Prusa harnesses run on.",
    "files": {
-    "NOTICE.md": "5a692580bd44ecfa1af36a7b06d33ee6784941a578068ad127b720b6ba98a172",
+    "NOTICE.md": "19db289c3dca454f90ae4d792be763dee60fb72e9941df56313adb9716bef8c2",
     "__init__.py": "1eacd6efc3f24053a959f3d104f0c2930d3b00fcf64ec0eb4ba86156bce9bed9",
     "client.py": "f8409ec006e4e8eca7fbc234d4a3f63f20c5118b021be0d93c06cf4eb4120f66",
     "diagnostics.py": "27cecc56da8de5d8f00e7c0f330f2763547bb4bb186c8b8b2ef29107db7ef967",
-    "harness.json": "c1f10d804b42577c76432a0126ad3f6dc3e470e1c56c6d460a05b477e1445a75",
+    "harness.json": "d9872e09119550f2deab827b8baacdfceaba0e5f7e59170a3c3c4eea9bc04d61",
     "moonraker.py": "0fc59a5860fd071a5bc5390accd287b4ffdcf30b1cf123721cce97c868adc296",
     "printer.py": "fc97fb958f8dab8c39d5a333d1bf1c847a2bdd19b171557249993b6fc684aaee",
     "protocol.py": "8fcfd89a118010bcf3c68843fae65de248af2e5a8d720ca4f80e49c57f6a7816",
@@ -717,8 +718,8 @@
    "kind": "harness",
    "name": "Prusa",
    "rows": [],
-   "size": 63148,
-   "version": "1.0.3"
+   "size": 63184,
+   "version": "1.0.4"
   },
   {
    "connector": "prusa",
@@ -1087,9 +1088,10 @@
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
+    "LICENSES.txt": "28d606a6e718d6ec356f247a06b986993a442dca26c72ae13bdae0bdbbdd899f",
     "__init__.py": "4f58cad9e9adf59b54a3a0820d7989de034babdfaa191daa4a9a7f851079966c",
     "locales/tlh.po": "34d8481018c8f03e7217a8c1eb7f0a61b0cb03a0031cd1c835bb4a4d94bdf195",
-    "plugin.json": "5feeeed32f5c3908f23a75165e17466e4aba3fb2e68132fe812dc4d63501876c"
+    "plugin.json": "fa13dcca0b15eb1b8f815c48cc9b36e8c3e67c2456ec51cdac8859f277f91e90"
    },
    "global": true,
    "id": "ffmpeg",
@@ -1102,7 +1104,7 @@
    "name": "FFmpeg",
    "release": "ffmpeg-7.1.1-3",
    "rows": [],
-   "size": 26462,
+   "size": 82509,
    "translations": {
     "tlh": {
      "ffmpeg.manifest.description": "RTSP neH nobbogh mIllogh qonwI'meyvo' mIlloghmey, DaH vIHbogh mIlloghmey je (Bambu Lab X1, H2, P2, latlh je). Hoch chenmoHwI'vaD wa' yap."
@@ -1110,7 +1112,7 @@
    },
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.2.12"
+   "version": "1.2.13"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",

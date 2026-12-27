@@ -736,7 +736,9 @@ address, as an HTTP POST request with JSON data. For example:
 
 - `type` is `info`, `success`, `warning` or `failure`.
 - `event` says which notification was sent: `started`, `paused`,
-  `complete`, `error` and so on. A notification sent with **Send Test**
+  `complete`, `error` and so on. **Progress** has three marks, which are
+  25, 50 and 75 % until you change them: `progress_a` is the first,
+  `progress_b` the second and `progress_c` the third. A notification sent with **Send Test**
   has `test`. One sent with **Test** in its editor has its own name,
   as the notification it is a test of.
 - `attachments` holds the notification's picture, encoded as base64.

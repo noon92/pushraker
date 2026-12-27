@@ -2759,6 +2759,20 @@ msgctxt "dest.js2.email.password.saved"
 msgid "Saved (leave empty to keep)"
 msgstr "pollu'ta' (chImchugh, pollu'taH)"
 
+#. A destination's tab, under the password that was just typed: its last character is a space, which can't be seen.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.password.space_end"
+msgid "Password ends with a space"
+msgstr "rInDI' pegh mu', chIm Daq"
+
+#. A destination's tab, under the password that was just typed: its first character is a space, which can't be seen.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.password.space_start"
+msgid "Password starts with a space"
+msgstr "taghDI' pegh mu', chIm Daq"
+
 #. A box asked before using the public ntfy server. Random is a button's name.
 # Machine translated.
 #, fuzzy
@@ -2942,8 +2956,8 @@ msgctxt "dest.js2.missing.email.port"
 msgid "Enter the port (1 to 65535)."
 msgstr "lojmIt mI' yIghItlh (rav 1, 'aqroS 65535)."
 
-# Machine translated.
 #. In red: what an Email destination still needs.
+# Machine translated.
 #, fuzzy
 msgctxt "dest.js2.missing.email.user"
 msgid "Enter email username."
@@ -2955,6 +2969,13 @@ msgstr "QIn pong yIghItlh."
 msgctxt "dest.js2.missing.email.password"
 msgid "Enter email password."
 msgstr "De'wI' QIn pegh mu' yIghItlh."
+
+#. A destination's tab, in red under Password (MQTT): there is a user name and no password.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.missing.mqtt.password"
+msgid "Enter the password that belongs to the user name."
+msgstr "lo'wI' pong pegh mu' yIghItlh."
 
 #. In red: what an Email destination still needs. From is a box's label.
 # Machine translated.
@@ -12915,6 +12936,62 @@ msgctxt "home.updates.new.link"
 msgid "What's new"
 msgstr "choHmey chu'"
 
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker. {version}: the version.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.new"
+msgid "Pushraker {version} is available."
+msgstr "Pushraker {version} tu'lu'."
+
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker. {version}: the version. {date}: the day it came out.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.new_dated"
+msgid "Pushraker {version} is available ({date})."
+msgstr "Pushraker {version} tu'lu' ({date})."
+
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker that closes a security hole. {version}: the version.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.security"
+msgid "⚠️ Security update: Pushraker {version} is available."
+msgstr "⚠️ Hung chu'moHghach: Pushraker {version} tu'lu'."
+
+#. Standalone's page before the first printer is added, the banner at its top: a newer version of Pushraker that closes a security hole. {version}: the version. {date}: the day it came out.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.security_dated"
+msgid "⚠️ Security update: Pushraker {version} is available ({date})."
+msgstr "⚠️ Hung chu'moHghach: Pushraker {version} tu'lu' ({date})."
+
+#. Standalone's page before the first printer is added, the banner at its top: a link to what changed.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.whats_new"
+msgid "What's new"
+msgstr "choHmey chu'"
+
+#. Standalone's page before the first printer is added, the banner at its top: a link to the Updates part of About.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.update"
+msgid "Update"
+msgstr "yIchu'moH"
+
+#. Standalone's page before the first printer is added, the banner at its top: its close button (✕), read out by screen readers.
+# Machine translated.
+#, fuzzy
+msgctxt "home.banner.close"
+msgid "Close"
+msgstr "yISoQmoH"
+
+#. A tooltip, and read out by screen readers: the arrow beside About in the menu of standalone's page before the first printer is added.
+# Machine translated.
+#, fuzzy
+msgctxt "home.nav.update_available"
+msgid "Update available"
+msgstr "chu'wI' tu'lu'"
+
 #. Standalone, Pushraker › About tab: a button. {version} is the newer version's number.
 # Machine translated.
 #, fuzzy
@@ -18549,6 +18626,13 @@ msgctxt "srv.set.dest.secret_other"
 msgid "The server changed. Enter its token or password."
 msgstr "choHpu' ngeHwI'. ngoqDaj pegh mu'Daj ghap yIghItlh."
 
+#. In red under an MQTT destination's password: its server's address was mqtts:// and is now mqtt://.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.dest.secret_clear"
+msgid "The connection is no longer encrypted. Enter the password again."
+msgstr "DaH So'be'lu'. pegh mu' yIghItlhqa'."
+
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.
 #, fuzzy
@@ -18794,15 +18878,15 @@ msgctxt "srv.set.mail.password_other"
 msgid "The saved email password was entered for another server or account. Enter it again."
 msgstr "latlh turwI'vaD pagh latlh lo'wI'vaD De'wI' QIn pegh mu' pollu'bogh ghItlhlu'pu'. yIghItlhqa'."
 
-# Machine translated.
 #. An Email destination that uses Gmail, for example.
+# Machine translated.
 #, fuzzy
 msgctxt "srv.set.mail.user_missing"
 msgid "Email username is missing"
 msgstr "QIn pong Dach"
 
-# Machine translated.
 #. The name of the Do not disturb that a new install has, turned off. The user can change it.
+# Machine translated.
 #, fuzzy
 msgctxt "srv.set.dnd.first"
 msgid "Do not disturb for 8 hours"
@@ -28664,6 +28748,13 @@ msgstr "pong ngoq ghap lughbe'."
 msgctxt "srv.svc.bad.login.user"
 msgid "Enter the user name that the password belongs to."
 msgstr "ngoq pong yIghItlh."
+
+#. In red, when an MQTT destination has a user name and no password.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.login.password"
+msgid "Enter the password that belongs to the user name."
+msgstr "lo'wI' pong pegh mu' yIghItlh."
 
 #. In red, when an MQTT topic is wrong. + and # are characters.
 # Machine translated.

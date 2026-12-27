@@ -1487,8 +1487,12 @@ class Env:
                  fault_codes: Optional[Dict[str, str]] = None,
                  own_spools: bool = False,
                  spool_notes: Optional[Dict[str, str]] = None,
-                 known: bool = True, chamber: str = "") -> None:
+                 known: bool = True, chamber: str = "",
+                 no_web_page: bool = False) -> None:
         self.known = known
+        # The printer is known to have no web page of its own, nor its
+        # maker's app to open: there is no Web UI button
+        self.no_web_page = no_web_page
         self.chamber = chamber
         # The printer itself knows what is left on its spools (a Bambu Lab
         # printer's AMS), and what its two notifications need, for their
@@ -2577,9 +2581,27 @@ def parse_legacy(sec: Any) -> Dict[str, Any]:
     return out
 
 
+# Beside a password in pushraker.secrets: how many spaces it begins and ends
+# with (an older Pushraker passes over it)
+SPACES = "_spaces"
+RX_SPACES = re.compile(r"(\d{1,3}),(\d{1,3})")
+
+
+def is_password(dtype: str, key: str, auth: Any = "") -> bool:
+    """A password somebody chose; the others are tokens and addresses."""
+    return key == "email_password" or key == "secret" and (
+        dtype == "mqtt" or dtype == "ntfy" and auth == "basic")
+
+
 def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
     """A destination's lines in pushraker.secrets: <id>.<secret>."""
     out = {f"{d['id']}.{k}": d[k] for k in SECRET_FIELDS if d.get(k)}
+    for k in SECRET_FIELDS:
+        v = d.get(k) or ""
+        if v != v.strip():
+            # (the file drops the spaces at a value's ends)
+            out[f"{d['id']}.{k}{SPACES}"] = \
+                f"{len(v) - len(v.lstrip())},{len(v) - len(v.rstrip())}"
     for key, of in (("secret_for", "secret"),
                     ("email_password_for", "email_password")):
         if d.get(key) and d.get(of):
@@ -2607,6 +2629,10 @@ def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
             v = secrets.get(f"{d['id']}.{key}")
             if v is None and legacy:
                 v = secrets.get(key)
+            ends = RX_SPACES.fullmatch(
+                secrets.get(f"{d['id']}.{key}{SPACES}") or "")
+            if v and ends:
+                v = " " * int(ends.group(1)) + v + " " * int(ends.group(2))
             if v:
                 d[key] = str(v)
         _check_scopes(d)
@@ -2626,8 +2652,9 @@ def _check_scopes(d: Dict[str, Any]) -> None:
     # server they were saved with
     if d["secret"] and not stored_scope(d["secret_for"]):
         if d["secret_for"].split("|")[0] in ("", d["type"]):
-            d["secret_for"] = secret_scope(v)
-    if d["secret"] and stored_scope(d["secret_for"]) != secret_scope(v):
+            d["secret_for"] = secret_stamp(v)
+    if d["secret"] and (stored_scope(d["secret_for"]) != secret_scope(v)
+                        or in_the_clear(d["secret_for"], v)):
         d["secret"] = d["secret_for"] = ""
     if d["email_password"] and not d["email_password_for"]:
         d["email_password_for"] = email_scope(v)
@@ -3812,6 +3839,13 @@ def has_app_ui(env: Optional[Env]) -> bool:
                for a in getattr(env, "app_urls", None) or [])
 
 
+def no_ui(s: Dict[str, Any], env: Optional[Env]) -> bool:
+    """No Web UI button: the printer has no web page, and nobody entered
+    another one (a port or path) for it."""
+    return bool(getattr(env, "no_web_page", False)) and \
+        not button_url(s, "ui")
+
+
 def _ui_default(s: Dict[str, Any], env: Optional[Env]) -> str:
     """The Web UI's default port and path, "" where there is none or it
     isn't known."""
@@ -4445,6 +4479,9 @@ def shown(s: Dict[str, Any]) -> Dict[str, Any]:
         # keeps it only while those stay)
         d["secret_scope"] = stored_scope(d["secret_for"]) if d["secret"] \
             else ""
+        # (an MQTT password that was entered for an encrypted connection)
+        d["secret_encrypted"] = bool(d["secret"]) and \
+            entered_encrypted(d["secret_for"])
         for key in SECRET_FIELDS:
             d[f"has_{key}"] = bool(d[key])
             d[key] = ""
@@ -4802,9 +4839,12 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
             if key in SECRET_FIELDS:
                 d[key] = ""
         for key in SECRET_FIELDS:
-            # (a space pasted with it goes: the secrets file drops it, so
-            # it would be another one after a restart)
-            typed = str(item.get(key) or "").strip()
+            # (a space pasted with a token goes. A password is kept as it
+            # was typed: only its own server knows whether it is part of it)
+            typed = str(item.get(key) or "")
+            if not typed.strip() or not is_password(
+                    dtype, key, d.get("auth")):
+                typed = typed.strip()
             if typed:
                 d[key] = typed
                 if key == "secret":
@@ -5008,7 +5048,7 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         scope = secret_scope(v)
         if d.get("secret") and not d.get("secret_for") and \
                 not scope.endswith("|"):
-            d["secret_for"] = scope
+            d["secret_for"] = secret_stamp(v)
         if d.get("email_password") and not d.get("email_password_for") and \
                 v["email_host"]:
             d["email_password_for"] = email_scope(v)
@@ -5035,7 +5075,6 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         if RX_CONTROL.search(str(v[key])):
             raise _dest_error(d, i18n.t("srv.set.dest.control", setting=key))
     v["server"] = v["server"].rstrip("/")
-    v["email_password"] = v["email_password"].strip()
     # The push secret is one field for every service (ntfy token or
     # password, Pushover app token, Telegram bot token, Discord token or
     # webhook). A stored one is only reused for the service, and for ntfy
@@ -5047,6 +5086,10 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         v["secret"] = ""
     scope = secret_scope(v)
     was = v.get("secret_for", "")
+    if v["secret"] and in_the_clear(was, v):
+        v["secret"] = was = ""
+        if v["push_enabled"]:
+            bad("srv.set.dest.secret_clear", "secret")
     if was:
         was = stored_scope(was) or (
             secret_scope(cv) if cv.get("provider") == was
@@ -5055,7 +5098,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         v["secret"] = ""
         if v["push_enabled"]:
             bad("srv.set.dest.secret_other", "secret")
-    v["secret_for"] = scope if v["secret"] else ""
+    v["secret_for"] = secret_stamp(v) if v["secret"] else ""
     if v["auth"] not in AUTH_MODES:
         bad("srv.set.dest.auth", "auth")
     found += validate_email(v)
@@ -5086,7 +5129,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         elif v["auth"] == "basic":
             if not RX_USER.fullmatch(v["username"]):
                 bad("srv.set.dest.ntfy_user", "username")
-            if not v["secret"] or v["secret"] != v["secret"].strip():
+            if not v["secret"].strip():
                 bad("srv.set.dest.ntfy_password", "secret")
         if not found and v["auth"] != "basic":
             v["username"] = ""
@@ -5407,6 +5450,32 @@ def secret_scope(s: Dict[str, Any]) -> str:
     return s["provider"]
 
 
+# At the end of a stored MQTT password's secret_for: it was entered for an
+# encrypted connection (mqtts://)
+ENCRYPTED = "|encrypted"
+
+
+def secret_stamp(s: Dict[str, Any]) -> str:
+    """secret_scope as it is stored with the secret."""
+    return secret_scope(s) + (ENCRYPTED if _encrypted(s) else "")
+
+
+def entered_encrypted(stored: str) -> bool:
+    return str(stored or "").endswith(ENCRYPTED)
+
+
+def _encrypted(s: Dict[str, Any]) -> bool:
+    return s["provider"] == "mqtt" and \
+        services.server_of(s).startswith("mqtts:")
+
+
+def in_the_clear(stored: str, s: Dict[str, Any]) -> bool:
+    """A password entered for an encrypted connection would now be sent
+    unencrypted: it is asked for again (as an email account's is)."""
+    return entered_encrypted(stored) and s["provider"] == "mqtt" and \
+        not _encrypted(s)
+
+
 def _hostname(url: Any) -> str:
     try:
         return (urlparse(str(url or "")).hostname or "").lower()
@@ -5418,7 +5487,10 @@ def stored_scope(stored: str) -> str:
     """A saved secret_for as secret_scope writes it. Older ones: "ntfy|
     token|https://host|" has its host; "ntfy" alone has none: "" (it
     belongs to the server saved with it)."""
-    parts = str(stored or "").split("|")
+    stored = str(stored or "")
+    if entered_encrypted(stored):
+        stored = stored[:-len(ENCRYPTED)]
+    parts = stored.split("|")
     if parts[0] not in ("ntfy", "gotify", *services.SERVERS):
         return parts[0]
     if len(parts) == 1:
@@ -6094,7 +6166,7 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
             return ("ui", str(app.get("button") or i18n.t("srv.set.title.app")), str(app["url"]))
         if s["printer_url"] and is_app_url(s["printer_url"]):
             return ("ui", app_button(s, env), s["printer_url"])
-        if s["printer_url"]:
+        if s["printer_url"] and not no_ui(s, env):
             return ("ui", i18n.t("srv.set.title.ui"), printer_root(s, env) + "/")
     elif kind == "camera":
         live = live_link(s, env)
@@ -6428,6 +6500,9 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
             own["actions"] = params["actions"]
         if s["auth"] == "basic":
             own.update(user=s["username"], **{"pass": s["secret"]})
+            if s["secret"] != s["secret"].strip():
+                # (Apprise takes the spaces off a value's ends)
+                own.update(quoted="pass", **{"pass": f'"{s["secret"]}"'})
         elif s["auth"] == "token":
             own["token"] = s["secret"]
         return f"pntfy://{u.netloc}/{s['topic']}?{query(own)}"
@@ -6442,6 +6517,10 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
             f"{extra}")
 
 
+# What a webhook's "event" calls each of Progress's marks: by its place, as
+# the percentage can be changed (progress_25 and so on before 0.5.0b3)
+WEBHOOK_EVENTS = {f"progress_{m}": f"progress_{x}"
+                  for m, x in zip(PROGRESS_MARKS, "abc")}
 # A webhook's own fields: Pushraker's two and Apprise's
 WEBHOOK_FIELDS = ("event", "printer", "version", "title", "message",
                   "attachments", "type")
@@ -6462,7 +6541,7 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
             for part in u.query.split("&") if part)]
     base = (f"{scheme}://{userinfo}{host}{u.path or '/'}"
             + ("?" + "&".join(own) if own else ""))
-    params = [f":event={quote(rid, safe='')}",
+    params = [f":event={quote(WEBHOOK_EVENTS.get(rid, rid), safe='')}",
               f":printer={quote(s['name'], safe='')}"]
     # The links, as fields (a webhook has no buttons)
     # (named as they always were: an MMU's panel by the unit's own name)
@@ -8120,7 +8199,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if text_links and s["printer_url"] and is_app_url(s["printer_url"]):
         out["web_ui_url"] = s["printer_url"]
         out["web_ui_label"] = app_button(s, env)
-    elif text_links and s["printer_url"]:
+    elif text_links and s["printer_url"] and not no_ui(s, env):
         out["web_ui_url"] = printer_root(s, env) + "/"
     live = live_link(s, env) if text_links else ""
     if live:

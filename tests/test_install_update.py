@@ -284,6 +284,10 @@ class Printer:
                 setattr(inst, k, v)
         return code, out.getvalue()
 
+    def proven(self):
+        """The update has run for PROVEN seconds: what the timer does then."""
+        inst.loader(self.m)[1]["confirm"]()
+
     def left(self):
         """What is in Pushraker's folder besides lib and the marker."""
         return sorted(set(os.listdir(self.m["install_dir"]))
@@ -320,6 +324,7 @@ def run_page():
     print("what the page says of an update, after Moonraker has restarted")
     with printer() as p:
         p.install("2.0")
+        p.proven()
         check("one that works: nothing", page_says(p) == "", page_says(p))
         p.install("3.0", "fails to load")
         check("one that doesn't load: its version, and why",
@@ -357,7 +362,17 @@ def run_updates():
     print("an update: the new version, or the one that worked")
     with printer() as p:
         code, said = p.install("2.0")
-        check("an update that works: running, nothing left over",
+        check("an update that starts: running, the version before kept, and "
+              "it says for how long",
+              (code, p.which(), p.left()) == (0, "2.0", ["lib.old"])
+              and "3 minutes" in said, (said, p.left()))
+        # (Moonraker crashes, and is started again)
+        check("...Moonraker goes down before the 3 minutes are over: the "
+              "version before runs again", p.boot() == p.boot() == "1.0"
+              and p.left() == [], p.left())
+        code, said = p.install("2.0")
+        p.proven()
+        check("...and once they are over: it stays, nothing left over",
               (code, p.which(), p.left()) == (0, "2.0", [])
               and p.boot() == p.boot() == "2.0", (said, p.left()))
         for i, kind in enumerate(list(KINDS)[2:]):
@@ -369,6 +384,7 @@ def run_updates():
                   and ("still " in said or "is back, and running" in said)
                   and p.boot() == "2.0", (code, got, p.left(), said))
         code, said = p.install("4.0")
+        p.proven()
         check("...and a later update that works is taken",
               (code, p.which(), p.left()) == (0, "4.0", []), said)
     with printer("api") as p:
@@ -380,8 +396,9 @@ def run_updates():
               "can't take new files: the update runs from the next start",
               (code, first) == (0, "1.0") and "next starts" in said
               and p.boot() == "2.0", (first, said))
-        inst.loader(p.m)[1]["confirm"]()
+        p.proven()
         code, said = p.install("3.0", "loads new files")
+        p.proven()
         check("...over one that can: at once",
               (code, p.which()) == (0, "3.0") and p.boot() == "3.0", said)
         code, said = p.install("4.0", "can't be imported in Moonraker")
@@ -434,8 +451,7 @@ def run_prints():
         code, said = p.install("2.0", args=["--no-restart"])
         first = p.which()
         p.boot()
-        # (it proved itself: what the timer does after PROVEN seconds)
-        inst.loader(p.m)[1]["confirm"]()
+        p.proven()
         check("--no-restart: taken at the next start, kept once it has "
               "proven itself", (code, first) == (0, "1.0")
               and p.which() == p.boot() == "2.0" and p.left() == [], said)
@@ -509,6 +525,7 @@ def run_power_cuts():
                     first = p.boot()
                     got = [p.boot(), p.boot()]
                     again = p.install("3.0")
+                    p.proven()
                     if first not in fine + (None,) or first is None and \
                             kind == "works" or got[0] not in fine or \
                             got[1] not in fine or p.which() != "3.0" or \

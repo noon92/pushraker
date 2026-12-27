@@ -337,7 +337,9 @@ ended in the last 7 days, canceled and failed ones too. The amount is only
 right when the prices above are filled in accurately. Pushraker starts
 counting when you save the notification, so the first week can be
 incomplete. Prints whose cost isn't known are left out, and the
-notification says how many there were.
+notification says how many there were. If Pushraker isn't running on
+Sunday at 9:00, for example because the printer it runs on is switched off,
+the notification is sent when Pushraker starts again.
 
 ## Mainsail sidebar link
 

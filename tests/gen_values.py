@@ -262,8 +262,7 @@ This page has moved. What was here is on two other pages:
 """
 # In no list of the editor (values.ALSO), or there under another name
 # (.default), but the first ones anybody looks for
-LISTED_TOO = {"job.time.estimated": "job.file",
-              "job.time.remaining": "job.time.remaining.default"}
+LISTED_TOO = {"job.time.remaining": "job.time.remaining.default"}
 # Seconds to Pushraker, a time of day to the reader
 CLOCK = re.compile(r"^event\.time$|\.eta$|^job\.time\.(started|sliced)$")
 # Examples that change from run to run (clock times, versions) or are the

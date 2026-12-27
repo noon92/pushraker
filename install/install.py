@@ -34,7 +34,8 @@ What it does:
 
 Run it again to upgrade or to put back what a firmware update removed: the
 settings (printer_data/config/pushraker.conf) are kept. --uninstall takes
-it all out again except the settings (--purge: those too), also when
+it all out again except the settings (--purge: those, the history,
+plugins and logs too), also when
 Moonraker no longer starts (from the paths recorded at install).
 
 Python 3.7 syntax, standard library only: it runs on the printer's own
@@ -96,9 +97,8 @@ PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 #                  shows them (selfupdate.py)
 #
 # A start that finds "trying" follows one that didn't get there: the
-# version before is put back. install.py says when an update works; when
-# nobody watches (a restart after a print), it has PROVEN seconds of a
-# running Moonraker to prove it, or until Moonraker stops on purpose. Python 3.7, and nothing here may keep
+# version before is put back. An update works once Moonraker has run with it
+# for PROVEN seconds, or stops on purpose before that. Python 3.7, and nothing here may keep
 # Pushraker from loading.
 LOADER = '''# Pushraker: Moonraker loads components from this folder; this file hands
 # over to Pushraker's own folder. Written by Pushraker's install.py.
@@ -990,8 +990,8 @@ def parse(argv):
     p.add_argument("--uninstall", action="store_true",
                    help="take Pushraker out again (settings are kept)")
     p.add_argument("--purge", action="store_true",
-                   help="with --uninstall: remove the settings and secrets "
-                        "too")
+                   help="with --uninstall: remove the settings, secrets, "
+                        "history, plugins and logs too")
     p.add_argument("--version", default="",
                    help="the Pushraker version from PyPI (default: latest)")
     p.add_argument("--wheel", default="",
@@ -1472,8 +1472,9 @@ def install(a, m):
                    + ("put in place" if state == "staged" else "loaded")
                    + ". The version before is still running.")
     if ok:
+        # (an update stays "trying": Moonraker's file for Pushraker keeps
+        # the version before until this one has run for PROVEN seconds)
         if update:
-            names["confirm"]()
             installed()
     else:
         warn("Moonraker didn't come back with Pushraker loaded within "
@@ -1502,6 +1503,9 @@ def install(a, m):
     say("")
     say(f"Pushraker {version} is running in Moonraker "
         f"(Python {'.'.join(map(str, probe['python']))}).")
+    if update:
+        say("Leave the printer on for 3 minutes. Until then, the version "
+            "before comes back if this one stops working.")
     page = PAGE_SHORT if page_answers(m["port"], PAGE_SHORT) else PAGE
     say(f"Settings page (served by Moonraker): "
         f"http://{lan_ip()}:{m['port']}{page}")
@@ -1613,6 +1617,29 @@ def remove_install_dir(m):
             f"install.py's ({MARKER}).")
 
 
+def remove_data(m):
+    """--purge: the history, pictures, plugins and logs too (the same as
+    pushraker/__main__.py's; that code is gone by now). Not before
+    Moonraker has restarted: Pushraker writes there as it stops."""
+    folder = os.path.join(m["data_path"], "pushraker")
+    if os.path.isdir(folder) and not os.path.islink(folder):
+        shutil.rmtree(folder, ignore_errors=True)
+        say(("Couldn't remove " if os.path.isdir(folder) else "Removed ")
+            + folder)
+    logs = os.path.join(m["data_path"], "logs")
+    try:
+        names = sorted(os.listdir(logs))
+    except OSError:
+        names = []
+    for name in names:
+        if re.fullmatch(r"pushraker\.log(\.\d+)?", name):
+            try:
+                os.remove(os.path.join(logs, name))
+                say(f"Removed {os.path.join(logs, name)}")
+            except OSError as e:
+                say(f"  ({os.path.join(logs, name)}: {e})")
+
+
 def runs_on(m):
     """Moonraker still runs Pushraker from the install folder (taken out,
     not restarted yet: a print): its code stays until it no longer does.
@@ -1632,6 +1659,8 @@ def uninstall(a, m):
             f"take out, nothing restarted.")
         if not runs_on(m):
             remove_install_dir(m)
+            if a.purge:
+                remove_data(m)
         return 0
     ensure_idle(m, a)
     need_klippy = klippy_connected(m["port"])
@@ -1653,6 +1682,8 @@ def uninstall(a, m):
             + ("." if a.purge else "; its settings are kept."))
         return 0
     remove_install_dir(m)
+    if a.purge:
+        remove_data(m)
     say("Pushraker is uninstalled"
         + ("." if a.purge else "; its settings are kept (--purge removes "
            "them)."))

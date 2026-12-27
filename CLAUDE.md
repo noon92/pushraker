@@ -7,9 +7,8 @@ after any context compaction; work from it, not from a summary.
 
 Also: [CONTRIBUTING.md](CONTRIBUTING.md) (upgrades never break) and
 [docs/porting-guide.md](docs/porting-guide.md) §1 (core, harnesses,
-plugins, standalone). Run the full test suite (`python3 tests/test_pushraker.py`,
-`python3 tests/test_standalone.py`, the other `tests/test_*.py`) before any
-merge.
+plugins, standalone). Run the full test suite (`python3 tests/run.py`) before any merge. While you
+work, run only the tests your changes concern (`python3 tests/run.py --changed main`).
 
 On a branch that isn't main, regenerate the catalogue with
 `python3 tools/catalog.py --ref <branch>` (plain `catalog.py` drops the

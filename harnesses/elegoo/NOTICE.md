@@ -59,6 +59,22 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | Camera: MJPEG on 8080, no login | elegoo-ha, pycentauri |
 | "already registered": the printer still has the place of this client's lost connection, for a minute or two. Gone on with as it is; a new name when nothing answers under the old one, or when the name was never used before: the place is another program's then. In that report the printer later refused every connection until a power cycle; whether the name had to do with it isn't known | elegoo-ha #462 and its cc2/client.py |
 
+## Requests sent
+
+- Centauri Carbon, Centauri: Cmd 0 (the status), 1 (what the printer is) and
+  321 (how one print ended), and a ping that keeps the connection. Cmd 386
+  switches the camera on when a picture is wanted and none comes. Cmd 403
+  switches the light.
+- Centauri Carbon 2, Centauri 2: the registration, a PING every 10 s, and the
+  methods 1001 (what the printer is), 1002 (the status), 1036 (how prints
+  ended), 1045 and 1046 (a print's picture and details) and 2005 (the
+  Canvas). Method 1029 switches the light.
+
+The light is switched only where somebody set **Turn on light for pictures**
+to Yes, and only around a picture. The camera's stream is opened for a picture
+or while somebody watches it. Nothing that starts, pauses, stops or changes a
+print is sent.
+
 ## Not known
 
 - Both: what is reported around a power cut and the resume after it, and

@@ -9,12 +9,15 @@
 """
 
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 import test_review_core as rc  # noqa: E402
 from pushraker import cost, gmeta  # noqa: E402
@@ -366,6 +369,68 @@ async def test_settings():
         refused(cost_currency="1 €")] == [
             "cost_per_kg", "cost_per_kg", "cost_watts", "cost_kwh",
             "cost_currency"])
+
+
+async def test_week_late():
+    """The week's cost, due while Pushraker was off."""
+    print("What the week cost, late")
+    from pushraker import examples
+    when = 1798362000.                  # Sunday 27 Dec 2026, 9:00 UTC
+    note = next(x for x in examples.examples() if x["id"] == "week_cost")
+    cust = tp.pn.cfgmod.clean_custom([note["set"]])
+    rid = tp.pn.cfgmod.custom_rid(cust[0]["name"])
+    real, clock = time.time, [0.]
+    path = os.path.join(tp.WORK, "data", "pushraker", "custom.json")
+
+    async def start(at, c=None, notes=cust):
+        """Pushraker (or the one that runs, c) looks at `at`: what it sends."""
+        clock[0] = at
+        if c is None:
+            tp.reset_world()
+            _server, c = tp.make({"timezone": "UTC"}, {
+                rid: [("ntfy", tp.FakeService(log, "ntfy"), False)]})
+            c._custom_path = path
+            c.settings = dict(c.settings or tp.pn.cfgmod.defaults("U1"),
+                              custom=notes)
+        log.clear()
+        await c._custom_check(True)
+        await parts.pause(.3)
+        return c, [e["title"] for e in log]
+    log = []
+    time.time = lambda: clock[0]
+    try:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        c, got = await start(when - 2 * 86400)
+        check("written on a Friday: nothing yet", not got, got)
+        _c, got = await start(when + 5 * 3600)
+        check("off on Sunday at 9:00, on at 14:00: sent then", len(got) == 1,
+              got)
+        _c, got = await start(when + 6 * 3600)
+        check("...once", not got, got)
+        c, got = await start(when + 7 * 86400 - 60)
+        check("the next Sunday, a minute early: not yet", not got, got)
+        _c, got = await start(when + 7 * 86400 + 5, c)
+        check("...on time", len(got) == 1, got)
+        _c, got = await start(when + 7 * 86400 + 3600)
+        check("...and not again after a restart", not got, got)
+        c, got = await start(when + 16 * 86400)
+        check("off until Tuesday: sent on Tuesday", len(got) == 1, got)
+        c._custom_sent.clear()      # (a week has passed)
+        _c, got = await start(when + 23 * 86400, c)
+        check("asleep for a week, and the same Pushraker goes on: sent",
+              len(got) == 1, got)
+        os.remove(path)
+        _c, got = await start(when + 28 * 86400 + 4 * 3600)
+        check("written on a Sunday afternoon: not that Sunday's", not got, got)
+        other = [dict(cust[0], title="Lights off", contents="")]
+        os.remove(path)
+        await start(when - 86400, notes=other)
+        _c, got = await start(when + 5 * 3600, notes=other)
+        check("another notification at a time: never late", not got, got)
+    finally:
+        time.time = real
 
 
 async def main():

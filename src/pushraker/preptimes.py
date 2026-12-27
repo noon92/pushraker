@@ -6,7 +6,8 @@
 calibrations), measured from the print's start to its first layer, for the
 ETA before printing begins. One print like the one that starts is used as
 it is, two by their average, more by the middle one (one odd print doesn't
-move it). From three on, whenever they would have been further off than
+move it: of only one or two, one over ODD times the harness's own is left
+out). From three on, whenever they would have been further off than
 the harness's own prep_minutes, those are used.
 
 Which prints are alike: the same printer, the same calibrations (`what`),
@@ -30,6 +31,7 @@ BED_NEAR = 12.          # °C, how far the beds had to heat
 TARGET_NEAR = 10.       # °C, the beds' temperatures for the print
 SHORTEST, LONGEST = 5., 3 * 3600.       # s: anything else isn't a preparation
 CLEARLY = .7            # this much of the harness's own error, at most
+ODD = 3.                # times the harness's own: not taken from so few prints
 AGREE, AGREE_PART = 60., .15    # s, share: this close is the same time
 
 
@@ -153,6 +155,10 @@ class PrepTimes:
         """How long the print `like` should take to prepare; None: go by
         `usual`, the harness's own seconds (0: it has none)."""
         near = [t for t in self.took if alike(t, like)][-USE:]
+        if usual and len(near) < ENOUGH:
+            # (the printer waited for somebody, once: the next prints' ETA
+            # would be hours off)
+            near = [t for t in near if t["secs"] <= ODD * usual]
         times = [t["secs"] for t in near]
         if not times:
             return None

@@ -255,6 +255,36 @@ def test_upgraded():
                   "says nothing", GUIDE in text, text[:400])
 
 
+def test_older_section():
+    print("A section from before 0.5.0b3 gets the steps at an update")
+    old = ("[server]\nport: 7125\n\n[pushraker]\n" + cli.OURS
+           + "\nname: Martha # 2\nharness: x\n\n[authorization]\n# mine\n")
+    for end in ("\n", "\r\n"):
+        with tempfile.TemporaryDirectory() as home:
+            conf = f"{home}/moonraker.conf"
+            with open(conf, "w", newline="") as f:
+                f.write(old.replace("\n", end))
+            first = cli.add_by_hand(conf, "")
+            with open(conf, newline="") as f:
+                got = f.read()
+            again = cli.add_by_hand(conf, "")
+            rest = got.replace(end.join(cli.by_hand()) + end, "")
+            check("added once, below its first line, and nothing else changed",
+                  first and not again and rest == old.replace("\n", end)
+                  and cli.OURS + end + "#" + end + "# To remove Pushraker"
+                  in got, got)
+            check("...the file from before is kept beside it",
+                  len(os.listdir(home)) == 2, os.listdir(home))
+    for text in ("[pushraker]\nname: X\n", "[server]\n" + cli.OURS + "\n"):
+        with tempfile.TemporaryDirectory() as home:
+            conf = f"{home}/moonraker.conf"
+            with open(conf, "w") as f:
+                f.write(text)
+            check("one that Pushraker didn't write stays as it is",
+                  not cli.add_by_hand(conf, "")
+                  and open(conf).read() == text)
+
+
 def test_two_printers():
     print("pip, two printers with one Moonraker folder")
     with tempfile.TemporaryDirectory() as home:
@@ -342,6 +372,7 @@ if __name__ == "__main__":
     test_installed()
     test_in_order()
     test_upgraded()
+    test_older_section()
     test_two_printers()
     test_creality()
     test_others()

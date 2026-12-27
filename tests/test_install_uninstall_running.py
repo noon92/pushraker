@@ -46,13 +46,20 @@ def run():
     inst.pushraker_loaded = lambda port: loaded[0]
     inst.restart = lambda *a: loaded.__setitem__(0, False)
 
-    def uninstall(no_restart=True):
-        a = type("A", (), {"no_restart": no_restart, "purge": False,
+    def uninstall(no_restart=True, purge=False):
+        a = type("A", (), {"no_restart": no_restart, "purge": purge,
                            "name": "", "klipper": False})()
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = inst.uninstall(a, m)
         return rc, out.getvalue()
     try:
+        kept = os.path.join(m["data_path"], "pushraker", "history")
+        logs = os.path.join(m["data_path"], "logs")
+        os.makedirs(kept)
+        os.makedirs(logs)
+        for name in ("pushraker.log", "pushraker.log.1", "moonraker.log",
+                     "pushraker-notes.txt"):
+            open(os.path.join(logs, name), "w").close()
         open(os.path.join(comps, "pushraker.py"), "w").write("# pushraker\n")
         open(conf, "w").write("[server]\n\n[pushraker]\n")
         rc, said = uninstall()
@@ -60,13 +67,21 @@ def run():
               "runs left in place",
               rc == 0 and "[pushraker]" not in open(conf).read()
               and os.path.isdir(m["lib"]) and "still runs" in said, said)
-        rc, said = uninstall()
-        check("run again before the restart: still left",
-              rc == 0 and os.path.isdir(m["lib"]), said)
+        rc, said = uninstall(purge=True)
+        check("run again before the restart: still left, the history too",
+              rc == 0 and os.path.isdir(m["lib"]) and os.path.isdir(kept),
+              said)
         loaded[0] = False
         rc, said = uninstall()
-        check("run again after the restart: removed",
-              rc == 0 and not os.path.exists(idir), said)
+        check("run again after the restart: removed, not the history",
+              rc == 0 and not os.path.exists(idir) and os.path.isdir(kept),
+              said)
+        rc, said = uninstall(purge=True)
+        check("--purge: the history and Pushraker's logs too, nobody else's",
+              rc == 0 and not os.path.exists(os.path.dirname(kept))
+              and sorted(os.listdir(logs)) == [
+                  "moonraker.log", "pushraker-notes.txt"], (said, os.listdir(
+                      logs)))
     finally:
         inst.pushraker_loaded, inst.restart = saved
     return _failures
