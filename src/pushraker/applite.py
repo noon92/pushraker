@@ -38,7 +38,7 @@ import re
 import tempfile
 import threading
 from typing import Any, Dict, Iterable, Optional
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -337,8 +337,7 @@ def service(kind: str) -> Any:
     return _table()[kind]
 
 
-# At the end of an "Other" destination's address (services.MARK): that is
-# Apprise's own, and means what Apprise makes of it
+# At the end of an "Other" destination's address (services.MARK)
 OTHERS = "prkr=other"
 
 
@@ -362,12 +361,13 @@ def _provider(domain: str) -> str:
 @functools.lru_cache(maxsize=64)
 def mail_server_read(host: str, user: str) -> bool:
     """Whether Apprise reads this email server as the one entered."""
-    import apprise
     url = (f"mailtos://{quote(user or 'x', safe='')}:x@{host}:587"
            "?from=x%40x.example&to=x%40x.example")
     try:
+        import apprise
         ap = apprise.Apprise()
-        return bool(ap.add(url)) and not astray(url, ap)
+        return bool(ap.add(url)) and not astray(url, ap) and all(
+            getattr(x, "smtp_host", True) for x in ap)
     except Exception:
         return True             # (not a reason to stop it)
 
@@ -378,13 +378,24 @@ def astray(url: str, services: Any) -> bool:
     topics, the server of an email login). The last word on it, whatever the
     checks of what was typed let through."""
     kind, _, rest = url.partition("://")
+    kind = kind.lower()
     if kind not in ("ntfy", "ntfys", "gotify", "gotifys", "json", "jsons",
-                    "mailto", "mailtos") or url.endswith(OTHERS):
+                    "mailto", "mailtos"):
         return False
     try:
-        want = (urlsplit("x://" + rest).hostname or "").rstrip(".").lower()
+        parts = urlsplit("x://" + rest)
+        want = (parts.hostname or "").rstrip(".").lower()
     except ValueError:
         return True
+    if url.endswith(OTHERS):
+        # Apprise's own address: a name in the server's place can be meant
+        # as something else there (ntfy://topic, an email domain with smtp=)
+        q = parse_qs(parts.query)
+        if "smtp" in q if kind.startswith("mailto") else (
+                kind.startswith("ntfy") and (
+                    "mode" in q or not parts.path.strip("/")
+                    or not ("@" in parts.netloc or "token" in q))):
+            return False
     for service in services:
         got = getattr(service, "smtp_host" if kind.startswith("mailto")
                       else "host", ...)

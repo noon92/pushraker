@@ -428,8 +428,12 @@ def _address_problem(address: str) -> Tuple[str, str]:
         return "unknown", kind
     import apprise
     try:
-        if apprise.Apprise.instantiate(address) is not None:
-            return "", kind
+        got = apprise.Apprise.instantiate(address)
+        if got is not None:
+            # (Apprise would take its login to another server: refused)
+            return "parts" if applite.astray(
+                address + ("&" if "?" in address else "?") + MARK,
+                [got]) else "", kind
     except Exception:
         pass
     return ("parts" if applite.usable(kind) else "library"), kind

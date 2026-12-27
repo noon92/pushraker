@@ -398,6 +398,11 @@ def test_email():
         got = st.validate({}, json.loads(json.dumps(s)))
         went = (len(st.email_views(got)) == 1,
                 len(st.email_views(st.system_settings(got))) == 1)
+        if own == wrong and printers != wrong:
+            check("...the page: only the System notifications stop",
+                  got["destinations"][0].get("problem_field")
+                  == "system_channels" and st.dest_ready(
+                      got, got["destinations"][0]), got["destinations"][0])
         check(f"a printer's {printers!r}, the system's {own!r}: sent "
               f"{sent_p}, {sent_s}", went == (sent_p, sent_s),
               (went, got["destinations"][0].get("problems")))
@@ -475,6 +480,9 @@ def test_astray():
             ("ntfy://mytopic?" + services.MARK, False),
             ("mailtos://me:pw@example.org?smtp=mail.host.example&"
              + services.MARK, False),
+            ("ntfys://mytopic?token=tk_x&" + services.MARK, False),
+            ("ntfys://me:pw@ntfy.sh/t?" + services.MARK, False),
+            ("mailtos://me:pw@gmx.net?" + services.MARK, False),
             ("json://127.0.0.1:80/x", False), ("gotify://a.example/" + "A" * 15,
                                                False)):
         ap = apprise.Apprise()
@@ -489,6 +497,22 @@ def test_astray():
         else:
             check(f"{url[:34]}: sent", added and not applite.astray(url, ap),
                   went)
+
+
+    for a, bad in (
+            ("mailtos://steve%40b.example:pw@my_mail:587?to=a@x.example", 1),
+            ("mailtos://steve%40gmail.com:pw@my_mail:587?to=a@x.example", 1),
+            ("ntfys://ntfy-/printer?token=tk_x", 1),
+            ("ntfy://mytopic", 0), ("ntfys://mytopic?token=tk_x", 0),
+            ("mailtos://me:pw@hotmail.com", 0),
+            ("ntfy://me:pw@my_server/topic", 0)):
+        ap = apprise.Apprise()
+        astray = ap.add(a) and applite.astray(a + (
+            "&" if "?" in a else "?") + services.MARK, ap)
+        check(f"Other, {a[:36]}: " + ("refused where Apprise reads another "
+              "server" if bad else "taken"), bool(astray) == bool(
+                  services.check_address(a)) and (bad or not astray),
+              (astray, services.check_address(a)))
 
 
 def test_unseen():
