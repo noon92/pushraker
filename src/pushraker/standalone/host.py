@@ -2027,7 +2027,7 @@ class Host:
             return await self._no_login(p)
         if kind == "user" and not word:
             word = str(p.conf.get("password") or "")
-        if kind != "user" or not word.strip():
+        if kind != "user":
             # (a password stays as it was typed)
             word = addresses.seen(word) if kind in ("key", "octoprint") \
                 else word.strip()

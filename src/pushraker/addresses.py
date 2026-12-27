@@ -29,8 +29,10 @@ _PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*")
 # (one may have an apostrophe, but Apprise takes what is before it for
 # a name: o'brien@... would go to brien@..., somebody else)
 _LOCAL = re.compile(r"[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]{1,64}")
-# What a copy brings along unseen, at either end or inside
-_UNSEEN = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064"
+# What a copy brings along unseen, at either end or inside. (Not the joiners
+# U+200C and U+200D: Persian and Hindi are written with them, and a name
+# without them is another name)
+_UNSEEN = re.compile("[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064"
                      "\u2066-\u2069\ufeff]")
 
 

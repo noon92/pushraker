@@ -32,7 +32,7 @@ from typing import (Any, Callable, Collection, Dict, List, Optional, Sequence, S
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import addresses, examples, i18n, old_defaults, services, wholefile
+from . import addresses, applite, examples, i18n, old_defaults, services, wholefile
 from . import mute as mutemod
 from . import cost as costmod
 from . import maintenance
@@ -1437,13 +1437,14 @@ def refuse(found: List["ConfigError"]) -> None:
         raise found[0]
 
 
-def problem_list(found: List["ConfigError"]) -> List[Dict[str, str]]:
+def problem_list(found: List["ConfigError"]) -> List[Dict[str, Any]]:
     """What is wrong, as the page is given it: once for each field."""
-    out: Dict[Tuple[str, str], Dict[str, str]] = {}
+    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for e in found:
         out.setdefault((e.dest, e.field), dict(
             {"field": e.field, "message": str(e)},
-            **({"dest": e.dest} if e.dest else {})))
+            **({"dest": e.dest} if e.dest else {}),
+            **({"part": True} if e.part else {})))
     return list(out.values())
 
 
@@ -4433,12 +4434,15 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     # The system notifications' own channels: checked as a printer's. One
     # that isn't right stops only them (view)
     wrong: Dict[str, str] = {}
+    partly: Set[str] = set()
     for d in s["destinations"]:
         if s["system_channels"].get(d["id"]):
-            wrong[d["id"]] = next(
-                (p["message"] for p in _check_destination(d, d, ss).get(
-                    "problems") or [] if p["field"] == CHANNEL_FIELD.get(
-                        d["type"])), "")
+            p = next((p for p in _check_destination(d, d, ss).get(
+                "problems") or [] if p["field"] == CHANNEL_FIELD.get(
+                    d["type"])), {})
+            wrong[d["id"]] = p.get("message", "")
+            if p.get("part"):
+                partly.add(d["id"])
     for d in s["destinations"]:
         field = CHANNEL_FIELD.get(d["type"]) \
             if d["type"] in CHANNEL_REQUIRED else None
@@ -4475,7 +4479,14 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 "system_channels")
     for d in s["destinations"]:
         if wrong.get(d["id"]):
-            _also(d, wrong[d["id"]], "system_channels")
+            _also(d, wrong[d["id"]], "system_channels",
+                  part=d["id"] in partly)
+        if d.get("problem"):
+            if d["id"] in wrong:
+                d["own_system"] = True
+            d.pop("problem_part", None)
+            if all(p.get("part") for p in d["problems"]):
+                d["problem_part"] = True
     # (one that isn't fully set up, or that nothing goes to yet, is saved
     # as it is: only none at all, or none on, is refused)
     if s["enabled"] and not any(d["enabled"] for d in s["destinations"]):
@@ -4899,32 +4910,39 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
 
 # problem and problem_field: the first one; problems: every one of them
 # ({"field", "message"}), for the page to outline them all
-# problem_part: only one of its recipients is wrong, the others get theirs
+# ("part": only one of its recipients is wrong, the others get theirs;
+# problem_part: nothing more than that is). own_system: the System
+# notifications have recipients or a topic of their own for it
 PROBLEM_KEYS = ("problem", "problem_field", "problem_missing", "problem_part",
-                "problems")
+                "own_system", "problems")
 
 
 def _mark(d: Dict[str, Any], message: str, field: str,
-          missing: bool = False) -> None:
+          missing: bool = False, part: bool = False) -> None:
     """A destination's problem: kept, and not sent to until fixed.
     missing: only that this printer has no channel for it. What has one
     (the system notifications, with their own) still goes there. Those of
     its other fields stay in the list."""
     others = [p for p in d.get("problems") or [] if p["field"] != field]
+    own = d.get("own_system")
     _unmark(d)
+    if own:
+        d["own_system"] = True
     d["problem"], d["problem_field"] = message, field
-    d["problems"] = [{"field": field, "message": message}] + others
+    d["problems"] = [dict({"field": field, "message": message},
+                          **({"part": True} if part else {}))] + others
     if missing:
         d["problem_missing"] = True
 
 
 def _also(d: Dict[str, Any], message: str, field: str,
-          missing: bool = False) -> None:
+          missing: bool = False, part: bool = False) -> None:
     """One more: behind the first, when the destination has one already."""
     if not d.get("problem"):
-        _mark(d, message, field, missing)
+        _mark(d, message, field, missing, part)
     elif all(p["field"] != field for p in d["problems"]):
-        d["problems"].append({"field": field, "message": message})
+        d["problems"].append(dict({"field": field, "message": message},
+                                  **({"part": True} if part else {})))
 
 
 def _unmark(d: Dict[str, Any]) -> None:
@@ -4935,12 +4953,23 @@ def _unmark(d: Dict[str, Any]) -> None:
 def _stopped(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
     """Whether a destination's problem keeps what these settings are for
     (a printer's notifications, or system_settings') from being sent."""
-    if not d.get("problem") or d.get("problem_missing") or \
-            d.get("problem_part"):
+    if not d.get("problem"):
+        return False
+    system = bool(s.get("_system"))
+    own = system and bool(d.get("own_system"))
+    if d.get("problem_missing") and not own:
         # (without a channel nothing is sent anyway: push_configured)
         return False
-    return d.get("problem_field") != "system_channels" \
-        or bool(s.get("_system"))
+
+    def stops(p: Dict[str, Any]) -> bool:
+        if p.get("part"):
+            return False
+        if p["field"] == "system_channels":
+            return system
+        # (the system's own recipients or topic: a printer's don't matter)
+        return not (own and p["field"] == CHANNEL_FIELD.get(d["type"]))
+    return any(stops(p) for p in d.get("problems") or [
+        {"field": d.get("problem_field")}])
 
 
 def _mark_lookup(s: Dict[str, Any], d: Dict[str, Any]) -> None:
@@ -5089,7 +5118,7 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         d["problem"] = problems[0]["message"]
         d["problem_field"] = problems[0]["field"]
         d["problems"] = problems
-        if all(getattr(e, "part", False) for e in found):
+        if all(p.get("part") for p in problems):
             d["problem_part"] = True
     if field:
         # The printer's channel stays the printer's
@@ -5435,7 +5464,8 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         # (one with these Apprise can't read: it logs in at the server of
         # the user name's address then)
         s["email_host"] = host
-    else:
+    if not host or re.search("[_:]", host) or not applite.mail_server_read(
+            host, s["email_username"]):
         bad("email_host", i18n.t("srv.set.mail.host"))
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
@@ -6008,7 +6038,8 @@ def webhook_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
     """Set up and on (the tab list's dot), with notifications on or off."""
-    if d.get("problem") and d.get("problem_field") != "system_channels":
+    if d.get("problem") and d.get("problem_field") != "system_channels" and \
+            not d.get("problem_part"):
         return False
     v = view(dict(s, enabled=True), d)
     field = CHANNEL_FIELD.get(d["type"])

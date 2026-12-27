@@ -31,13 +31,14 @@ PUSHRAKER_APPRISE_ALL=1 turns this off."""
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import re
 import tempfile
 import threading
 from typing import Any, Dict, Iterable, Optional
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -336,6 +337,41 @@ def service(kind: str) -> Any:
     return _table()[kind]
 
 
+# At the end of an "Other" destination's address (services.MARK): that is
+# Apprise's own, and means what Apprise makes of it
+OTHERS = "prkr=other"
+
+
+@functools.lru_cache(maxsize=32)
+def _provider(domain: str) -> str:
+    """The server Apprise uses for a mail provider's domain entered in its
+    place (gmx.de: mail.gmx.com); "": it has none for it."""
+    import importlib
+    for where in ("apprise.plugins.email.templates",
+                  "apprise.plugins.NotifyEmail"):
+        try:
+            rows = importlib.import_module(where).EMAIL_TEMPLATES
+        except (ImportError, AttributeError):
+            continue
+        for _name, rx, what in rows:
+            if rx.match("x@" + domain):
+                return str(what.get("smtp_host") or "").lower()
+    return ""
+
+
+@functools.lru_cache(maxsize=64)
+def mail_server_read(host: str, user: str) -> bool:
+    """Whether Apprise reads this email server as the one entered."""
+    import apprise
+    url = (f"mailtos://{quote(user or 'x', safe='')}:x@{host}:587"
+           "?from=x%40x.example&to=x%40x.example")
+    try:
+        ap = apprise.Apprise()
+        return bool(ap.add(url)) and not astray(url, ap)
+    except Exception:
+        return True             # (not a reason to stop it)
+
+
 def astray(url: str, services: Any) -> bool:
     """Whether Apprise would send this somewhere else than the address says:
     it takes a server's name it can't read for something else (ntfy.sh's
@@ -343,7 +379,7 @@ def astray(url: str, services: Any) -> bool:
     checks of what was typed let through."""
     kind, _, rest = url.partition("://")
     if kind not in ("ntfy", "ntfys", "gotify", "gotifys", "json", "jsons",
-                    "mailto", "mailtos"):
+                    "mailto", "mailtos") or url.endswith(OTHERS):
         return False
     try:
         want = (urlsplit("x://" + rest).hostname or "").rstrip(".").lower()
@@ -361,9 +397,7 @@ def astray(url: str, services: Any) -> bool:
             return True
         got = str(got or "").strip("[]").rstrip(".").lower()
         if got and got != want and not (
-                kind.startswith("mailto")
-                and got.split(".")[-2:] == want.split(".")[-2:]):
-            # (a mail provider's own server for its domain is right)
+                kind.startswith("mailto") and _provider(want) == got):
             return True
     return False
 

@@ -162,9 +162,23 @@ class MoonrakerClient:
         except RpcError as e:
             if e.code != 401:
                 raise
-            # (not one of Moonraker's own users: by its default_source, LDAP
-            # where its owner set that)
+            # (not one of Moonraker's own users: LDAP's, where its owner set
+            # that. Not tried otherwise: Moonraker counts wrong logins)
+            if await self._default_source() in ("", "moonraker"):
+                raise
             await self._login({})
+
+    async def _default_source(self) -> str:
+        """Where Moonraker looks a user up when it isn't told ("": it
+        doesn't say)."""
+        try:
+            async with self.session.get(
+                    self.url + "/access/info", timeout=web_client
+                    .ClientTimeout(total=REQUEST_TIMEOUT)) as r:
+                data = await r.json(content_type=None)
+            return str((data.get("result") or {}).get("default_source") or "")
+        except Exception:
+            return ""
 
     async def _login(self, source: Dict[str, str]) -> None:
         async with self.session.post(

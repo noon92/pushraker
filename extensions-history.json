@@ -8135,7 +8135,7 @@
    "version": "1.1.2"
   },
   {
-   "commit": "1dfb8fd3efc8bb437e7f622e27d06f43200626dc",
+   "commit": "e3671717f93134fde7d51e7a9b50226af1219ffd",
    "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
    "docs": "plugins.md#obico",
    "experimental": true,
