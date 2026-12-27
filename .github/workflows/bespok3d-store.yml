@@ -126,10 +126,10 @@ jobs:
           cat atoms-out/pushraker.atom.json
       # Bespok3d's own Action: checks the index assembles with the listing,
       # then opens the pull request from the contributor's fork, against main
-      - uses: Bespok3d/main-index/.github/actions/register-atoms@71e15dda7b7d9b535fe2ace3d9d28dafaed76a33
+      # (The version of it that the index's main branch has: the one on its
+      # dev branch needs a package-lock.json, which main doesn't have yet)
+      - uses: Bespok3d/main-index/.github/actions/register-atoms@38adbedde0a4de9fdf1ad62ce0ade668bdcd7beb
         with:
           submission: pull-request
           contributor-token: ${{ secrets.CONTRIBUTOR_TOKEN }}
-          selected-ids: pushraker
-          release-kind: live          # a plain version: the Live list, against main
           atoms-dir: atoms-out
