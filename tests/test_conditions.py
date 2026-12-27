@@ -20,6 +20,7 @@ import re
 import sys
 import threading
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = "list" in sys.argv[1:]
@@ -646,6 +647,37 @@ def test_no_value():
     check("...with one, as before", got == ["5m", "300", "soon"], got)
 
 
+async def test_clock_at_boot():
+    print("custom notifications before the clock is set")
+    pn = T.pn
+    for what, when, before in (
+            ("one that reads the printer and the time isn't missed",
+             'job.state == "printing" and event.time.weekday_number <= 7',
+             True),
+            ("one that goes by the time alone waits",
+             "event.time.weekday_number <= 7", False)):
+        T.reset_world()
+        log = []
+        custom = pn.cfgmod.clean_custom([dict(
+            pn.cfgmod.CUSTOM_DEFAULT, name="n", title="N", contents="x",
+            when=when)])
+        rid = pn.cfgmod.custom_rid("n")
+        _s, c = T.make({}, {rid: [("ntfy", T.FakeService(log, "ntfy"),
+                                   False)]})
+        c.settings = dict(c.settings or pn.cfgmod.defaults("U1"),
+                          custom=custom)
+        c._boot_clock = types.SimpleNamespace(known=lambda: False)
+        for state in ("standby", "printing"):
+            T.STATE["print_stats"].update(state=state, filename="a.gcode")
+            c._status["print_stats"] = dict(T.STATE["print_stats"])
+            await c._custom_check()
+        await parts.pause(.3)
+        check(what, bool(log) == before and
+              ("n" in c._custom_was) == before, (log, c._custom_was))
+        for t in list(c._tasks):
+            t.cancel()
+
+
 async def test_kept():
     print("Saved with the notification")
     server, c, data = await component()
@@ -786,6 +818,7 @@ async def main():
         await test_sends()
         await test_too_soon()
         test_no_value()
+        await test_clock_at_boot()
         await test_kept()
         await test_card()
     print(f"\n{_passes} passed, {_failures} failed")

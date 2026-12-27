@@ -5429,7 +5429,7 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         s["email_password_for"] = scope if s["email_password"] else ""
     if s["email_username"] and not s["email_password"]:
         bad("email_password", i18n.t("srv.set.mail.password"))
-    if not s["email_password"].isascii():
+    if s["email_username"] and not s["email_password"].isascii():
         # (Python's smtplib can't send one)
         bad("email_password", i18n.t("srv.set.mail.password_letters"))
     if not RX_EMAIL.fullmatch(s["email_from"]):

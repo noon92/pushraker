@@ -161,10 +161,10 @@ def _wrap() -> None:
 
 
 def _elsewhere(request: Any, answer: Any) -> bool:
-    """Sent on to another host: Gotify's token is in a header of its own,
-    which requests would take along."""
+    """Sent on to another host with Gotify's token: it is in a header of its
+    own, which requests would take along (a login it takes off itself)."""
     to = answer.headers.get("Location")
-    if not to:
+    if not to or "X-Gotify-Key" not in request.headers:
         return False
     try:
         return urlsplit(urljoin(request.url, to)).hostname != \

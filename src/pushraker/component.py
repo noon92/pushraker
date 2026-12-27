@@ -11168,16 +11168,8 @@ class PushNotifications:
             topic, swap, mute, btns, dests = self._with_sets(
                 rid, key, sets, event, own, past())
             # Each destination's Do not disturb, after everything the
-            # template set: a lower priority, or not sent (never later). By
-            # the right time: after a power cut the clock may still have to
-            # be set
-            if (self.settings or {}).get(cfgmod.DND_KEY):
-                while not self._boot_clock.known() and \
-                        not getattr(self, "_closed", False):
-                    await asyncio.sleep(1.)
-                then = time.time() - (time.monotonic() - said_at)
-                if abs(then - event["_at"]) > CLOCK_SET:
-                    event["_at"] = then
+            # template set: a lower priority, or not sent (never later)
+            await self._right_time(event, said_at)
             dests, quiet = self._quieted(rid, own, dests,
                                          sets.get("priority"), topic, swap,
                                          btns, event)
@@ -16227,10 +16219,11 @@ class PushNotifications:
             self._custom_save(True)
         if self.settings is not None:
             self._holds_prune({c["name"]: c["when"] for c in items})
-        # (one that reads the time waits until the clock is set)
+        # (one that goes by the time alone waits until the clock is set; one
+        # that reads the printer too would miss what happens meanwhile)
         clock = self._boot_clock.known()
         items = [c for c in items if not self._custom_waits(c) and (
-            clock or "event.time" not in c["when"]) and (
+            clock or not self._time_alone(c["when"])) and (
             not alone or self._custom_alone(cfgmod.when_template(c["when"])))]
         if not items:
             return
@@ -16334,17 +16327,38 @@ class PushNotifications:
     # A week's sum (what the week's prints cost), due while Pushraker or the
     # printer was off: sent when they are back
 
-    @staticmethod
-    def _week_sum(c: Dict[str, Any]) -> bool:
+    @classmethod
+    def _week_sum(cls, c: Dict[str, Any]) -> bool:
         """A notification that sums the week up, at a time: its When reads
         only the clock. (Any other clock's time that has passed is over: a
         reminder for the evening isn't one for the next morning.)"""
         if c.get("evaluate", "poll") != "poll" or \
                 "machine.cost.week" not in c["title"] + c["contents"]:
             return False
-        reads = list(jj.chains(cfgmod.when_template(c["when"])))
+        return cls._time_alone(c["when"])
+
+    @staticmethod
+    def _time_alone(when: str) -> bool:
+        """Whether a condition reads the clock and nothing else."""
+        reads = list(jj.chains(cfgmod.when_template(when)))
         return bool(reads) and all(
             root == "event" and path[:1] == ["time"] for root, path in reads)
+
+    async def _right_time(self, event: Dict[str, Any], since: float) -> None:
+        """Before Do not disturb is asked: after a power cut the clock may
+        still have to be set. The event's time is then worked out anew;
+        since: when it happened, by time.monotonic(). Only where a set of
+        times goes by the clock."""
+        if not any(not r["paused"] and (not r["now"] or r["until"] > 0)
+                   for r in cfgmod.dnd_rules(
+                       (self.settings or {}).get(cfgmod.DND_KEY))):
+            return
+        while not self._boot_clock.known() and \
+                not getattr(self, "_closed", False):
+            await asyncio.sleep(1.)
+        then = time.time() - (time.monotonic() - since)
+        if abs(then - event["_at"]) > CLOCK_SET:
+            event["_at"] = then
 
     async def _week_late(self, c: Dict[str, Any], text: str,
                          ctx: Dict[str, Any], rises: bool) -> bool:
@@ -24946,6 +24960,7 @@ class PushNotifications:
             quiet: Dict[int, str] = {}
             # (when it happened: one moment for every destination)
             when = dict(event or {}, _at=time.time())
+            await self._right_time(when, time.monotonic())
             if rid in cfgmod.REMIND_KEYS:
                 when["_stop"] = self._remind_key(rid)
             for d in dests:

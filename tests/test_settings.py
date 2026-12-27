@@ -132,6 +132,14 @@ def run_partial_destination_tests():
     check("an email password typed with another problem: tied to its "
           "server", m2["email_password_for"].startswith("smtp.example.com")
           and not m3["email_password"], m3)
+    check("a password with other letters: said only where one is used", [
+        any(e.field == "email_password" for e in st.validate_email(dict(
+            st.defaults("U1"), email_enabled=True, email_username=user,
+            email_security=next(iter(st.EMAIL_SECURITY)),
+            email_port=25, email_from="a@home.example",
+            email_to="a@home.example",
+            email_host="mail.home.example", email_password="gr\u00fcn")))
+        for user in ("", "me@example.com")] == [False, True])
     # Moved to a server without a login: the old one's token or password
     # goes, and that isn't a problem
     ok = dict(mail, email_from="me@example.com", email_to="me@example.com",
