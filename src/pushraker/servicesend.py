@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import datetime
+import hashlib
 import html
 import itertools
 import json
@@ -24,6 +25,7 @@ import os
 import re
 import socket
 import ssl
+import time
 import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote
@@ -339,7 +341,18 @@ def _signal(job: Job) -> None:
 # Home Assistant keeps what is uploaded: a few names, used in turn
 HA_PICTURES = 10
 HA_PANEL = "persistent_notification"
-_ha_turn = itertools.count()
+# (from the clock, and with a name of the printer's own: another Pushraker on
+# the same Home Assistant, or this one started again, would put its picture
+# in place of one that a phone is about to fetch)
+_ha_turn = itertools.count(int(time.time()))
+
+
+def _ha_name(job: Job, ext: str) -> str:
+    # (the same after a restart: never more than ten for a printer)
+    whose = hashlib.sha256(job.group.encode("utf-8", "replace")).hexdigest()
+    return f"pushraker_{whose[:6]}_{next(_ha_turn) % HA_PICTURES}{ext}"
+
+
 # What the two phone systems call the priorities (Home Assistant, Bark):
 # passive has no sound, time-sensitive gets through a Focus that lets it
 LEVELS = {"min": "passive", "low": "passive", "default": "active",
@@ -370,7 +383,7 @@ def _homeassistant(job: Job) -> None:
                            for t, u in job.buttons[:3]]
     if job.picture:
         ext = ".png" if job.picture.lower().endswith(".png") else ".jpg"
-        name = f"pushraker_{next(_ha_turn) % HA_PICTURES}{ext}"
+        name = _ha_name(job, ext)
         with open(job.picture, "rb") as f:
             r = _call("POST", f"{job.at}/api/media_source/local_source/"
                       "upload", _bearer(job), data={

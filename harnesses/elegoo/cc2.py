@@ -124,6 +124,20 @@ def look(raw: Dict[str, Any]) -> Seen:
         used=used if used >= 0 else None)
 
 
+def _limited(mqtt: Any, most: int) -> Any:
+    """paho's client, one that hangs up on a message announced as longer than
+    `most`: it gathers up to 256 MB before anybody sees it."""
+    class Client(mqtt.Client):      # type: ignore[misc]
+        def _packet_read(self) -> Any:
+            rc = super()._packet_read()
+            coming = getattr(self, "_in_packet", None)
+            if isinstance(coming, dict) and \
+                    (coming.get("remaining_length") or 0) > most:
+                return mqtt.MQTT_ERR_PROTOCOL
+            return rc
+    return Client
+
+
 class Cc2Client(ElegooBase):
     WAY = "cc2"
     SCHEME = "elegoo2"
@@ -248,13 +262,14 @@ class Cc2Client(ElegooBase):
 
     async def _log_in(self, loop: Any) -> None:
         import paho.mqtt.client as mqtt
+        client = _limited(mqtt, 2 * THUMB_MAX)
         # (never by itself again after a drop: the access code goes only to
         # the printer that _connect found there)
         how = {"client_id": self._cid, "reconnect_on_failure": False}
         try:
-            c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, **how)
+            c = client(mqtt.CallbackAPIVersion.VERSION2, **how)
         except AttributeError:
-            c = mqtt.Client(**how)
+            c = client(**how)
         c.username_pw_set(USER, self.code)
         up: asyncio.Future = loop.create_future()
         gone = self._gone = asyncio.Event()

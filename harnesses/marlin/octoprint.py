@@ -312,7 +312,7 @@ class OctoPrintClient(MarlinBase):
     async def _current(self, cur: Dict[str, Any], history: bool) -> None:
         self._heard = time.monotonic()
         for k, v in cur.items():
-            if k not in ("logs", "messages", "temps"):
+            if k in ("progress", "job", "markings", "state"):
                 self.cur[k] = v
         if number(cur.get("serverTime")):
             self._offset = number(cur["serverTime"]) - time.time()

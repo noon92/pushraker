@@ -185,6 +185,25 @@ def run_sandbox_tests():
     os.environ.pop("PUSHRAKER_TEST_SECRET", None)
 
 
+def run_memory_tests():
+    print("Many new texts, each within the limit, all of them kept")
+    names = [a + b for a in "bcdfg" for b in "hjkmpqvw"]
+    for what, make in (("slices", "t[1:]"), ("+", 't+"a"'),
+                       ("%", '"%sa"%t'), ("~", 't[:9000]~t[:9000]')):
+        start = '"\U0001F600"*%d' % (99990 if what != "~" else 9500)
+        text = "{%% set s=%s %%}{%% macro m(n,t) %%}" % start + "".join(
+            "{%% set %s=%s %%}" % (n, make) for n in names) + \
+            "{% if n %}{{ m(n-1,t) }}{% endif %}{% endmacro %}{{ m(40,s) }}"
+        check(f"{what}: refused", rendered(text).startswith("refused: ")
+              and "million" in rendered(text), rendered(text)[:200])
+    lines = "{% set ns=namespace(t='') %}{% for i in range(900) %}" \
+        "{% set ns.t = ns.t ~ 'line ' ~ i ~ '\n' %}{% endfor %}" \
+        "{{ ns.t|length }}"
+    check("a message made line by line: as before", rendered(lines)
+          == str(sum(len(f"line {i}\n") for i in range(900))),
+          rendered(lines)[:200])
+
+
 def said(text):
     try:
         return engine.exports(text)
@@ -296,6 +315,7 @@ def run_nested_tests():
 def main():
     run_sandbox_tests()
     run_exports_tests()
+    run_memory_tests()
     run_nested_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0

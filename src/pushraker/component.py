@@ -1196,6 +1196,7 @@ def shown(filename: str) -> str:
     """File name as shown to people: without the G-code extension (Klipper
     only prints .gcode, .gco and .g files; Bambu Lab prints .gcode.3mf, Prusa
     .bgcode)."""
+    filename = jj.whole_text(filename)
     low = filename.lower()
     if low.endswith(".gcode.3mf") and len(filename) > 10:
         return filename[:-10]
@@ -2120,9 +2121,6 @@ class PushNotifications:
             data_path, "pushraker", "obico.json"))
         self._maint_not_before = 0.
         self._maint_wait = MAINT_RETRY[0]
-        # Maintenance due held back by a destination's Do not disturb: the
-        # jobs each one wasn't told of, by its name
-        self._maint_owed: Dict[str, Set[str]] = {}
         # The model maintenance_url was worked out for, and what by
         self._maint_model: Tuple[Any, str] = (None, "")
         # Software updates: what the last check reported (notify: changes)
@@ -8641,7 +8639,10 @@ class PushNotifications:
         # wall, an hour off over a night the clock changes)
         wall = self._wall()
         now = datetime.datetime.fromtimestamp(wall, tz)
-        at = datetime.datetime.fromtimestamp(wall + max(0., left), tz)
+        try:
+            at = datetime.datetime.fromtimestamp(wall + max(0., left), tz)
+        except (OverflowError, ValueError, OSError):
+            return None         # (further than there are dates)
         return tp.Clock(at, (at.date() - now.date()).days)
 
     def _clock_at(self, at: Optional[Any],
@@ -10934,7 +10935,7 @@ class PushNotifications:
         file, it is asked on Moonraker's event loop."""
         if fm is None:
             fm = self.server.lookup_component("file_manager")
-        meta = fm.get_metadata_storage().get(filename, {}) or {}
+        meta = gmeta.sane(fm.get_metadata_storage().get(filename, {}) or {})
         key = self._gmeta_key(filename, fm)
         return gmeta.merged(meta, self._gmeta_cache.get(key) or {}) \
             if key else dict(meta)
@@ -11213,7 +11214,8 @@ class PushNotifications:
                 rid, key, sets, event, own, past())
             # Each destination's Do not disturb, after everything the
             # template set: a lower priority, or not sent (never later)
-            await self._right_time(event, said_at)
+            await self._right_time(event, said_at, cfgmod.dnd_fault(
+                rid, sets.get("priority") or ""))
             dests, quiet = self._quieted(rid, own, dests,
                                          sets.get("priority"), topic, swap,
                                          btns, event)
@@ -13067,7 +13069,7 @@ class PushNotifications:
             if not again and cause in UNREACHABLE_CAUSES and \
                     not dest_is_local(dest) and \
                     time.monotonic() < t.created + INTERNET_WAIT and \
-                    not await self.eventloop.run_in_thread(has_internet):
+                    not await self._internet():
                 # No internet: this attempt again once it's back
                 log.append([time.time(), "No internet: waiting for it"])
                 again = await self._wait_internet(
@@ -13186,6 +13188,20 @@ class PushNotifications:
         except asyncio.TimeoutError:
             return None
 
+    # Being asked now, for everyone (every printer's): it takes a thread for
+    # up to 9 seconds, and a notification needs one of those too
+    _asking: Dict[Any, Any] = {}
+
+    async def _internet(self) -> bool:
+        loop = asyncio.get_running_loop()
+        asking = self._asking.get(loop)
+        if asking is None or asking.done():
+            asking = asyncio.ensure_future(
+                self.eventloop.run_in_thread(has_internet))
+            self._asking.clear()
+            self._asking[loop] = asking
+        return bool(await asyncio.shield(asking))
+
     async def _wait_internet(self, what: str, title: str,
                              until: float) -> bool:
         """No internet: wait for it, until `until` at most (INTERNET_WAIT
@@ -13197,7 +13213,7 @@ class PushNotifications:
             self._console_join(("wait", title), "")
         while time.monotonic() < until:
             await asyncio.sleep(INTERNET_POLL)
-            if await self.eventloop.run_in_thread(has_internet):
+            if await self._internet():
                 logging.info("[pushraker] %s: internet is back", what)
                 return True
         logging.warning("[pushraker] %s: still no internet", what)
@@ -13216,8 +13232,11 @@ class PushNotifications:
         # the wall, an hour off over a night the clock changes)
         utc = datetime.datetime.now(datetime.timezone.utc)
         now = utc.astimezone(tz)
-        at = (utc + datetime.timedelta(
-            seconds=seconds_from_now)).astimezone(tz)
+        try:
+            at = (utc + datetime.timedelta(
+                seconds=seconds_from_now)).astimezone(tz)
+        except (OverflowError, ValueError):
+            return ""           # (further than there are dates)
         days = (at.date() - now.date()).days
         return at.strftime("%H:%M") if days == 0 else \
             f"+{days}d {at.strftime('%H:%M')}"
@@ -15600,7 +15619,13 @@ class PushNotifications:
         # The print time as the hook saw it (job.time.elapsed)
         self._status["print_stats"].update(
             {k: ps[k] for k in ("print_duration",) if k in ps})
-        used = self._filament_used(filename, ps, event == "complete")
+        try:
+            used = self._filament_used(filename, ps, event == "complete")
+        except Exception as e:
+            # (one line of it: never without the notification)
+            used = {}
+            logging.warning("[pushraker] filament used not known: %s",
+                            i18n.in_english(e))
         # Mute this print, asked before anything is waited for: meanwhile
         # the next print of a queue can start, and its mute is another
         muted = event == "complete" and self._muted("complete", None)
@@ -16395,12 +16420,16 @@ class PushNotifications:
         return bool(reads) and all(
             root == "event" and path[:1] == ["time"] for root, path in reads)
 
-    async def _right_time(self, event: Dict[str, Any], since: float) -> None:
+    async def _right_time(self, event: Dict[str, Any], since: float,
+                          fault: bool = False) -> None:
         """Before Do not disturb is asked: after a power cut the clock may
         still have to be set. The event's time is then worked out anew;
         since: when it happened, by time.monotonic(). Only where a set of
-        times goes by the clock."""
+        times goes by the clock, and not for a fault that every one of them
+        lets through as it is (Only faults and errors): what the clock says
+        changes nothing for it."""
         if not any(not r["paused"] and (not r["now"] or r["until"] > 0)
+                   and (not fault or r["off"] or r["lower"])
                    for r in cfgmod.dnd_rules(
                        (self.settings or {}).get(cfgmod.DND_KEY))):
             return
@@ -20281,9 +20310,9 @@ class PushNotifications:
         # Told, but held back from a destination by its Do not disturb:
         # it gets what is still due once that is over
         names = [d.name for d in self.rows["maintenance"][1]]
-        owed = self._maint_owed = {
+        owed = self._maint.owed = {
             n: ids & {i["id"] for i in items if self._maint.due(i)}
-            for n, ids in self._maint_owed.items() if n in names}
+            for n, ids in self._maint.owed.items() if n in names}
         only = ""
         if not due:
             awake = [n for n, held in zip(
@@ -20339,13 +20368,13 @@ class PushNotifications:
         if got:
             if not only:
                 self._maint.told(due)
-                self._maint_save()
             self._maint_not_before, self._maint_wait = 0., MAINT_RETRY[0]
             for n in [only] if only else names:
                 if n in held:
                     owed.setdefault(n, set()).update(event["_ids"])
                 elif n in owed:
                     owed[n] -= set(event["_ids"])
+            self._maint_save()
         else:
             self._maint_not_before = time.monotonic() + self._maint_wait
             self._maint_wait = min(self._maint_wait * 2, MAINT_RETRY[1])
@@ -24866,7 +24895,8 @@ class PushNotifications:
         if limit is None:
             return True
         chars, n = limit
-        return (len(text) if chars else len(text.encode())) <= n
+        return (len(text) if chars else
+                len(text.encode("utf-8", "replace"))) <= n
 
     def _pack(
         self, channel: str, header: str, issues: List[Dict[str, Any]],
@@ -24930,6 +24960,11 @@ class PushNotifications:
 
     def _render_rows(self, rows: List[Dict[str, Any]]) -> Optional[str]:
         if images is None:
+            return None
+        free = bootguard.free_mb() if self._on_printer else -1
+        if 0 <= free < bootguard.MIN_FREE_MB:
+            logging.info("[pushraker] %s: %d MB of memory free, no spool "
+                         "image", self.name, free)
             return None
         tmpdir = ""
         try:
@@ -25028,7 +25063,8 @@ class PushNotifications:
             quiet: Dict[int, str] = {}
             # (when it happened: one moment for every destination)
             when = dict(event or {}, _at=time.time())
-            await self._right_time(when, time.monotonic())
+            await self._right_time(when, time.monotonic(),
+                                   cfgmod.dnd_fault(rid))
             if rid in cfgmod.REMIND_KEYS:
                 when["_stop"] = self._remind_key(rid)
             for d in dests:

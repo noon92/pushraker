@@ -36,6 +36,8 @@ except (ImportError, AttributeError):
 log = logging.getLogger(__name__)
 
 Handler = Callable[..., Awaitable[None]]
+# (Klipper's whole configuration is under 1 MB, a long history a few)
+MESSAGE_MAX = 16 * 1024 * 1024
 RECONNECT = (1, 2, 5, 10, 30)      # seconds between tries, the last repeats
 REQUEST_TIMEOUT = 30.
 # Asking what answers at the address who it is: no answer by then, and
@@ -316,7 +318,7 @@ class MoonrakerClient:
                 # again (a live connection's own check is the heartbeat)
                 ws = await asyncio.wait_for(self.session.ws_connect(
                     await self._ws_url(), heartbeat=30,
-                    max_msg_size=64 * 1024 * 1024), CONNECT_TIMEOUT)
+                    max_msg_size=MESSAGE_MAX), CONNECT_TIMEOUT)
                 async with ws:
                     self._ws = ws
                     self._queue, self._waiting = asyncio.Queue(), 0

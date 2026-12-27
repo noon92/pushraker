@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 import threading
+import types
 import urllib.parse
 from email import message_from_bytes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -322,6 +323,12 @@ def t_send():
         names.add(GOT[0]["file"][1])
     check("...a few names used in turn: its folder doesn't fill",
           len(names) == services_pictures(), names)
+
+    mine = names.pop().rpartition("_")[0]
+    from pushraker import servicesend
+    other = servicesend._ha_name(types.SimpleNamespace(group="U2"), ".jpg")
+    check("...another printer's never in place of one of these",
+          other.rpartition("_")[0] != mine, (mine, other))
 
     go("bark", prio="high", pic=PIC)
     m = GOT[-1]["json"]

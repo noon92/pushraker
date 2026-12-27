@@ -18,6 +18,7 @@ import threading
 import urllib.request
 import weakref
 from typing import Any, Iterator, Optional
+from urllib.parse import urlsplit
 
 # Those going on now (soon)
 _going: "weakref.WeakSet[Limit]" = weakref.WeakSet()
@@ -145,6 +146,32 @@ class _Answer:
         return out
 
 
+class _Careful(urllib.request.HTTPRedirectHandler):
+    """A login goes along to the same server only (from http to https too),
+    not to wherever a redirect points."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any,
+                         headers: Any, newurl: str) -> Any:
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and not same_server(req.full_url, new.full_url):
+            for k in ("Authorization", "Cookie", "X-api-key"):
+                new.remove_header(k)
+        return new
+
+
+def same_server(old: str, new: str) -> bool:
+    a, b = urlsplit(old), urlsplit(new)
+    try:
+        ports = [x.port or {"https": 443}.get(x.scheme, 80) for x in (a, b)]
+    except ValueError:
+        return False
+    if a.hostname != b.hostname:
+        return False
+    return (a.scheme, ports[0]) == (b.scheme, ports[1]) or \
+        (a.scheme, b.scheme) == ("http", "https") and \
+        ports[1] in (ports[0], 443)
+
+
 @contextlib.contextmanager
 def urlopen(request: Any, timeout: float, within: float,
             *handlers: Any) -> Iterator[_Answer]:
@@ -161,7 +188,8 @@ def urlopen(request: Any, timeout: float, within: float,
                 return self.do_open(_connection(
                     http.client.HTTPSConnection, limit), req,
                     context=getattr(self, "_context", None))
-        opener = urllib.request.build_opener(Http, Https, *handlers)
+        opener = urllib.request.build_opener(Http, Https, *(
+            handlers or (_Careful,)))
         try:
             resp = opener.open(request, timeout=timeout)
         except (OSError, http.client.HTTPException):

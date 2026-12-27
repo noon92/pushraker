@@ -250,11 +250,16 @@ def _fit(d: ImageDraw.ImageDraw, text: str, f: Any, width: float) -> str:
 
 def _put(bg: Image.Image, cx: float, y: int, sp: Image.Image) -> Image.Image:
     x = int(cx - sp.width / 2)
-    sh = Image.new("RGBA", bg.size, (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sh)
-    sd.ellipse([x + 8, y + SPOOL - 14, x + sp.width + 8, y + SPOOL + 16],
-               fill=(0, 0, 0, 80))
-    bg = Image.alpha_composite(bg, sh.filter(ImageFilter.GaussianBlur(9)))
+    # (its shadow in a box of its own: one as large as the whole picture for
+    # each of 16 spools took 80 MB)
+    m = 30
+    sh = Image.new("RGBA", (sp.width + 2 * m, 30 + 2 * m), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse([m, m, m + sp.width, m + 30],
+                               fill=(0, 0, 0, 80))
+    left, top = x + 8 - m, y + SPOOL - 14 - m
+    off = max(0, -left), max(0, -top)
+    bg.alpha_composite(sh.filter(ImageFilter.GaussianBlur(9)),
+                       (left + off[0], top + off[1]), off)
     bg.alpha_composite(sp, (x, y))
     return bg
 
@@ -277,10 +282,14 @@ def _columns(row: Dict[str, Any]) -> int:
     return 3 if row.get("note") else 1
 
 
+SQUARE_MAX = 1400
+
+
 def _shape(cols: int, w: int, h: int) -> Tuple[int, int]:
     """The image's size for its content: one spool square, two spools
-    4:3, three in a row as wide as they are; never taller than wide."""
-    w = max(w, h)
+    4:3, three in a row as wide as they are; never taller than wide, but
+    for a very tall one (SQUARE_MAX: its memory)."""
+    w = max(w, min(h, SQUARE_MAX))
     if cols == 1:
         return w, w
     if cols == 2:

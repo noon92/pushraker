@@ -9,9 +9,9 @@
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
-    "client.py": "0e3db288cd5777fd6333a6882b16137b70c20931cd2889e658f98af8ae71d76b",
+    "client.py": "410040fa4662265ea65af928da6332df5bd8e89342f238e1c5d37ff2c985a4a8",
     "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
-    "harness.json": "a747a4425bc29a74c08b87075434726535c4acc9f4b8a11b053e3d449e2156bd",
+    "harness.json": "3d39fcbfa1f23f56e368bc39971d64641bd3f37f987404dc7fe9437492b03a06",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
     "printer.py": "128eba8b019d3b9dfe908429dcb9874adf90dbae31223dd5ed0d51958a6f099b",
     "protocol.py": "4dbb7f8742ed1d12eb9ce940fe8dc855d40a2cbc9e5bf649a546564b860f9e8c",
@@ -21,14 +21,14 @@
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 121175,
+   "size": 121785,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.5"
+   "version": "1.1.6"
   },
   {
    "connector": "anycubic",
@@ -120,9 +120,9 @@
     "LICENSE-ha-bambulab.txt": "16e1b2998d4f5ec43e95ad531e479f60efb76e9aeba71d5da39a9618cf5f2c77",
     "NOTICE.md": "e30e69adb558ee88470ac50ac300cef87445fbcf76b6b32008f6799e0d190a8a",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "6a028f634f3325a8e093fbe5f8b205a2dcf24a6ec2a15c3e30bf8e8c3e693a26",
+    "client.py": "98aa3c0c4d1b25c9642ecd12e70c92bfa03f3e3999e08ff41c7875b038ae13af",
     "diagnostics.py": "0b65173e3704a91ed06300f4f91be9c898a3f7ccd3466e11cdd1ebea1b2e2b5a",
-    "harness.json": "2c78d636e62e4d2f5a1b6de91f7b78dfe80294240b294fc9c06bfe9a3e4177e5",
+    "harness.json": "36344c55ef4ebfa314068771f0894f57475a35f2bb8924bf8c331999bb27f402",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
@@ -135,7 +135,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 312327,
+   "size": 313954,
    "standalone_requires": [
     {
      "import": "paho",
@@ -147,7 +147,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.8.8"
+   "version": "1.8.9"
   },
   {
    "connector": "bambu",
@@ -410,10 +410,10 @@
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "c6a578ab0f3a1e29b7563131b2ef762c4fa4b3c353fb64a344bf81be7d1f228e",
     "camera.py": "dbe0ea015e70f8b0376b828152b5b023e484fb95bd9fb96d2ba1670850d86cfc",
-    "cc2.py": "6423f620b0c1c213eafd8f562a641d8ab9fe7c872e94ba912d68a64baf6c2ec2",
+    "cc2.py": "4ba2994ea6c428d396248bcf34da903e87bdea744843a4f6ba35739ad623ba58",
     "codes.py": "8f6d810980e9d4b14034cee3f1a160c58ff2d4ec59f30f73cf12d5cc292f8469",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "3946105db36df836c4b8f7f4c3e26513fb7d4cc2aec429631db8ba5d0f5a4006",
+    "harness.json": "c0366552f2f8795b4181a516be159221bd158835c0e69a75f794ec289ce76f7e",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "5103f525c34a81153715fea6f3594679efcf0926d6b8422315d650898f8b7c59",
     "sdcp.py": "f62d298d3f327bbbdf369ebdb8239ac28aceaa9c0cd05df30ace4424710328d1",
@@ -423,14 +423,14 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 157493,
+   "size": 158105,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.11"
+   "version": "1.1.12"
   },
   {
    "connector": "elegoo",
@@ -615,11 +615,11 @@
     "__init__.py": "d0c7073e9b20d8d92e30f64a4217fb3cd92e6e50d121aa4bc424d993168c14d0",
     "base.py": "cd1fafe950391e7078f02077dd224db5fe765d8966659cd85dd5f353e3de6a65",
     "diagnostics.py": "7b8ba32d095c35f5d24bdad2d2bd64ec5634fb38aa55128c4595bb3735306364",
-    "harness.json": "1746d266a000032a37f234a6b73b2a1daee2ea8904b6304d164cd2bcafcf7db9",
+    "harness.json": "8510d8605f6043739b4e026407e2eaf781f27e526541227322b973e30b6a1903",
     "lines.py": "34e61c0e9f1b3bb564130ecb560e196061704091d640fcacd8a297e6d10eaf16",
     "locales/tlh.po": "70822c386b5f7c75aaab0ba0f6cc51cd3915c4bdba44a527aec334cdfee21f17",
     "moonraker.py": "912940248b9d0b7bdfe5c35c6ce16da598013e4d92257c848e9e428d8aa802ea",
-    "octoprint.py": "51cb94bb364e877b221249357eae0bc6fb41a4af380d363d537a55017b5d0ff9",
+    "octoprint.py": "76033ea503280703d0c55681bf6745e8ef84f2e6a0dd9dfe7a2fe804b5049cb3",
     "printer.py": "0b41ce18bd902c49ada669963586bf7192f3606de4c387cecd231b1700a5241a",
     "words.py": "f91b7cd860b776964a27fd6c8e9edde298da5ca0eba7a312a2f900bb95b5a399"
    },
@@ -627,13 +627,13 @@
    "kind": "harness",
    "name": "Marlin",
    "rows": [],
-   "size": 125054,
+   "size": 125061,
    "translations": {
     "tlh": {
      "marlin.manifest.description": "Marlin lo'bogh chenmoHwI'mey, OctoPrint lo'taHvIS: rarwI', Marlin harnessmey lo'bogh."
     }
    },
-   "version": "1.0.7"
+   "version": "1.0.8"
   },
   {
    "connector": "marlin",
@@ -676,10 +676,10 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
-    "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
-    "client.py": "acc9f7eedecb6600c0c9a06d691c371b044cba3552bce2122de9060a17b8fab3",
+    "api_check.py": "514d222eeba75e9e9174c0f77b9d1f41a7be38b4b5ab5b87137e8ed0e8ce7dc7",
+    "client.py": "0e61a6d2bc4355a676db3a81d72bebe0749806f8ccd304628755730a6ff3f6de",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
-    "harness.json": "1b5aa5770efb24aa078503a7607df16266328c62e579ec77c1a597bafa7c169b",
+    "harness.json": "335cc25b097d807c20ea3e23f6eb96e75c6123e2ec092b966ff253f65d3603ef",
     "locales/tlh.po": "b364f9155e0393d5c47a6fb64894470f957a5f2777c942cea200dafcb7962faf",
     "pushraker.cfg": "58de77c4171ee2455674d1727cb978bc04c4b67488f8fdf783a106a796ea4596",
     "shim.py": "dd73654966dd990bd1766332d2e9741fd1d6df6e467bb493cec0c6ed8ed4888c",
@@ -690,7 +690,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 166825,
+   "size": 167201,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -698,7 +698,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.49"
+   "version": "1.6.50"
   },
   {
    "connector": "prusa",

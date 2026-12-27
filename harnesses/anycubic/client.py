@@ -122,6 +122,20 @@ def _last_print(p: Any) -> Any:
                 "supplies_usage", "curr_layer", "progress")]
 
 
+def _limited(mqtt: Any, most: int) -> Any:
+    """paho's client, one that hangs up on a message announced as longer than
+    `most`: it gathers up to 256 MB before anybody sees it."""
+    class Client(mqtt.Client):      # type: ignore[misc]
+        def _packet_read(self) -> Any:
+            rc = super()._packet_read()
+            coming = getattr(self, "_in_packet", None)
+            if isinstance(coming, dict) and \
+                    (coming.get("remaining_length") or 0) > most:
+                return mqtt.MQTT_ERR_PROTOCOL
+            return rc
+    return Client
+
+
 class Job:
     """One print."""
 
@@ -634,6 +648,7 @@ class AnycubicClient:
 
     async def _mqtt_up(self, got: Dict[str, Any], cert: bool) -> None:
         import paho.mqtt.client as mqtt
+        client = _limited(mqtt, MESSAGE_MAX)
         loop = asyncio.get_event_loop()
         up, failed = asyncio.Event(), []       # type: ignore[var-annotated]
         self._dropped = dropped = asyncio.Event()
@@ -649,9 +664,9 @@ class AnycubicClient:
         reports, self._ask_on = ap.topics(self.model_id, self.device)
         me = f"pushraker-{uuid.uuid4().hex[:8]}"
         try:
-            c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=me)
+            c = client(mqtt.CallbackAPIVersion.VERSION2, client_id=me)
         except AttributeError:
-            c = mqtt.Client(client_id=me)
+            c = client(client_id=me)
         c.username_pw_set(got["username"], got["password"])
         c.tls_set_context(await loop.run_in_executor(
             None, tls, got if cert else None, this))
