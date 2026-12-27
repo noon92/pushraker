@@ -706,7 +706,7 @@ def run_installer_tests():
               os.path.join(data, "config", "pushraker.cfg"))
           and not os.path.exists(pcfg + ".bak-pushraker"))
     with open(conf) as f:
-        edited = f.read().replace("port: 7125\n", "port: 7125\n# the maintainer's own edit\n")
+        edited = f.read().replace("port: 7125\n", "port: 7125\n# the user's own edit\n")
     open(conf, "w").write(edited)
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["install"] + args)
@@ -727,7 +727,7 @@ def run_installer_tests():
           _json.load(open(navi)) == [other], open(navi).read())
     check("uninstall: component file and section gone, the rest kept",
           not os.path.exists(shim) and "[pushraker]" not in open(conf).read()
-          and "# the maintainer's own edit" in open(conf).read()
+          and "# the user's own edit" in open(conf).read()
           and open(conf + ".bak-pushraker").read() == original)
     a = cli.parse(["install", "--moonraker-dir", mdir,
                    "--components-dir", "/elsewhere"])

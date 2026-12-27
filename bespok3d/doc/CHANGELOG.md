@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.10
+
+Security: a notification file from somebody else, made to do harm, could fill
+the printer's memory when its notification was sent or previewed. It is
+refused now, and says why.
+
+A G-code file with a comment that makes no sense (a print of a million years,
+an endless weight), or with a name in another encoding (from an old .zip),
+now gets all its notifications. Before, that print had none, not even when it
+failed.
+
 ## 0.4.9
 
 pushraker 0.4.9: starting a print of a large G-code file (hundreds of MB)
