@@ -1496,6 +1496,27 @@ async def test_large_file():
     os.remove(name)
 
 
+async def test_mistyped_server():
+    print("A server that was saved with a typing mistake")
+    reset_world()
+    server, c = make({}, {})
+    opts = {"started": "none,ntfy://192.168.1.300/t?mode=private",
+            "started_email": "none,mailto://me:pw@example.com",
+            "paused": "none,ntfy://192.168.1.30/t?mode=private"}
+    try:
+        c._apply_options(opts)
+        refused = False
+    except ValueError:
+        refused = True
+    check("in moonraker.conf: refused, as before", refused)
+    c.store = object()
+    c._apply_options(opts)
+    check("in pushraker.conf: the others go on",
+          [d.channel for d in c.rows["started"][1]] == ["email"]
+          and "paused" in c.rows, c.rows)
+    c.store = None
+
+
 async def test_file_pauses():
     print("Pauses in the print job's file")
     reset_world()
@@ -7096,7 +7117,7 @@ async def run_component_tests():
               test_fault_dedup, test_same_preparation_everywhere,
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
-              test_faults_over_a_job, test_spool_switch, test_ace, test_large_file, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
+              test_faults_over_a_job, test_spool_switch, test_ace, test_large_file, test_mistyped_server, test_file_pauses, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
