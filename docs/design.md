@@ -793,6 +793,14 @@ must make sense to them on its own.
 - Run the full test suite before any merge.
 - Show merge conflicts and their resolution before merging.
 - Test builds before releases; the owner checks them on a real printer.
+- **A security problem in the released version is fixed there at once**
+  (decided 27 Dec), also while a beta is being made: the fix goes to main
+  for a small release of its own, never only into the beta.
+- **Security and stability fixes are tried on the real thing** (decided 27
+  Dec): whatever concerns security, or could keep a print from finishing or
+  a printer from starting. What runs on a printer: on a real printer. What
+  only runs standalone: on a real standalone install. Tests alone don't
+  settle it.
 - A question from the owner is not an instruction to change something.
 - **Versions are conservative** (decided 17 Dec), for Pushraker,
   connectors, harnesses and plugins: numbers never run out, so a small,

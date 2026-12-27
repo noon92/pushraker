@@ -453,6 +453,11 @@ class ClientWebSocketResponse:
             self._conn.close()
 
 
+def _close_unwanted(coming: "asyncio.Future[Any]") -> None:
+    if not coming.cancelled() and coming.exception() is None:
+        coming.result().close()
+
+
 class ClientSession:
     def __init__(self) -> None:
         self.closed = False
@@ -469,10 +474,17 @@ class ClientSession:
     async def ws_connect(self, url: str, heartbeat: Optional[float] = None,
                          max_msg_size: int = 4 * 1024 * 1024,
                          **_kw: Any) -> ClientWebSocketResponse:
-        conn = await websocket.websocket_connect(
+        coming = asyncio.ensure_future(websocket.websocket_connect(
             httpclient.HTTPRequest(url, connect_timeout=20.),
             ping_interval=heartbeat, ping_timeout=ping_timeout(heartbeat),
-            max_message_size=max_msg_size)
+            max_message_size=max_msg_size))
+        try:
+            conn = await asyncio.shield(coming)
+        except asyncio.CancelledError:
+            # Given up on: Tornado goes on connecting, and that connection
+            # would stay open with nobody to close it
+            coming.add_done_callback(_close_unwanted)
+            raise
         return ClientWebSocketResponse(conn)
 
     async def close(self) -> None:

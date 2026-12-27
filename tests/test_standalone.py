@@ -11,12 +11,14 @@ files), the Klipper macros installed only on request, the password.
 """
 
 import asyncio
+import contextlib
 import datetime
 import types
 import json
 import logging
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -497,7 +499,14 @@ def data_folder():
     """A Pushraker's data folder, for one test. (A thread still at a last
     note, the hardware seen say, when all is closed can write it while the
     folder is being deleted: that ended the whole file's run.)"""
-    return tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    @contextlib.contextmanager
+    def made():                 # (Python 3.9 can't ignore those errors)
+        folder = tempfile.mkdtemp()
+        try:
+            yield folder
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+    return made()
 
 
 async def wait_for(cond, timeout=5.0):

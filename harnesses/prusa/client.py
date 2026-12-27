@@ -266,6 +266,11 @@ class PrusaClient:
                 t.cancel()
         if self._task:
             try:
+                while not self._task.done():
+                    # (again: before Python 3.12 a cancel can get lost
+                    # in asyncio.wait_for, and this waited for ever)
+                    self._task.cancel()
+                    await asyncio.wait({self._task}, timeout=1)
                 await self._task
             except BaseException:
                 pass
