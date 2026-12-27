@@ -1014,6 +1014,16 @@ async def test_send_test():
               "The test is sent anyway.",
               "Do not disturb applies to Other now (priority lowered by 1, "
               "only faults and errors). The test is sent anyway."], lines)
+    # A set of times that only has Dark mode has nothing to wait for
+    c.settings = dict(c.settings or {}, do_not_disturb=[always + "dark"])
+    c._boot_clock = types.SimpleNamespace(known=lambda: False)
+    try:
+        await asyncio.wait_for(c._right_time({"_at": 0.}, 0.), .3)
+        waited = False
+    except asyncio.TimeoutError:
+        waited = True
+    check("the clock not set yet: Dark mode alone holds no notification up",
+          not waited)
 
 
 async def main():

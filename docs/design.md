@@ -276,7 +276,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   printer has **Turn on light for pictures** at Yes (of several, one is enough,
   whichever printers the times are for), its **?** saying why, and alone it makes
   no moon, since it holds no notification back. It never turns a light off.
-  Send nothing for every destination keeps the light off as well.
+  Send nothing for every destination the printer sends to keeps the light off
+  as well. While the clock isn't right after a power cut, the light stays off.
   **Applies to** has a list of destinations and one of
   printers, with **All** first in each, ticked for new times: ones added
   later are then included, and the others are ticked and greyed. Under

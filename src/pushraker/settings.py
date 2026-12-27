@@ -1380,12 +1380,24 @@ def dnd_now(raw: Any, when: datetime.datetime, dest: Optional[str] = None,
     return out
 
 
-def dnd_dark(raw: Any, when: datetime.datetime, printer: str) -> bool:
-    """Whether Dark mode applies to this printer at a moment (when: in its
-    time zone): its light isn't turned on for pictures."""
+def dnd_dark(raw: Any, when: datetime.datetime, printer: str,
+             dests: Any = (), known: bool = True) -> bool:
+    """Whether this printer's light is left off for pictures at a moment
+    (when: in its time zone): Dark mode applies to it, or nothing is sent to
+    any of dests (the ids of the destinations it sends to). known: the clock
+    is right; while it isn't (after a power cut), whatever goes by it
+    counts as on: better a dark picture than a light at night."""
+    def on(r: Dict[str, Any]) -> bool:
+        if not known:
+            return not r["paused"] and bool(
+                r["until"] if r["now"] else r["days"])
+        return bool(_dnd_until(r, when) or _dnd_on(r, when))
+    rules = [r for r in dnd_rules(raw)
+             if (r["dark"] or r["off"] and dests) and on(r)]
     return any(r["dark"] and _dnd_for(dict(r, dests=None), None, printer)
-               and bool(_dnd_until(r, when) or _dnd_on(r, when))
-               for r in dnd_rules(raw))
+               for r in rules) or bool(dests) and all(
+        any(r["off"] and _dnd_for(r, d, printer) for r in rules)
+        for d in dests)
 
 
 def dnd_fault(rid: str, priority: str = "") -> bool:

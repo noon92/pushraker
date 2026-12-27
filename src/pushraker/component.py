@@ -7614,10 +7614,10 @@ class PushNotifications:
         problem: Optional[str] = None     # the camera's line (error, age)
         if cam and cam.get("snapshot"):
             if s.get("picture_light") and self.printer.light() and \
-                    self._dark():
+                    self._dark(s):
                 lines.append(i18n.t("srv.cmp.test.dark"))
             async with self._lit(cam["snapshot"], wanted=bool(
-                    s.get("picture_light"))):
+                    s.get("picture_light")), s=s):
                 path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, cam["snapshot"],
                     str(s.get("picture_turn") or ""))
@@ -11163,11 +11163,14 @@ class PushNotifications:
 
     @contextlib.asynccontextmanager
     async def _lit(self, url: Optional[str], rush: bool = False,
-                   wanted: Optional[bool] = None) -> AsyncIterator[None]:
+                   wanted: Optional[bool] = None,
+                   s: Optional[Dict[str, Any]] = None
+                   ) -> AsyncIterator[None]:
         """What is inside with the printer's light on: for a picture of the
         printer's own camera, with "Turn on light for pictures" at Yes
-        (`wanted`: as the page has it, not saved yet)."""
-        if not url or not self._light_wanted(wanted) or \
+        (`wanted`, and `s`, all its settings: as the page has them, not
+        saved yet)."""
+        if not url or not self._light_wanted(wanted, s=s) or \
                 not await self._own_picture(url, rush):
             yield
             return
@@ -11175,32 +11178,36 @@ class PushNotifications:
             yield
 
     def _light_wanted(self, wanted: Optional[bool] = None,
-                      now: bool = True) -> bool:
+                      now: bool = True,
+                      s: Optional[Dict[str, Any]] = None) -> bool:
         """now: for a picture at this moment, not to look something up."""
         if wanted is None:
             wanted = self.lights_pictures()
         return wanted and bool(self.printer.light()) and \
-            not (now and self._dark()) and \
             time.monotonic() >= self._light_deaf and \
-            not getattr(self, "_closed", False) and self._light_ready()
+            not getattr(self, "_closed", False) and \
+            self._light_ready() and not (now and self._dark(s))
 
     def lights_pictures(self) -> bool:
         """"Turn on light for pictures" is at Yes, on a printer that has a
-        light for it."""
-        return bool((self.settings or {}).get("picture_light")) and \
-            bool(self.printer.light())
+        light for it (as far as is known: one that wasn't reached yet)."""
+        return bool((self.settings or {}).get("picture_light")) and (
+            not self.printer.objects or bool(self.printer.light()))
 
-    def _dark(self) -> bool:
+    def _dark(self, s: Optional[Dict[str, Any]] = None) -> bool:
         """Do not disturb keeps this printer's light from being turned on
-        now: Dark mode, or nothing is sent to any destination."""
-        s = self.settings or {}
+        now: Dark mode, or nothing is sent to any destination this printer
+        sends to. s: settings that aren't saved yet."""
+        s = s or self.settings or {}
         raw = s.get(cfgmod.DND_KEY)
         if not raw:
             return False
-        now, who = self._local_now(), self._dnd_who("")
-        ids = [d["id"] for d in s.get("destinations") or []]
-        return cfgmod.dnd_dark(raw, now, who) or bool(ids) and all(
-            cfgmod.dnd_now(raw, now, i, who).get("off") for i in ids)
+        used = {d.name for rid, (_kind, dests) in self.rows.items()
+                if rid not in cfgmod.UNIVERSAL_ROWS for d in dests}
+        return cfgmod.dnd_dark(
+            raw, self._local_now(), self._dnd_who(""),
+            [d.get("id") for d in s.get("destinations") or []
+             if d.get("name") in used], self._boot_clock.known())
 
     def _light_ready(self) -> bool:
         """Klipper takes commands (while Pushraker closes too: the light
@@ -11412,7 +11419,7 @@ class PushNotifications:
         if self._ahead is not None or self._job_done_sent:
             return
         row = self.rows.get("complete")
-        if not self._light_wanted():
+        if not self._light_wanted(None, False):
             self._ahead_say("not wanted, or Klipper isn't ready")
             return
         if row is None or row[0] != "snapshot":
@@ -11436,6 +11443,10 @@ class PushNotifications:
                     chosen = self._left_seconds(self._time_method())
         near = LIGHT_AHEAD if self._ahead_next is None else self._ahead_next
         if not any(x is not None and x <= near for x in (left, chosen)):
+            return
+        # (asked only here, not with each of the printer's messages)
+        if self._dark():
+            self._ahead_say("Do not disturb keeps it off")
             return
         self._ahead_say(f"on now (within {near:.0f} s)")
         self._ahead = asyncio.Event()

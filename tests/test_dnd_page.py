@@ -587,7 +587,7 @@ def test_dark_standalone(p):
     b = Q.browser(p, "--lang=en-GB", **CLOCK)
     try:
         url = srv.stdout.readline().strip()
-        lit = [["beta"]]
+        lit = [None]
 
         def answer(route):
             if route.request.method != "GET":
@@ -595,14 +595,29 @@ def test_dark_standalone(p):
             r = route.fetch()
             d = r.json()
             asked.append(d["result"]["lit"])
-            d["result"]["lit"] = lit[0]
+            if lit[0] is not None:
+                d["result"]["lit"] = lit[0]
             route.fulfill(response=r, json=d)
         asked = []
         pg = opened(b, url + "p/alpha/", before=lambda q: q.route(
             "**/server/pushraker/do_not_disturb*", answer))
         settle(pg, 500)
-        check("the server says whose light is on for pictures", asked
-              and asked[0] == [], asked)
+        check("the server says whose light is on for pictures: nobody's",
+              asked and asked[0] == [], asked)
+        pg.evaluate("""async () => { const at =
+            '/p/alpha/server/pushraker/config', c = (await (await
+            fetch(at)).json()).result; c.picture_light = true;
+            const r = await fetch(at, {method: 'POST', headers:
+            {'Content-Type': 'application/json'}, body: JSON.stringify(c)});
+            if (!r.ok) throw new Error(await r.text()); }""")
+        pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        settle(pg, 900)
+        check("...saved at Yes on Alpha, which has no light: still nobody's",
+              asked[-1] == [], asked[-1])
+        lit[0] = ["beta"]
+        pg.reload()
+        settle(pg, 2500)
+        pg.select_option("#nt-light", "no", force=True)
         tab(pg)
         unfold(pg)
         box = pg.locator(".dn-rule").nth(0).locator("[data-what=dark]")
@@ -617,6 +632,9 @@ def test_dark_standalone(p):
         check("......alone: said in red that it does nothing there",
               says.inner_text() == "Does nothing: Turn on light for pictures "
               "is off", says.inner_text())
+        pg.locator("[data-of=printers][value=alpha]").first.uncheck()
+        check("...no printer ticked: that is said", says.inner_text()
+              == "Does nothing: no printer chosen", says.inner_text())
         pg.locator("[data-of=printers][value=beta]").first.check()
         check("...with it: nothing said", says.inner_text() == "")
         lit[0] = []

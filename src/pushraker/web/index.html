@@ -9254,12 +9254,17 @@ window.Restore = {
     const dnPrinters = () => window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))
         : [{ id: 'printer', name: (state && state.name) || '' }];
     const dnDests = () => dests.filter(d => !d._removed).map(d => ({ id: d.id, name: d.name || defaultDestName(d.type) }));
-    // The printers with Turn on light for pictures at Yes: as saved, this
-    // page's own as it is on the page now
+    // The printers with Turn on light for pictures at Yes: as they are on
+    // the page now, saved or not; one that isn't open here, as saved. Until
+    // Pushraker has said it: any may be
     function dnLit() {
         const me = window.PUSHRAKER_PRINTER || 'printer';
-        return (moons.lit || []).filter(x => x !== me).concat(
-            state && state.meta && state.meta.picture_light && el('nt-light').value === 'yes' ? me : []);
+        return dnPrinters().map(p => p.id).filter(x => {
+            const there = !moons.lit || moons.lit.includes(x);
+            const c = x === me ? state && { server: state, page: { picture_light: el('nt-light').value === 'yes' } } : ctxs[x];
+            // (a printer not reached yet: whether it has a light isn't known)
+            return !c ? there : c.page.picture_light && (there || !!(c.server.meta || {}).picture_light);
+        });
     }
     // Dark mode does something: one of its printers turns its light on
     const dnDark = r => dnLit().some(x => !r.printers || r.printers.includes(x));
@@ -9267,7 +9272,8 @@ window.Restore = {
     function dnIdle(r) {
         const ps = dnPrinters().map(p => p.id).concat(DN_OWN), ds = dnDests().map(d => d.id);
         return !r.now && !r.days.length ? T('dnd.js.nodays') : !DN_DOES.some(w => r[w]) ? T('dnd.js.nowhat')
-            : r.dark && dnDark(r) ? '' : !DN_WHAT.some(w => r[w]) ? T('dnd.js.nolight')
+            : r.dark && dnDark(r) ? ''
+            : !DN_WHAT.some(w => r[w]) ? r.printers && !r.printers.some(x => x !== DN_OWN && ps.includes(x)) ? T('dnd.js.noprinters') : T('dnd.js.nolight')
             : r.dests && !r.dests.some(x => ds.includes(x)) ? T('dnd.js.nodests')
             : r.printers && !r.printers.some(x => ps.includes(x)) ? T('dnd.js.noprinters') : '';
     }

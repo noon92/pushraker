@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -1392,7 +1393,11 @@ async def test_dark():
               c.seen[-1] == FULL, c.seen)
         await c.close()
     server, c, log = await world()
-    c.settings["destinations"] = [{"id": "d1"}, {"id": "d2"}]
+    c.settings["destinations"] = [
+        {"id": x, "name": x.upper()} for x in ("d1", "d2", "unused")]
+    c.rows["complete"] = (c.rows["complete"][0], [
+        d._replace(name=n) for d in c.rows["complete"][1][:1]
+        for n in ("D1", "D2")])
     lit = []
     for to in ("*", "d1", "d1+d2"):
         c.settings[st.DND_KEY] = [f"now stay off to={to} on=* until=on"]
@@ -1408,6 +1413,63 @@ async def test_dark():
     c._light_look()
     await asyncio.sleep(.05)
     check("looked up while Dark mode is on", c._light.direct())
+    await c.close()
+    # Ahead of a print's end
+    for dark in (True, False):
+        server, c, log = await world()
+        c.settings[st.DND_KEY] = ["now stay dark to=* on=*"
+                                  + " until=on" * dark]
+        asked, real = [], c._dark
+        c._dark = lambda *a: asked.append(1) or real(*a)
+        await tp.start_job(server)
+        await parts.pause(.1)
+        asked.clear()
+        for pos in (6000, 7000, 8000, 10950):
+            await c._on_status_update({
+                "virtual_sdcard": {"file_position": pos}, "print_stats": {
+                    "state": "printing", "print_duration": 3600.,
+                    "info": {}}}, 0)
+            if pos == 8000:
+                check("not asked while the print is far from its end",
+                      not asked, asked)
+        await parts.pause(.1)
+        on = tuple(tp.STATE["led cavity_led"]["color_data"][0]) == FULL
+        check(f"the light ahead of a print's end, Dark mode "
+              f"{'on: stays off' if dark else 'off: on'}", on != dark)
+        await c.close()
+    # A printer that wasn't reached yet
+    server, c, log = await world()
+    objects, c.printer.objects = c.printer.objects, set()
+    unknown = c.lights_pictures()
+    c.printer.objects = {"extruder"}
+    none, c.printer.objects = c.lights_pictures(), objects
+    check("Turn on light for pictures at Yes counts before the printer was "
+          "reached, not once it turns out to have no light",
+          unknown and not none, (unknown, none))
+    # Send Test: by the settings on the page, not saved yet
+    now, had = {"destinations": [], st.DND_KEY: [
+        "now stay dark to=* on=* until=on"]}, c.settings
+    c.settings = dict(had, **{st.DND_KEY: []})
+    got = [c._light_wanted(True, s=now), c._light_wanted(True)]
+    async with c._lit(c.snapshot_url, wanted=True, s=now):
+        got.append(tuple(tp.STATE["led cavity_led"]["color_data"][0])
+                   == FULL)
+    check("a test goes by the page's Dark mode", got == [False, True, False],
+          got)
+    c.settings = dict(had)
+    # The clock not set yet, after a power cut at night
+    c._boot_clock = types.SimpleNamespace(known=lambda: is_set[0])
+    is_set = [False]
+    got = []
+    for line in ("none 22:00-07:00 dark", "mon 03:00-03:01 dark paused",
+                 "now 8h dark", "mon 03:00-03:01 lower",
+                 "mon 03:00-03:01 dark", "now 8h dark to=* on=* until=5"):
+        c.settings[st.DND_KEY] = [line]
+        got.append(c._dark())
+    is_set[0] = True
+    check("the clock isn't right yet: any times with Dark mode count, not "
+          "one that is off", got == [False] * 4 + [True] * 2
+          and not c._dark(), got)
     await c.close()
     server, c, log = await world()
     c.settings[st.DND_KEY] = ["now stay dark to=* on=another until=on"]

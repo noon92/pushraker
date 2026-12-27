@@ -768,6 +768,17 @@ async def run_tests():
                   _h.browser_host("192.168.1.20:4665") == "192.168.1.20"
                   and _h.browser_host("127.0.0.1:4665") == ""
                   and _h.browser_host("localhost:4665") == "")
+            # Whose light is turned on for pictures (Dark mode is for them)
+            c = p.component
+            was, light = c.settings, c.printer.light
+            c.printer.light = lambda: "led cavity_led"
+            lit = []
+            for yes in (False, True):
+                c.settings = dict(was or {}, picture_light=yes)
+                lit.append(c.dnd_lit())
+            c.settings, c.printer.light = was, light
+            check("the printers whose light is turned on for pictures",
+                  lit == [[], [p.id]], lit)
             p.component.page_url = lambda: ""
             msg = await p.component._sidebar_remote(True)
             check("sidebar link: not added without the pushraker address",
