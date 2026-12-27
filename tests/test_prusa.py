@@ -208,8 +208,8 @@ async def test_prints():
         link.cancelling = True
         link.print("PRINTING", 30., 900, 300)
         await parts.pause(.4)
-        link.cancelling = False
         link.over("STOPPED")
+        link.cancelling = False
         await wait_for(lambda: "cancelled" in rids(), 8)
         check("cancelled while paused: not told as resumed first",
               rids() == ["started", "paused", "cancelled"], SENT)

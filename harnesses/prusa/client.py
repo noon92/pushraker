@@ -597,8 +597,9 @@ class PrusaClient:
         """Whether a print is being cancelled: it says "PRINTING" all the
         while (Aborting_*, printer_state.cpp), and only /api/job says so."""
         try:
-            return (await self.ask(OLD_JOB) or {}).get("state") == \
-                "Cancelling"
+            # (over by the time it is asked: "Operational")
+            return (await self.ask(OLD_JOB) or {}).get("state") not in (
+                None, "", "Printing")
         except (asyncio.CancelledError, Refused):
             raise
         except Exception:
