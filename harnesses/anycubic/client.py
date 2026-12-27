@@ -591,6 +591,8 @@ class AnycubicClient:
             self.identity.serial_good(ap.text(self.about.get("cn"), 80))
         self._subscribed = False
         self.connected.set()
+        # (another printer may be stored with this address too)
+        CLIENTS[self.host] = self
         if self.on_connect:
             await self.on_connect()
 

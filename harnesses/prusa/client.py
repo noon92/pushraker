@@ -574,8 +574,10 @@ class PrusaClient:
             # warning doesn't stop it, a filament change does)
             return
         self._change_in = s.change_in
-        was, job.state = job.state, \
-            "paused" if s.state == "PAUSED" else "printing"
+        was, now = job.state, "paused" if s.state == "PAUSED" else "printing"
+        if was == "paused" and now == "printing" and await self._stopping():
+            now = was
+        job.state = now
         if self._restarted:
             self._restarted = False
             if job.state == "paused" and was == "printing":
@@ -590,6 +592,17 @@ class PrusaClient:
                         "printing on"))
         if job.state == "printing":
             job.why = ""
+
+    async def _stopping(self) -> bool:
+        """Whether a print is being cancelled: it says "PRINTING" all the
+        while (Aborting_*, printer_state.cpp), and only /api/job says so."""
+        try:
+            return (await self.ask(OLD_JOB) or {}).get("state") == \
+                "Cancelling"
+        except (asyncio.CancelledError, Refused):
+            raise
+        except Exception:
+            return False
 
     async def _begin(self, s: Status, pid: int) -> Optional[Job]:
         """A print that is new here; None: not yet, or none at all."""

@@ -241,6 +241,11 @@ async def test_set():
          "{{ job.filament2.material }}",
          {"job.filaments[].material": "ASA, ABS"},
          "ASA, ABS/2/ASA;ABS;/ABS"),
+        ("materials in a loop, the first and a numbered one",
+         "{% for m in job.filaments.materials %}{{ m }};{% endfor %}"
+         "{{ job.filaments.materials|first }}/"
+         "{{ job.filaments.materials[0] }}",
+         {"job.filaments[].material": "ASA, ABS"}, "ASA;ABS;ASA/ASA"),
         ("more items than there were", "{% for f in event.filaments %}"
          "{{ f.label }}|{% endfor %}",
          {"event.filaments[].label": 'A, "B, C", D'}, "A|B, C|D|"),

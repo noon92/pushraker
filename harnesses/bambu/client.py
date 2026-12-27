@@ -1028,7 +1028,7 @@ class BambuClient:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                self.last_error = str(e) or type(e).__name__
+                self.last_error = words(e) or type(e).__name__
                 log.info("[pushraker] %s: %s", self.host,
                          in_english(e) or type(e).__name__)
             finally:
@@ -1154,6 +1154,8 @@ class BambuClient:
         if who is not None:
             who.cert_good(cert[0])
         self.connected.set()
+        # (another printer may be stored with this address too)
+        CLIENTS[self.host] = self
         self._subscribed = False
         if self.on_connect:
             await self.on_connect()

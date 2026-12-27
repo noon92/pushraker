@@ -475,6 +475,18 @@ async def test_cc_pauses(w):
     del TOLD[:]
     await f.cancel()
     check("cancelled, once", await told("cancelled"), TOLD)
+    del TOLD[:]
+    await parts.pause(1.2)
+    await f.begin("three.gcode")
+    await f.printing(2)
+    await told("started")
+    del TOLD[:]
+    await f.pause()
+    await told("paused")
+    del TOLD[:]
+    await f.cancel()
+    check("cancelled while paused: not told as resumed first",
+          await told("cancelled"), TOLD)
 
 
 @world(fe.CentauriCarbon)
@@ -489,7 +501,12 @@ async def test_cc_away(w):
     await f.printing(10)
     await told("started")
     del TOLD[:]
+    clients = w.m["base"].CLIENTS
+    (mine, client), = clients.items()
+    clients[mine] = object()
     await w.drop()
+    check("another printer stored with its address: the one that is "
+          "connected stands for it", clients[mine] is client, clients)
     check("a short drop: nothing told", await told(), TOLD)
     await w.restart(nothing)
     check("Pushraker restarted in a print: nothing told", await told(), TOLD)
@@ -749,6 +766,14 @@ async def test_cc2_pauses(w):
     f.push({"exception_status": [701, 9876]})
     check("a code nobody has described: its number",
           await told("error") and "9876" in TOLD[0][2], TOLD)
+    del TOLD[:]
+    f.push({"exception_status": []})
+    await f.pause()
+    await told("paused")
+    del TOLD[:]
+    await f.cancel()
+    check("cancelled while paused: not told as resumed first",
+          await told("cancelled"), TOLD)
 
 
 @world(fe.Centauri2)

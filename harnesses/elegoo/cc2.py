@@ -112,6 +112,7 @@ def look(raw: Dict[str, Any]) -> Seen:
     return Seen(
         running=on and not end, idle=status == codes.M_IDLE, end=end,
         paused=on and sub in codes.SUB_PAUSED,
+        stopping=on and sub == codes.SUB_STOPPING,
         file=file_name(p.get("filename")),
         task=str(p.get("uuid") or "").strip()[:200],
         pct=min(1., max(0., pct) / 100.),

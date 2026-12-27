@@ -201,6 +201,7 @@
     #pr-data.pr-ed-loading .pr-modal-box::before, .pr-loading::before { content: ''; width: 34px; height: 34px; border: 3px solid rgba(127,127,127,.3); border-top-color: var(--accent); border-radius: 50%; animation: pr-spin .8s linear infinite; }
     #pr-data.pr-ed-loading .pr-modal-box::before { position: absolute; left: calc(50% - 20px); top: calc(50% - 30px); z-index: 1; }
     .pr-loading::before { display: block; margin: 0 auto 12px; }
+    .pr-loading.pr-failed::before { display: none; }
     @keyframes pr-spin { to { transform: rotate(360deg); } }
     /* (a long name goes on the next line: the list keeps its width) */
     .tb-nav { min-width: 0; overflow-wrap: anywhere; flex: 0 0 190px; position: sticky; top: 12px; }
@@ -2856,7 +2857,8 @@ window.Restore = {
             });
             const all = map.querySelector('[data-all]');
             const bs = boxes();
-            if (all) all.checked = bs.length > 0 && bs.every(b => b.checked);
+            // (a printer at Don't restore isn't)
+            if (all) all.checked = bs.length > 0 && bs.every(b => b.checked) && [...map.querySelectorAll('[data-mi]')].every(s => s.value);
             if (left > 0 && timer === null) timer = setTimeout(() => { timer = null; left--; show(); }, 1000);
             el('bk-yes').disabled = left > 0 || !any || noCode;
             el('bk-yes').textContent = left > 0 ? T('backup.in.yes_wait', { seconds: left }) : T('backup.in.yes');
@@ -3495,6 +3497,14 @@ window.Restore = {
             drawHooks();
             return true;
         } catch (e) {
+            // (only its answer may have been lost: what there is now)
+            if (body) {
+                try {
+                    const now = await api('/server/pushraker/hooks', 'GET');
+                    if (asked === window.PUSHRAKER_PRINTER) { hooks = now.hooks; hookPath = now.path || hookPath; drawHooks(); }
+                } catch (err) { /* still not reachable */ }
+                if (asked === window.PUSHRAKER_PRINTER && body.add && (hooks || []).some(h => h.name === body.add)) { if (msg) msg.textContent = ''; return true; }
+            }
             if (msg && asked === window.PUSHRAKER_PRINTER) msg.textContent = e.message;
             return false;
         }
@@ -4297,7 +4307,8 @@ window.Restore = {
     function headTitle() {
         const n = onMyTab() ? titleName : '';
         // "<printer>: notifications are disabled" only on that printer's tabs
-        if (el('nt-enabled')) el('pr-off-all').style.display = el('nt-enabled').checked || !onMyTab() ? 'none' : '';
+        // (not known before the settings are here)
+        if (el('nt-enabled')) el('pr-off-all').style.display = !state || el('nt-enabled').checked || !onMyTab() ? 'none' : '';
         if (typeof noneChosenRender === 'function') noneChosenRender();
         document.querySelector('h1 > span').textContent = 'Pushraker' + (n ? ' - ' + n : '');
         document.title = n ? `${n} · Pushraker` : 'Pushraker';
@@ -4681,7 +4692,9 @@ window.Restore = {
             if (wVer) tag(T('plug.js1.tag.version_wait'));
             if (wUp) tag(T('plug.js1.tag.update_wait'));
             // Settings changed (update check, Web UI link), as standalone's
-            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link', 'option', 'enable'].includes(q.action))) tag(T('plug.js1.tag.changed_wait'));
+            // (one that is uninstalled is only that)
+            const mine = queued.filter(q => q.kind === 'plugin' && q.id === x.id);
+            if (mine.some(q => ['auto', 'link', 'option', 'enable'].includes(q.action)) && !mine.some(q => q.action === 'remove')) tag(T('plug.js1.tag.changed_wait'));
             if (x.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = T('plug.js1.in_place_of', { name: x.replaces }); info.append(r); }
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
@@ -4719,8 +4732,8 @@ window.Restore = {
                 if (wait.action === 'remove') info.classList.add('q-gone');
                 const t = document.createElement('span');
                 t.className = 'q-tag';
-                t.textContent = ['repo', 'upload'].includes(wait.action) ? T('plug.js1.wait.added') : T('plug.js1.wait.installed');
-                if (wait.action !== 'remove') name.after(t);
+                t.textContent = wait.action === 'remove' ? T('plug.js1.wait.removed') : ['repo', 'upload'].includes(wait.action) ? T('plug.js1.wait.added') : T('plug.js1.wait.installed');
+                name.after(t);
                 row.append(undoBtn(() => { unqueue(wait); pxRender(pxLast); }));
                 list.append(row);
                 continue;
@@ -5176,7 +5189,8 @@ window.Restore = {
             await pfOnboardDo(ans, info, say);
         }
         if (ran) {
-            runEnd(TH('setup.js1.run_done'), !lines.some(l => l.startsWith('!! ')));
+            const bad = lines.some(l => l.startsWith('!! '));
+            runEnd(bad ? TH('setup.js1.run_failed') : TH('setup.js1.run_done'), !bad);
             if (pxLoaded) loadPlugins();
             hxLoad();
             pxBanner();
@@ -10569,7 +10583,8 @@ window.Restore = {
     // answered, and a second click before that started a second save
     let saving = false;
     async function save() {
-        if (saving) return;
+        // (the settings aren't here yet: nothing can have been changed)
+        if (saving || !state) return;
         saving = true;
         try { await saveAll(); } finally { saving = false; }
     }
@@ -11134,6 +11149,7 @@ window.Restore = {
     });
 
     async function load() {
+        el('pr-loading').classList.remove('pr-failed');
         try {
             render(await api('/server/pushraker/config'));
             // Standalone: the other printers' notifications and channels
@@ -11168,6 +11184,7 @@ window.Restore = {
                 return;
             }
             el('pr-loading').textContent = T('setup.js2.load.failed', { error: e.message });
+            el('pr-loading').classList.add('pr-failed');
         }
     }
 

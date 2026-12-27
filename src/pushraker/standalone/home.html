@@ -696,7 +696,7 @@ el('ts-links').onclick = async () => {
         const d = await api('/api/tailscale', 'POST', { action: 'links', ids: ps.map(p => p.id) });
         tsShow(d);
         el('ts-msg').textContent = (d.linked || []).length ? T('home.ts.links.done', {printers: d.linked.join(', ')}) : T('home.ts.links.none');
-    } catch (e) { el('ts-msg').textContent = '!! ' + e.message; }
+    } catch (e) { el('ts-msg').textContent = e.message; }
 };
 el('ts-test').onclick = tsTestAll;
 el('ts-copy').onclick = async () => {
@@ -1634,7 +1634,7 @@ function pickChanged(user) {
     // Found by the scan: what it is, and the harness to use
     harnessPicked = false;
     showDetected(f);
-    el('hm-name').value = nameMade = f.kind === 'marlin' ? '' : f.model || f.hostname || '';
+    nameFound(f.kind === 'marlin' ? '' : f.model || f.hostname);
     setKind(KINDS[f.kind] ? f.kind : '');
     if (f.kind === 'elegoo') elegooFound(f);
     if (f.kind === 'marlin') el('hm-okey').focus();
@@ -2245,6 +2245,8 @@ if (!EMBED && el('hm-debug')) {
     });
 }
 function dirty() {
+    // (said while there was something to save)
+    if (!tsChanged() && el('ts-msg').textContent === T('home.ts.links.first')) el('ts-msg').textContent = '';
     if (EMBED) { P.markDirty(); return; }
     const any = anyChange();
     el('save').disabled = el('discard').disabled = !any;

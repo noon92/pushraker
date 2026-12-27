@@ -2033,7 +2033,7 @@ class Host:
             if up.is_set() or p.client.last_error:
                 break
             await asyncio.sleep(.2)
-        said = str(p.client.last_error or "")
+        said = p.client.last_error or ""
         if not up.is_set() and kind in ("bambu", "cc2") and \
                 "refused the access code" in i18n.in_english(said):
             if was and was != word:
