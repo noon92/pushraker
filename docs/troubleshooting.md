@@ -10,7 +10,6 @@ send the developers what they need to help you.
 - [See what was sent](#notification-history): Pushraker's history
   - [How much is kept](#how-much-is-kept)
 - [The disk is almost full](#disk-almost-full)
-- [The printer is low on memory](#low-ram-mode): low RAM mode
 - [Send a file to the developers](#diagnostics): diagnostics
   - [Send it to the Pushraker team](#sending-the-file-to-the-pushraker-team)
   - [What is removed from it](#what-is-removed)
@@ -189,28 +188,6 @@ Until there is room again:
 - Settings can still be saved until the disk is completely full. Then
   Pushraker says that nothing was saved. What you typed stays on the page,
   so you can delete some files and press **Save & Apply** again.
-
-<a id="low-ram-mode"></a>
-
-## The printer is low on memory
-
-This section is about Pushraker installed on a printer. When less than 10% of
-the printer's memory (RAM) is free during a print, Pushraker goes into low RAM
-mode, to leave the memory for the print. A
-[Pushraker errors](notifications.md#pushraker-errors) notification tells you.
-
-In low RAM mode:
-
-- Only faults, **Print paused** and **Print complete** are sent, and custom
-  notifications with max priority. Print started, progress, layers and the rest
-  are not sent.
-- Only **Print complete** has a picture.
-- Diagnostics, updates, plugins, live video and the pictures in the notification
-  editor have to wait. They also wait when nothing is printing.
-
-When more than 15% is free again, or a minute after the print has ended,
-Pushraker sends everything as usual. If it happens often, restart the printer,
-and remove programs you added to it and don't need.
 
 <a id="diagnostics"></a>
 

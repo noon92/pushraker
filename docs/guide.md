@@ -142,7 +142,6 @@ now has a place on another page.
 - <a id="notification-history"></a><a id="the-history-tab"></a>[Notification history](troubleshooting.md#notification-history)
 - <a id="how-much-is-kept"></a>[How much history is kept](troubleshooting.md#how-much-is-kept)
 - <a id="when-the-disk-is-almost-full"></a>[The disk is almost full](troubleshooting.md#disk-almost-full)
-- [The printer is low on memory](troubleshooting.md#low-ram-mode)
 - <a id="backup"></a>[Backup](backup.md#backup)
 - <a id="restoring-a-backup"></a>[Restore a backup](backup.md#restoring-a-backup)
 - <a id="reset"></a>[Reset](backup.md#reset)

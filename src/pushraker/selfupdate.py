@@ -39,7 +39,7 @@ import time
 import urllib.request
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
-from . import (__version__, bootguard, diskroom, i18n, lowprio, lowram, putback,
+from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
                versions)
 
 PYPI = "https://pypi.org/pypi/pushraker/json"
@@ -567,7 +567,6 @@ def _pip(version: str, standalone: bool = False) -> None:
     # (Python's packages, and the version before kept beside the data)
     diskroom.need(package_dir())
     diskroom.need()
-    lowram.need()
     if not standalone and method() == "pip" and not putback.before_another(
             os.path.join(os.path.dirname(package_dir()), putback.FOLDER)):
         raise RuntimeError(i18n.t("srv.cmp.upd.running"))
