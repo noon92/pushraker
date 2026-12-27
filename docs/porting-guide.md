@@ -816,7 +816,7 @@ The `install.py` at the top of the repository runs the same installer. It
 is the address that versions up to 0.4.8 give to update, so it has to
 stay there, on main.
 
-Flags: `--uninstall` (`--purge`: settings and secrets too), `--version <x>`, `--wheel <file>`, `--name <printer name>`, `--install-dir <dir>`, `--klipper` (adds the print-end snapshot macro file and its `[include]`), `--no-restart`, `--pid <pid>`.
+Flags: `--uninstall` (`--purge`: the settings, secrets, history, plugins and logs too), `--version <x>`, `--wheel <file>`, `--name <printer name>`, `--install-dir <dir>`, `--klipper` (adds the print-end snapshot macro file and its `[include]`), `--no-restart`, `--pid <pid>`.
 
 Safety rules it keeps:
 - [ ] a **marker file** in its folder: it never deletes a folder without one, and refuses a non-empty folder without one;

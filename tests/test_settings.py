@@ -4064,7 +4064,7 @@ def run_review_25dec_tests():
 
         s = saved({"destinations": [dict(push, auth="token",
                                          secret=" tk_abc "),
-                                    dict(mail, email_password="p w "),
+                                    dict(mail, email_password="p w\u00a0 "),
                                     dict(hook, webhook_url=hook[
                                         "webhook_url"] + "\n")]})
         mem = st.validate({"destinations": [
@@ -4075,7 +4075,7 @@ def run_review_25dec_tests():
         check("a token with a space pasted after it: without it. A password: "
               "as it was typed, and the same after a restart",
               s["destinations"][0]["secret"] == "tk_abc"
-              and s["destinations"][1]["email_password"] == "p w "
+              and s["destinations"][1]["email_password"] == "p w\u00a0 "
               and s["destinations"][2]["webhook_url"] == hook["webhook_url"]
               and mem["destinations"][0]["secret"] == "pa ss "
               == got["destinations"][0]["secret"]
@@ -4083,7 +4083,7 @@ def run_review_25dec_tests():
               (s["destinations"], mem["destinations"][0]))
         store.save(s)
         check("...an email account's too", store.load()["destinations"][1][
-            "email_password"] == "p w ")
+            "email_password"] == "p w\u00a0 ")
         s = st.validate({"destinations": [dict(push, secret="  "), mail,
                                           hook]}, got, ENV)
         check("...only spaces: the one stored stays",

@@ -1465,9 +1465,14 @@ def install(a, m):
     if update and info and (state == "staged" or ok and state == "failed"):
         for line in log_lines(m["log"]):
             say("  " + line)
+        # (another printer of this computer tries one: names["lock"])
+        busy = state == "staged" and names["lock"]() is None
         if state == "staged":
             os.remove(names["STATE"])
             shutil.rmtree(names["NEW"], ignore_errors=True)
+        if busy:
+            raise Stop("Another printer of this computer was updated a "
+                       "moment ago. Run this again in 3 minutes.")
         raise Stop(f"Pushraker {version} couldn't be "
                    + ("put in place" if state == "staged" else "loaded")
                    + ". The version before is still running.")
@@ -1711,6 +1716,8 @@ def uninstall_offline(a, why):
     how, what = m["restart"]
     if a.no_restart or how == "api":
         remove_install_dir(m)
+        if a.purge:
+            remove_data(m)
         say("Start Moonraker yourself now"
             + ("." if a.no_restart else " (it has no service install.py "
                "knows how to start)."))
@@ -1718,6 +1725,8 @@ def uninstall_offline(a, why):
     restart(m, m["port"])
     ok, _ = wait_healthy(m["port"], False, False)
     remove_install_dir(m)
+    if a.purge:
+        remove_data(m)
     if not ok:
         raise Stop(f"Pushraker is out, but Moonraker didn't answer within "
                    f"{HEALTHY_WAIT:.0f} s: check its log ({m['log']}).")

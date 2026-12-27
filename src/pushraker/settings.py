@@ -2581,10 +2581,19 @@ def parse_legacy(sec: Any) -> Dict[str, Any]:
     return out
 
 
-# Beside a password in pushraker.secrets: how many spaces it begins and ends
-# with (an older Pushraker passes over it)
+# Beside a password in pushraker.secrets: the spaces it begins and ends with
+# (an older Pushraker passes over it)
 SPACES = "_spaces"
-RX_SPACES = re.compile(r"(\d{1,3}),(\d{1,3})")
+
+
+def _spaces(raw: Any) -> Tuple[str, str]:
+    try:
+        start, end = json.loads(raw or "")
+        if not (start + end).strip():
+            return start, end
+    except (ValueError, TypeError):
+        pass
+    return "", ""
 
 
 def is_password(dtype: str, key: str, auth: Any = "") -> bool:
@@ -2600,8 +2609,8 @@ def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
         v = d.get(k) or ""
         if v != v.strip():
             # (the file drops the spaces at a value's ends)
-            out[f"{d['id']}.{k}{SPACES}"] = \
-                f"{len(v) - len(v.lstrip())},{len(v) - len(v.rstrip())}"
+            out[f"{d['id']}.{k}{SPACES}"] = json.dumps(
+                [v[:len(v) - len(v.lstrip())], v[len(v.rstrip()):]])
     for key, of in (("secret_for", "secret"),
                     ("email_password_for", "email_password")):
         if d.get(key) and d.get(of):
@@ -2629,10 +2638,9 @@ def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
             v = secrets.get(f"{d['id']}.{key}")
             if v is None and legacy:
                 v = secrets.get(key)
-            ends = RX_SPACES.fullmatch(
-                secrets.get(f"{d['id']}.{key}{SPACES}") or "")
-            if v and ends:
-                v = " " * int(ends.group(1)) + v + " " * int(ends.group(2))
+            if v:
+                start, end = _spaces(secrets.get(f"{d['id']}.{key}{SPACES}"))
+                v = start + v + end
             if v:
                 d[key] = str(v)
         _check_scopes(d)

@@ -1022,6 +1022,12 @@ async def test_diagnostics():
         t = asyncio.ensure_future(talk())
         # (what it says of itself is there before the gathering begins)
         await parts.pause(1.)
+        cl = w.mr
+        end = time.monotonic() + 20.
+        while time.monotonic() < end and not (
+                cl.fw.m115 and cl.fw.caps and any(
+                    f.get("file") for f in cl.files.values())):
+            await asyncio.sleep(.05)
 
         async def thread(fn, *a):
             return await asyncio.get_event_loop().run_in_executor(
