@@ -414,7 +414,7 @@ depends on the printer:
 
 This notification says when the air in a Bambu Lab AMS is damp, for
 example "AMS 1 humidity 45 %", so that you can replace the desiccant (the
-bags that keep the air dry) or dry it. It is off until you turn it on.
+bags that keep the air dry) or dry it.
 On an Anycubic Kobra printer, this notification is named **ACE humidity
 high**, after the ACE, Anycubic's multi-spool unit. It works the same way
 for an ACE that reports its humidity.
@@ -512,8 +512,7 @@ These notifications are for a filament dryer that reports to Klipper:
 the Flashforge VDS (through
 [ff-vds ↗](https://github.com/DIEHARDave/ff-vds)), or a dryer built
 into a multi-material unit run by Happy Hare. Both need their
-[plugin](plugins.md). All four notifications are off until you turn
-them on.
+[plugin](plugins.md).
 
 **Drying done** is also for Bambu Lab's AMS 2 Pro and AMS HT, which dry
 the filament inside them. They need no plugin. The notification names the

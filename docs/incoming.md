@@ -194,7 +194,7 @@ RESPOND PREFIX=notify_custom MSG="pushraker.bed_cool Layer {{ job.layer }}"
 ```
 
 - Only a value by its name is filled in: `{{ job.layer }}`,
-  `{{ extruders[0].material }}`. The text is never run as a template.
+  `{{ extruders[0].filament.material }}`. The text is never run as a template.
   Filters, sums, `{% if %}`, `{% for %}` and `{% set %}` are sent as
   written. Put those in the custom notification itself, on Pushraker's
   page. G-code can come from a file someone else made, so it gets no

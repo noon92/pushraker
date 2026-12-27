@@ -389,18 +389,29 @@ Pushraker's settings page is served by Moonraker, on Moonraker's port. It
 can also be opened at the address of Mainsail or Fluidd, as
 `http://<printer>/notifications/`. For that, the web server on the printer
 (nginx) needs a few lines of configuration.
-With Pushraker installed with pip,
-`~/moonraker-env/bin/python -m pushraker install` can write them, and
-uninstalling removes them again. The one-command installer has no options
-for this.
+With Pushraker installed with pip, its `install` command can write them. The
+web server's configuration belongs to the system, so the command needs `sudo`,
+and then also needs to be told where Moonraker's folders are:
 
-- Run
-  `~/moonraker-env/bin/python -m pushraker install --page-include-dir <folder>`
-  to write the lines into a folder whose files your Fluidd or Mainsail server
-  already includes.
-- Run `~/moonraker-env/bin/python -m pushraker install --page-port 81` to
-  give the page a server of its own, on port 81 in this example. Use this when the web
-  interface's server can't reach Moonraker.
+```sh
+sudo ~/moonraker-env/bin/python -m pushraker install --data-dir ~/printer_data --moonraker-dir ~/moonraker --page-port 81
+```
+
+- `--page-port 81` gives the page a server of its own, on port 81 in this
+  example. Use this when the web interface's server can't reach Moonraker.
+- `--page-include-dir <folder>`, in place of `--page-port 81`, writes the lines
+  into a folder whose files your Fluidd or Mainsail server already includes.
+- Add `--no-klipper` if you skipped the print-end macros when you installed
+  Pushraker. Without it, this command adds them.
+
+To remove the lines again, uninstall Pushraker with `sudo` and the same two
+folders:
+
+```sh
+sudo ~/moonraker-env/bin/python -m pushraker uninstall --data-dir ~/printer_data --moonraker-dir ~/moonraker
+```
+
+The one-command installer has no options for this.
 
 You can also add the lines by hand, to the server in nginx's configuration
 that serves Mainsail or Fluidd. That server must also pass `/server/` to

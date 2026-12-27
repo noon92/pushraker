@@ -1497,38 +1497,45 @@ class Host:
             if not waits:
                 selfupdate.back_said()
         await asyncio.sleep(selfupdate.AUTO_FIRST)
-        while True:
-            if selfupdate.auto:
-                try:
+        info: Dict[str, Any] = {}
+
+        def parts() -> List[Any]:
+            return [c for p in sorted(
+                self.printers.values(), key=lambda x: x.display_name().lower())
+                for c in [getattr(p, "component", None)] if c is not None]
+
+        async def tell(look: bool) -> None:
+            nonlocal info
+            try:
+                if look:
                     info = await selfupdate.check() \
                         if selfupdate.checks_itself() else {}
-                    comps = [c for p in sorted(
-                        self.printers.values(),
-                        key=lambda x: x.display_name().lower())
-                        for c in [getattr(p, "component", None)]
-                        if c is not None]
-                    for comp in comps:
-                        if await comp.pushraker_update(info, [
-                                c.settings for c in comps if c is not comp]):
-                            break
-                except Exception as e:
-                    log.info("[pushraker] update check: %s", e)
-                try:
-                    await self.plugin_updates_check()
-                except Exception as e:
-                    log.info("[pushraker] plugin update check: %s", e)
-            await asyncio.sleep(selfupdate.AUTO_EVERY)
+                comps = parts()
+                for comp in comps:
+                    if await comp.pushraker_update(info, [
+                            c.settings for c in comps if c is not comp]):
+                        break
+            except Exception as e:
+                log.info("[pushraker] update check: %s", e)
+            try:
+                await self.plugin_updates_check(look)
+            except Exception as e:
+                log.info("[pushraker] plugin update check: %s", e)
+        while True:
+            await selfupdate.day(tell, lambda: {
+                (id(c), name) for c in parts() for name in c.updates_held()})
 
-    async def plugin_updates_check(self) -> None:
-        """The daily check, for plugins: the newest list read, each new
+    async def plugin_updates_check(self, look: bool = True) -> None:
+        """The daily check, for plugins: the newest list read (look), each new
         update notified once, from the first printer (by name) that has
         Pushraker updates on."""
         reg = extensions.REGISTRY
         if not any(reg.auto(i) and reg.installed(i) and reg.updatable(e)
                    for i, e in reg.catalog.items()):
             return
-        await asyncio.get_event_loop().run_in_executor(
-            lowprio.POOL, reg.check_updates)
+        if look:
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.check_updates)
         for p in list(self.printers.values()):
             comp = getattr(p, "component", None)
             if comp is not None:

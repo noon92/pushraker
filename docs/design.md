@@ -274,8 +274,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   Do not disturb last. Stored, backed up, restored and reset with the
   destinations.
   Nothing held back is ever sent later (but one repeat of Repeat until
-  dealt with, and Maintenance due, once the time is over; and Software
-  updates and Pushraker updates, at the next check: 25 Dec);
+  dealt with, and Maintenance due, once the time is over; and Pushraker
+  updates, and Software updates at the next check: 25 and 27 Dec);
   Notification history says it was held back. Send Test always goes
   through, and says when Do not disturb applies. While a time applies, a
   drawn crescent moon stands two spaces after the names of the printers and
