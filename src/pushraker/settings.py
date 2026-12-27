@@ -4485,8 +4485,14 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             if d["id"] in wrong:
                 d["own_system"] = True
             d.pop("problem_part", None)
-            if all(p.get("part") for p in d["problems"]):
+            whole = [p for p in d["problems"] if not p.get("part")]
+            if not whole:
                 d["problem_part"] = True
+            elif all(p["field"] == "system_channels" for p in whole):
+                # (the first is what the page goes by: only these stop)
+                d["problems"].sort(key=lambda p: bool(p.get("part")))
+                d["problem"] = d["problems"][0]["message"]
+                d["problem_field"] = "system_channels"
     # (one that isn't fully set up, or that nothing goes to yet, is saved
     # as it is: only none at all, or none on, is refused)
     if s["enabled"] and not any(d["enabled"] for d in s["destinations"]):
