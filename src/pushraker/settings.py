@@ -920,7 +920,8 @@ DEST_FOLLOW = ("auth", "email_port", "email_security",
 # days: the days a rule starts on (one that ends at or before its start
 # runs into the next day); what: lower (the priority one step down; with
 # by2, by3 or by4 after it, that many steps), faults (only faults and
-# errors), off (nothing is sent). The steps are a word of their own, so
+# errors), off (nothing is sent), and with any of them or alone: dark (the
+# printer's light isn't turned on for pictures). The steps are a word of their own, so
 # that a Pushraker that doesn't know them reads "lower,by3" as lower: the
 # rule isn't lost there, it lowers by 1. The times are the
 # printer's (time_zone), by the clock on the wall: 22:00 is 22:00 on a day
@@ -936,6 +937,10 @@ DEST_FOLLOW = ("auth", "email_port", "email_security",
 DND_KEY = "do_not_disturb"
 DND_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DND_WHAT = ("lower", "faults", "off")
+# Beside those: Dark mode, the light isn't turned on for pictures. About the
+# printer, not about notifications: it goes by on=, and to= changes nothing
+DND_DARK = "dark"
+DND_DOES = DND_WHAT + (DND_DARK,)
 DND_SECTION = "pushraker do_not_disturb"
 DND_OWN = "@pushraker"      # (no printer's id: slug() in standalone/host.py)
 DND_MAX = 100               # in the file (the page adds up to DND_PAGE_MAX)
@@ -1025,14 +1030,14 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
         if not m:
             return None
         does = (m["does"] or "").lower()
-        if does and not set(does.split(",")) & set(DND_WHAT):
+        if does and not set(does.split(",")) & set(DND_DOES):
             return None
         by = RX_DND_BY.search(does)
         over = (m["until"] or "").lower()
         if over.isdecimal() and int(over) > DND_LATEST:
             return None         # (no date a calendar here has)
         r = {"days": m["days"], "from": m["from"], "to": m["to"],
-             **{w: True for w in does.split(",") if w in DND_WHAT},
+             **{w: True for w in does.split(",") if w in DND_DOES},
              "dests": m["dests"], "printers": m["printers"],
              "now": m["days"] is None,
              "hours": float(m["hours"]) if m["hours"] else None,
@@ -1060,6 +1065,7 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
     return {"days": sorted(set(days)), "from": start, "to": end,
             "lower": 0 if off else _dnd_steps(r.get("lower")),
             "faults": bool(r.get("faults")) and not off, "off": off,
+            "dark": bool(r.get("dark")),
             "dests": _dnd_ids(r.get("dests")),
             "printers": _dnd_ids(r.get("printers")),
             "now": bool(r.get("now")), "hours": _dnd_hours(r.get("hours")),
@@ -1081,8 +1087,8 @@ def _dnd_hours(raw: Any) -> Optional[float]:
 def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
     """The ones that can be read: [{"days": [0..6, Monday first], "from",
     "to": minutes of the day, "lower": the steps (0: not lowered),
-    "faults", "off", "dests", "printers": ids (None: all), "paused": a set
-    of times that is turned off, "now": it is turned on by hand (no days or
+    "faults", "off", "dark", "dests", "printers": ids (None: all), "paused":
+    a set of times that is turned off, "now": it is turned on by hand (no days or
     times), "hours": for so long (None: until it is turned off), "until":
     when that is over (DND_ON: no end; 0: it is off), "id", "name"}]. raw:
     their lines, or the same as dicts."""
@@ -1093,7 +1099,7 @@ def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
 def dnd_line(r: Dict[str, Any]) -> str:
     """A set of times (_dnd_rule's) as the file and the page have it."""
     does = ",".join(w + (f",by{r[w]}" if w == "lower" and r[w] > 1 else "")
-                    for w in DND_WHAT if r[w])
+                    for w in DND_DOES if r[w])
 
     def ids(xs: Optional[List[str]]) -> str:
         return "*" if xs is None else "+".join(xs) or "-"
@@ -1371,6 +1377,14 @@ def dnd_now(raw: Any, when: datetime.datetime, dest: Optional[str] = None,
     if out.get("off"):
         return {"off": True}
     return out
+
+
+def dnd_dark(raw: Any, when: datetime.datetime, printer: str) -> bool:
+    """Whether Dark mode applies to this printer at a moment (when: in its
+    time zone): its light isn't turned on for pictures."""
+    return any(r["dark"] and _dnd_for(dict(r, dests=None), None, printer)
+               and bool(_dnd_until(r, when) or _dnd_on(r, when))
+               for r in dnd_rules(raw))
 
 
 def dnd_fault(rid: str, priority: str = "") -> bool:

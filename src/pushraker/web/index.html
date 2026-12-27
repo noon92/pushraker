@@ -9167,6 +9167,9 @@ window.Restore = {
     // (dnChanged); its switch is stored at once (dnTurn)
     const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const DN_WHAT = ['lower', 'faults', 'off'];
+    // Beside those: Dark mode, the light isn't turned on for pictures. It
+    // goes by the printers, not by the destinations
+    const DN_DOES = DN_WHAT.concat('dark');
     const AMPM = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12;
     const DN_OWN = '@pushraker';
     const DN_STEPS = 4;     // from max to min
@@ -9181,11 +9184,11 @@ window.Restore = {
         if (m[4] === '24:00' && m[3] !== '00:00') m[4] = '00:00';
         return { now, hours: +m[1] || 8, stay: now && !m[1], until: !m[9] ? 0 : m[9] === 'on' ? -1 : +m[9], paused: !!m[8], id: m[10] || '', name: (m[11] || '').replace(/%23/g, '#').replace(/%25/g, '%'),
             days: now ? [...DN_DAYS] : DN_DAYS.filter(x => m[2].split(',').includes(x)), from: m[3] || '22:00', to: m[4] || '07:00',
-            lower: what.includes('lower'), by: dnBy((/(?:^|,)by(\d)(?=,|$)/.exec(m[5] || '') || [])[1] || 1), faults: what.includes('faults'), off: what.includes('off'),
+            lower: what.includes('lower'), by: dnBy((/(?:^|,)by(\d)(?=,|$)/.exec(m[5] || '') || [])[1] || 1), faults: what.includes('faults'), off: what.includes('off'), dark: what.includes('dark'),
             dests: dnIds(m[6]), printers: dnIds(m[7]) };
     }
     const dnLine = r => r.bad !== undefined ? r.bad : [...(r.now ? ['now', r.stay ? 'stay' : r.hours + 'h'] : [DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none', `${r.from}-${r.to}`]),
-        DN_WHAT.filter(w => r[w]).map(w => w === 'lower' && r.by > 1 ? `lower,by${r.by}` : w).join(','),
+        DN_DOES.filter(w => r[w]).map(w => w === 'lower' && r.by > 1 ? `lower,by${r.by}` : w).join(','),
         ...[['to', r.dests], ['on', r.printers]].map(([k, v]) => `${k}=${v ? v.join('+') || '-' : '*'}`),
         r.now ? r.until && 'until=' + (r.until < 0 ? 'on' : r.until) : r.paused && 'paused', r.id && 'id=' + r.id,
         dnNamed(r.name) && 'name=' + dnNamed(r.name).replace(/%/g, '%25').replace(/#/g, '%23')].filter(Boolean).join(' ');
@@ -9251,10 +9254,20 @@ window.Restore = {
     const dnPrinters = () => window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))
         : [{ id: 'printer', name: (state && state.name) || '' }];
     const dnDests = () => dests.filter(d => !d._removed).map(d => ({ id: d.id, name: d.name || defaultDestName(d.type) }));
+    // The printers with Turn on light for pictures at Yes: as saved, this
+    // page's own as it is on the page now
+    function dnLit() {
+        const me = window.PUSHRAKER_PRINTER || 'printer';
+        return (moons.lit || []).filter(x => x !== me).concat(
+            state && state.meta && state.meta.picture_light && el('nt-light').value === 'yes' ? me : []);
+    }
+    // Dark mode does something: one of its printers turns its light on
+    const dnDark = r => dnLit().some(x => !r.printers || r.printers.includes(x));
     // Why these times do nothing ('' when they do something)
     function dnIdle(r) {
         const ps = dnPrinters().map(p => p.id).concat(DN_OWN), ds = dnDests().map(d => d.id);
-        return !r.now && !r.days.length ? T('dnd.js.nodays') : !DN_WHAT.some(w => r[w]) ? T('dnd.js.nowhat')
+        return !r.now && !r.days.length ? T('dnd.js.nodays') : !DN_DOES.some(w => r[w]) ? T('dnd.js.nowhat')
+            : r.dark && dnDark(r) ? '' : !DN_WHAT.some(w => r[w]) ? T('dnd.js.nolight')
             : r.dests && !r.dests.some(x => ds.includes(x)) ? T('dnd.js.nodests')
             : r.printers && !r.printers.some(x => ps.includes(x)) ? T('dnd.js.noprinters') : '';
     }
@@ -9277,7 +9290,7 @@ window.Restore = {
     function dnHere() {
         const d = curDest(), box = el('ds-dnd');
         if (!box) return;
-        const on = d ? dnRules.filter(r => r.bad === undefined && dnOn(r) && !dnIdle(r) && (!r.dests || r.dests.includes(d.id))) : [];
+        const on = d ? dnRules.filter(r => r.bad === undefined && dnOn(r) && !dnIdle(r) && DN_WHAT.some(w => r[w]) && (!r.dests || r.dests.includes(d.id))) : [];
         box.hidden = !on.length;
         if (!on.length) return;
         const said = [...new Set(on.map(r => r.now ? r.until < 0 ? T('dnd.js.on') : T('dnd.js.on.until', { time: dnUntil(r) }) : dnTime(r)))].join(', ');
@@ -9325,6 +9338,7 @@ window.Restore = {
             wait = 61 - (moons.second || 0);
             if (moons.now) dnSkew = moons.now - Date.now() / 1000;
             moonDraw();
+            el('dn-rules').querySelectorAll('.dn-rule').forEach(div => { if (div._idle) div._idle(); });
             if (moons.times) dnElsewhere(moons.times);
         } catch (e) { /* as they were, until it answers again */ }
         clearTimeout(moonTimer);
@@ -9387,7 +9401,7 @@ window.Restore = {
             const names = (ids, all, any) => !ids ? any : all.filter(x => ids.includes(x.id)).map(x => x.name).join(', ');
             const when = r.now ? r.stay ? T('dnd.js.stay') : T('dnd.js.hours.for', { n: r.hours })
                 : r.days.length === 7 ? T('dnd.js.every', { time: dnTime(r) }) : dnTime(r);
-            const what = [r.lower && T('dnd.js.lower', { steps: r.by }), r.faults && T('dnd.js.faults'), r.off && T('dnd.js.nothing')].filter(Boolean).join(' · ');
+            const what = [r.lower && T('dnd.js.lower', { steps: r.by }), r.faults && T('dnd.js.faults'), r.off && T('dnd.js.nothing'), r.dark && T('dnd.js.dark')].filter(Boolean).join(' · ');
             const who = [names(r.dests, ds, T('dnd.js.dests.all')), dnPrinters().length > 1 ? names(r.printers, ps, T('dnd.js.printers.all')) : ''].filter(Boolean).join(' · ');
             const title = dnNamed(r.name) || when, left = r.now && on;
             const small = (t, c) => t ? `<small${c ? ` class="${c}"` : ''}>${esc(t)}</small>` : '';
@@ -9435,15 +9449,25 @@ window.Restore = {
                 + `<span class="dn-next"></span></div></div>`
                 + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> <span class="dn-lower">${slots(TH('dnd.js.lower'), { steps: `<input type="number" class="nt-input dn-by" min="1" max="${DN_STEPS}" step="1" inputmode="numeric" value="${r.by}" aria-label="${TH('dnd.js.lower.steps')}">` })}</span>${infoButton(T('dnd.js.lower.tip'))}</label>`
                 + `<div class="dn-faults"><label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label><span class="dn-max" hidden>${TH('dnd.js.faults.max')}</span></div>`
-                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label></div><div class="dn-who"></div>`
+                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label>`
+                + `<label><input type="checkbox" data-what="dark"> ${TH('dnd.js.dark')}${infoButton(T('dnd.js.dark.tip'))}</label></div><div class="dn-who"></div>`
                 + `<button type="button" class="btn btn-secondary dn-del">${TH('dnd.js.delete')}</button></div>`;
-            const idle = () => { q('.dn-idle').textContent = dnIdle(r); dnHeads(); };
+            // (Dark mode: greyed while none of its printers turns its light
+            // on; what was ticked stays)
+            const dark = () => {
+                const c = q('[data-what=dark]'), grey = !dnDark(r);
+                c.disabled = grey;
+                c.closest('label').classList.toggle('dn-grey', grey);
+            };
+            const idle = () => { dark(); q('.dn-idle').textContent = dnIdle(r); dnHeads(); };
+            div._idle = idle;
             const put = () => { idle(); markDirty(); };
             // (Send nothing unticked: what it had unticked is ticked again)
             let before = { lower: r.lower || !r.faults, faults: r.faults };
-            // What it does: Send nothing unticks and greys the other two
+            // What it does: Send nothing unticks and greys two of the others
             const what = () => {
                 div.querySelectorAll('[data-what]').forEach(c => {
+                    if (c.dataset.what === 'dark') { c.checked = r.dark; return; }
                     const grey = r.off && c.dataset.what !== 'off';
                     c.checked = !!r[c.dataset.what] && !grey;
                     c.disabled = grey;
@@ -9496,6 +9520,7 @@ window.Restore = {
             div.querySelectorAll('.dn-all, .dn-from, .dn-to').forEach(c => c.onchange = () => { times(); put(); });
             div.querySelectorAll('[data-what]').forEach(c => c.onchange = () => {
                 r[c.dataset.what] = c.checked;
+                if (c.dataset.what === 'dark') { put(); return; }
                 if (r.off) {
                     if (r.lower || r.faults) before = { lower: r.lower, faults: r.faults };
                     r.lower = false; r.faults = false;
@@ -9518,7 +9543,7 @@ window.Restore = {
         // First in the list, open, and off until it is turned on; the
         // priority lowered: the mildest, to change from
         dnRules.unshift({ now: true, hours: 8, stay: false, until: 0, paused: false, id: dnNew(), name: '', _open: true,
-            days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, by: 1, faults: false, off: false, dests: null, printers: null });
+            days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, by: 1, faults: false, off: false, dark: false, dests: null, printers: null });
         markDirty();
         dnRender();
         el('dn-rules').firstElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

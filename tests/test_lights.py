@@ -1371,6 +1371,42 @@ async def test_camera_name():
         await c.close()
 
 
+async def test_dark():
+    print("Do not disturb's Dark mode")
+    for direct in (True, False):
+        server, c, log = await world(has=direct)
+        c.settings[st.DND_KEY] = ["now stay dark to=* on=* until=on"]
+        await c._fetch_snapshot(key="complete")
+        await parts.pause(.3)
+        check("a picture is taken, and nothing sent to the light", c.seen
+              == [OFF] and not server.client.sent
+              and not [x for x in tp.GCODE if x], (c.seen, tp.GCODE))
+        async with c._lit(c.snapshot_url, wanted=True):
+            pass
+        check("...nor for a test or a preview", not server.client.sent
+              and not [x for x in tp.GCODE if x], tp.GCODE)
+        c.settings[st.DND_KEY] = ["now stay dark to=* on=*"]
+        await c._fetch_snapshot(key="complete")
+        await parts.pause(.5)
+        check("turned off: the light is on for the picture",
+              c.seen[-1] == FULL, c.seen)
+        await c.close()
+    server, c, log = await world()
+    c.settings[st.DND_KEY] = ["now stay dark to=* on=another until=on"]
+    await c._fetch_snapshot(key="complete")
+    check("another printer's: not for this one", c.seen == [FULL], c.seen)
+    await parts.pause(.3)
+    c.settings[st.DND_KEY] = ["now stay dark to=* on=* until=on"]
+    tp.STATE["led cavity_led"]["color_data"] = [list(WHITE)]
+    c.k.now = [WHITE]
+    tp.GCODE.clear()
+    await c._fetch_snapshot(key="complete")
+    await parts.pause(.3)
+    check("a light that is on stays on", c.seen[-1] == WHITE and not [
+        x for x in tp.GCODE if x] and c.k.now == [WHITE], c.seen)
+    await c.close()
+
+
 async def test_setting():
     print("The setting")
     s = st.defaults("U1")

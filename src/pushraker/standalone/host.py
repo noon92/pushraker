@@ -845,6 +845,9 @@ class Host:
         p.component.dnd_zones = lambda: {
             q.id: q.component._local_now()
             for q in self.printers.values()}
+        p.component.dnd_lit = lambda: [
+            q.id for q in self.printers.values()
+            if q.component.lights_pictures()]
         # Plugins turned off for this printer (Plugins › Settings)
         p.component.plugins_off = lambda pid=p.id: (
             self.conf.get("plugins_off") or {}).get(pid) or ()

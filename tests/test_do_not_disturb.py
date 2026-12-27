@@ -78,11 +78,11 @@ def test_rules():
             "id": "", "name": ""}
     check("...as rules", rules == [dict(x, **more) for x in [
         {"days": [0, 1, 2, 3, 4], "from": 22 * 60, "to": 7 * 60,
-         "lower": 1, "faults": True, "off": False, "dests": None,
-         "printers": None},
+         "lower": 1, "faults": True, "off": False, "dark": False,
+         "dests": None, "printers": None},
         {"days": [5], "from": 0, "to": 24 * 60, "lower": 0,
-         "faults": False, "off": True, "dests": ["d1", "d2"],
-         "printers": ["voron", "@pushraker"]}]], rules)
+         "faults": False, "off": True, "dark": False,
+         "dests": ["d1", "d2"], "printers": ["voron", "@pushraker"]}]], rules)
     check("...and the rules read again are the same",
           st.dnd_rules(rules) == rules
           and [st.dnd_line(x) for x in rules] == lines(both))
@@ -219,6 +219,29 @@ def test_by_hand():
         {"u1": fri})["dests"] == {"d1": {"time": "09:00", "day": None}})
     check("...no end", st.dnd_active(["now stay off until=on"], ["d1"],
                                      {"u1": fri})["dests"] == {"d1": {}})
+
+
+def test_dark():
+    print("Dark mode: the light isn't turned on for pictures")
+    night = "mon,tue,wed,thu,fri,sat,sun 22:00-07:00 "
+    check("alone, or with any of the others", [text(night + x) for x in (
+        "dark", "lower,by2,faults,dark", "off,dark")] == [
+            night + x + " to=* on=*" for x in (
+                "dark", "lower,by2,faults,dark", "off,dark")])
+    raw, late, noon = lines(night + "dark to=- on=u1"), at(
+        2026, 12, 25, 23, 30), at(2026, 12, 25, 12)
+    check("at its times, for its printer, whatever the destinations",
+          [st.dnd_dark(raw, w, p) for w, p in (
+              (late, "u1"), (noon, "u1"), (late, "hi"))]
+          == [True, False, False])
+    check("turned off: not", not st.dnd_dark(lines(
+        night + "dark to=* on=* paused"), late, "u1"))
+    check("another one that applies, without it: not", not st.dnd_dark(lines(
+        night + "off to=* on=*"), late, "u1"))
+    every = lines(night + "dark")
+    check("no notification is held back, and no moon",
+          st.dnd_now(every, late) == {} and st.dnd_active(
+              every, ["d1"], {"u1": late}) == {"dests": {}, "printers": {}})
 
 
 def test_until():

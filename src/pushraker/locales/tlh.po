@@ -4059,12 +4059,18 @@ msgctxt "dnd.js.nodays"
 msgid "Does nothing: no day chosen"
 msgstr "pagh ta': pagh jaj wIvlu'"
 
-#. Pushraker's Do not disturb tab: in red under one set of times when none of its checkboxes (Lower the priority by 1, Only faults and errors, Send nothing) is ticked.
+#. Pushraker's Do not disturb tab: in red under one set of times when none of its checkboxes (Lower the priority by 1, Only faults and errors, Send nothing, Dark mode) is ticked.
 # Machine translated.
 #, fuzzy
+#| msgid "Does nothing: none of the three boxes is ticked"
 msgctxt "dnd.js.nowhat"
-msgid "Does nothing: none of the three boxes is ticked"
+msgid "Does nothing: no box is ticked"
 msgstr "pagh ta': pagh wIvlu'"
+
+#. Pushraker's Do not disturb tab: in red under one set of times that has only Dark mode ticked, when none of its printers has the setting Turn on light for pictures at Yes.
+msgctxt "dnd.js.nolight"
+msgid "Does nothing: Turn on light for pictures is off"
+msgstr ""
 
 #. Pushraker's Do not disturb tab: in red under one set of times when no destination is ticked under Applies to.
 # Machine translated.
@@ -4135,6 +4141,16 @@ msgstr "ghuHmoHwI' le': potlhqu'chugh, Qagh rur."
 msgctxt "dnd.js.nothing"
 msgid "Send nothing"
 msgstr "pagh yIngeH"
+
+#. Pushraker's Do not disturb tab: a checkbox. At these times, the printer's light isn't turned on for pictures. Greyed while no printer has the setting Turn on light for pictures at Yes.
+msgctxt "dnd.js.dark"
+msgid "Dark mode"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: the tooltip of the ? beside Dark mode. "Turn on light for pictures" is a setting on a printer's General tab.
+msgctxt "dnd.js.dark.tip"
+msgid "The printer's light isn't turned on for pictures. For printers with Turn on light for pictures set to Yes."
+msgstr ""
 
 #. Pushraker's Do not disturb tab: a heading over the lists of destinations and printers these times apply to.
 # Machine translated.
@@ -20074,6 +20090,11 @@ msgstr "Qaghmey neH"
 msgctxt "srv.cmp.test.dnd.off"
 msgid "nothing is sent"
 msgstr "pagh ngeHlu'"
+
+#. Send Test, a line in the window: Do not disturb's Dark mode applies to the printer now.
+msgctxt "srv.cmp.test.dark"
+msgid "Dark mode is on: the printer's light isn't turned on for the picture."
+msgstr ""
 
 #. Send Test, a test notification, or a line about it in the window.
 # Machine translated.

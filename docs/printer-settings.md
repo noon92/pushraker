@@ -95,6 +95,9 @@ For the picture of a completed print, the light goes on about half a minute
 before the print ends. It goes back to how it was when the printer has
 finished its own steps at the end of the print, such as parking and unloading.
 
+**To keep the light off at certain times,** for example at night, use
+[Dark mode](quiet.md#set-it-up) in Do not disturb.
+
 **If the light doesn't go on,** or doesn't go back to how it was, set the
 setting to **No**, and please [tell us](adding-support.md).
 

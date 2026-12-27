@@ -4018,6 +4018,9 @@ class PushNotifications:
     universal: Any = None
     # Standalone: {each printer's id: the time where it is}
     dnd_zones: Any = None
+    # Standalone: the ids of the printers with "Turn on light for pictures"
+    # at Yes (Dark mode is for them)
+    dnd_lit: Any = None
     set_universal: Any = None
     # Standalone: the first printer added's topics and recipients (a reset)
     first_channels: Any = None
@@ -4120,7 +4123,9 @@ class PushNotifications:
                 s.get(cfgmod.DND_KEY),
                 [d["id"] for d in s.get("destinations") or []], zones),
                 second=int(time.time()) % 60, now=time.time(),
-                times=s.get(cfgmod.DND_KEY) or [])
+                times=s.get(cfgmod.DND_KEY) or [],
+                lit=self.dnd_lit() if self.dnd_lit is not None
+                else [self._dnd_who("")] if self.lights_pictures() else [])
         data = web_request.get_args()
         times = data.get("times")
         had = (self.settings or {}).get(cfgmod.DND_KEY)
@@ -7608,6 +7613,10 @@ class PushNotifications:
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
         if cam and cam.get("snapshot"):
+            if s.get("picture_light") and self.printer.light() and \
+                    cfgmod.dnd_dark(s.get(cfgmod.DND_KEY), self._local_now(),
+                                    self._dnd_who("")):
+                lines.append(i18n.t("srv.cmp.test.dark"))
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
                 path = await self.eventloop.take_picture(
@@ -11168,10 +11177,23 @@ class PushNotifications:
 
     def _light_wanted(self, wanted: Optional[bool] = None) -> bool:
         if wanted is None:
-            wanted = bool((self.settings or {}).get("picture_light"))
+            wanted = self.lights_pictures()
         return wanted and bool(self.printer.light()) and \
+            not self._dark() and \
             time.monotonic() >= self._light_deaf and \
             not getattr(self, "_closed", False) and self._light_ready()
+
+    def lights_pictures(self) -> bool:
+        """"Turn on light for pictures" is at Yes, on a printer that has a
+        light for it."""
+        return bool((self.settings or {}).get("picture_light")) and \
+            bool(self.printer.light())
+
+    def _dark(self) -> bool:
+        """Do not disturb's Dark mode applies to this printer now."""
+        raw = (self.settings or {}).get(cfgmod.DND_KEY)
+        return bool(raw) and cfgmod.dnd_dark(
+            raw, self._local_now(), self._dnd_who(""))
 
     def _light_ready(self) -> bool:
         """Klipper takes commands (while Pushraker closes too: the light
@@ -17119,6 +17141,7 @@ class PushNotifications:
         lets through as it is (Only faults and errors): what the clock says
         changes nothing for it."""
         if not any(not r["paused"] and (not r["now"] or r["until"] > 0)
+                   and any(r[w] for w in cfgmod.DND_WHAT)
                    and (not fault or r["off"] or r["lower"])
                    for r in cfgmod.dnd_rules(
                        (self.settings or {}).get(cfgmod.DND_KEY))):

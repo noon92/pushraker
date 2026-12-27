@@ -497,6 +497,108 @@ def test_tab(url, p):
         b.close()
 
 
+def test_dark(url, p):
+    print("Do not disturb: Dark mode")
+    b = Q.browser(p, "--lang=en-GB", **CLOCK)
+    try:
+        pg = opened(b, url)
+        pg.evaluate("t => fetch('/server/pushraker/do_not_disturb', {method:"
+                    "'POST', headers: {'Content-Type': 'application/json'},"
+                    "body: JSON.stringify({times: t})})",
+                    [ALWAYS + " 22:00-07:00 lower to=* on=* name=Night"])
+        pg.reload()
+        settle(pg, 2500)
+
+        def light(to):
+            pg.evaluate("document.querySelector(\"[data-tab='general']\")"
+                        ".click()")
+            pg.select_option("#nt-light", to)
+            tab(pg)
+        light("no")
+        unfold(pg)
+        one = pg.locator(".dn-rule").nth(0)
+        box = one.locator("[data-what=dark]")
+        check("Turn on light for pictures at No: greyed", box.is_disabled()
+              and "dn-grey" in one.locator("label:has([data-what=dark])")
+              .get_attribute("class"))
+        shot(pg, "dark-greyed-1200", ".dn-rule")
+        light("yes")
+        check("at Yes, not saved yet: it can be ticked", box.is_enabled())
+        box.check()
+        one.locator("[data-what=off]").check()
+        check("with Send nothing too", box.is_checked() and box.is_enabled())
+        one.locator("[data-what=off]").uncheck()
+        one.locator("[data-what=lower]").uncheck()
+        idle = one.locator(".dn-idle")
+        check("alone: it does something", idle.inner_text() == ""
+              and line(pg, 0)[1].endswith("· Dark mode"), line(pg, 0))
+        for width in (390, 1200):
+            pg.set_viewport_size({"width": width, "height": 1000})
+            settle(pg, 200)
+            check(f"{width} px: nothing cut off", all_there(pg, one))
+            shot(pg, f"dark-{width}", ".dn-rule")
+        save(pg)
+        want = [ALWAYS + " 22:00-07:00 dark to=* on=* name=Night"]
+        check("saved", times(pg) == want, times(pg))
+        pg.reload()
+        settle(pg, 2500)
+        tab(pg)
+        unfold(pg)
+        check("...and there after a reload", box.is_checked()
+              and box.is_enabled() and not pg.locator("#pr-unsaved")
+              .is_visible())
+        light("no")
+        check("the light at No: greyed, still ticked, and said in red",
+              box.is_disabled() and box.is_checked() and idle.inner_text()
+              == "Does nothing: Turn on light for pictures is off",
+              idle.inner_text())
+        shot(pg, "dark-nothing-1200", ".dn-rule")
+        save(pg)
+        check("...saved so", times(pg) == want, times(pg))
+        check("no script error", not pg.errors, pg.errors)
+    finally:
+        b.close()
+
+
+def test_dark_standalone(p):
+    """The other printer's light counts too, by what is saved."""
+    print("Do not disturb: Dark mode, two printers")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.join(HERE, "test_settings_page.py"),
+         "--standalone"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True)
+    b = Q.browser(p, "--lang=en-GB", **CLOCK)
+    try:
+        url = srv.stdout.readline().strip()
+        lit = [["beta"]]
+
+        def answer(route):
+            if route.request.method != "GET":
+                return route.fallback()
+            r = route.fetch()
+            d = r.json()
+            asked.append(d["result"]["lit"])
+            d["result"]["lit"] = lit[0]
+            route.fulfill(response=r, json=d)
+        asked = []
+        pg = opened(b, url + "p/alpha/", before=lambda q: q.route(
+            "**/server/pushraker/do_not_disturb*", answer))
+        settle(pg, 500)
+        check("the server says whose light is on for pictures", asked
+              and asked[0] == [], asked)
+        tab(pg)
+        unfold(pg)
+        box = pg.locator(".dn-rule").nth(0).locator("[data-what=dark]")
+        check("another printer's: it can be ticked", box.is_enabled())
+        pg.locator("[data-all=printers]").first.uncheck()
+        pg.locator("[data-of=printers][value=beta]").first.uncheck()
+        check("...not for times without that printer", box.is_disabled())
+        check("no script error", not pg.errors, pg.errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
 def test_standalone(p):
     print("Do not disturb: standalone, two printers")
     srv = subprocess.Popen(
@@ -675,6 +777,9 @@ def main():
                 return
             if parts.wanted("test_tab"):
                 test_tab(url, p)
+            if parts.wanted("test_dark"):
+                test_dark(url, p)
+                test_dark_standalone(p)
             if parts.wanted("test_standalone"):
                 test_standalone(p)
     finally:

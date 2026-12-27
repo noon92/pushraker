@@ -121,8 +121,8 @@ def test_do_nothing_times(b, url, errors):
     box["off"].uncheck()
     check("...or what was ticked before it", ticked() == ["faults"], ticked())
     box["faults"].uncheck()
-    check("nothing ticked: said", pg.evaluate(says) == "Does nothing: none "
-          "of the three boxes is ticked",
+    check("nothing ticked: said", pg.evaluate(says) == "Does nothing: no "
+          "box is ticked",
           pg.evaluate(says))
     shot(pg, "idea1-nothing-chosen", ".dn-rule")
     box["lower"].check()
