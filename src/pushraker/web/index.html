@@ -9602,7 +9602,7 @@ window.Restore = {
             el('nt-login-label').textContent = box[0];
             el('nt-login-tip').dataset.info = box[1];
             // (beside a user name: Tab goes from one box to the other)
-            el('nt-login-tip').hidden = me.login === 'user';
+            el('nt-login-tip').style.display = me.login === 'user' ? 'none' : '';
             el('nt-login').placeholder = me.login_saved ? T('gen.js2.login.saved') : '';
         }
         // Standalone: its harness, changeable (its connector isn't)

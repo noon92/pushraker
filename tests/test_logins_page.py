@@ -143,7 +143,7 @@ def test_general(pg):
     S.tab(pg, "general")
     pg.evaluate("""() => { ['nt-login-user-field', 'nt-login-field'].forEach(
         i => document.getElementById(i).style.display = '');
-        document.getElementById('nt-login-tip').hidden = true; }""")
+        document.getElementById('nt-login-tip').style.display = 'none'; }""")
     login(pg, "General", ".tb-panel[data-panel=general]", "#nt-login-user",
           "#nt-login", "general")
 
