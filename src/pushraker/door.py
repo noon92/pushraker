@@ -64,7 +64,9 @@ def from_here(headers: Mapping[str, Any], host: Any = None) -> bool:
         return site in ("same-origin", "none")
     # Neither: a program, or a browser too old to say where a request is
     # from. A browser isn't taken at its word
-    return "mozilla" not in str(headers.get("User-Agent") or "").lower()
+    # (PowerShell calls itself Mozilla too)
+    agent = str(headers.get("User-Agent") or "").lower()
+    return "mozilla" not in agent or "powershell/" in agent
 
 
 # Moonraker's own ways in that no browser has: another part of Moonraker,
