@@ -3710,7 +3710,7 @@ async def test_file_mode():
         check("POST config: a bad setting is a 400 with the reason", False)
     except Server.error as e:
         check("POST config: a bad setting is a 400 with the reason",
-              e.status_code == 400 and "control characters" in str(e),
+              e.status_code == 400 and "a tab or another character" in str(e),
               str(e))
     # A save that fails: "Nothing was saved." unless the old secrets
     # couldn't be put back

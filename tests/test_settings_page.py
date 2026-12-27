@@ -1695,8 +1695,8 @@ def test_done_at_once(pg, errors):
 
 
 def test_odd_name(url, p):
-    """The page opened by a name that can't be a remote access hostname
-    (http://my_printer/), with none saved."""
+    """The page opened by a name with an underscore (http://my_printer/, a
+    Docker name), with no remote access hostname saved."""
     print("The page opened as http://my_printer/")
     port = urllib.parse.urlparse(url).port
     args = ["--no-sandbox", "--host-resolver-rules=MAP my_printer 127.0.0.1"]
@@ -1738,9 +1738,10 @@ def test_odd_name(url, p):
             pg.click("#pr-save")
             settle(pg, 1500)
             check("its own IP " + (ip or "not known") + ": the box "
-                  + ("has it" if ip else "is empty")
+                  + ("has it" if ip else "has that name")
                   + ", and another setting can be saved",
-                  pg.input_value("#nt-remote-host") == ip and posts,
+                  pg.input_value("#nt-remote-host") == (ip or "my_printer")
+                  and posts,
                   (pg.input_value("#nt-remote-host"), posts,
                    pg.inner_text("#pr-error")))
     finally:

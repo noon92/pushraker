@@ -191,7 +191,7 @@ def _by_pillow(data: bytes, to: int,
         import io
 
         from PIL import Image, JpegImagePlugin
-        with Image.open(io.BytesIO(data)) as img:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as img:
             if img.width * img.height > most:
                 # (a file whose size _frame couldn't tell)
                 raise ValueError(f"{img.width} x {img.height}: too large")

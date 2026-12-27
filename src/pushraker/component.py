@@ -684,6 +684,9 @@ API_PICTURE_MAX = 10 * 1024 * 1024
 # A picture's size once opened: a few hundred kB of PNG can hold enough
 # pixels to take hundreds of MB of the printer's memory
 PICTURE_PIXELS = 20 * 1000 * 1000
+# ...nor another kind: an icon file (.ico, .icns) holds pictures that are
+# unpacked as it is opened, before anything says how large they are
+PICTURE_KINDS = ("JPEG", "PNG", "WEBP", "GIF", "BMP")
 
 # Connection lost: at most one this often (minutes) unless the
 # notification has its own "at most one every N minutes"
@@ -707,7 +710,8 @@ def _rgb(raw: bytes) -> Any:
     more pixels than a printer should hold."""
     import io
     from PIL import Image
-    img = Image.open(io.BytesIO(raw))       # reads the header only
+    # (reads the header only)
+    img = Image.open(io.BytesIO(raw), formats=PICTURE_KINDS)
     if img.width * img.height > PICTURE_PIXELS:
         raise ValueError("the picture is too large "
                          f"({img.width} x {img.height})")
