@@ -543,6 +543,15 @@ async def test_standalone():
             text = f.read()
         check("trusted_proxies is in the file, ready to fill in",
               "\ntrusted_proxies:\n" in text, text)
+        with open(host.hand_path, encoding="utf-8") as f:
+            whole = f.read()
+        with open(host.hand_path, "w", encoding="utf-8-sig") as f:
+            f.write("[pushraker]\ntrusted_proxies: 10.0.0.9\n")
+        os.utime(host.hand_path, (1, 1))
+        check("...read as well when Notepad saved the file (a mark first)",
+              host.hand().get("trusted_proxies") == "10.0.0.9", host.hand())
+        with open(host.hand_path, "w", encoding="utf-8") as f:
+            f.write(whole)
         with open(host.hand_path, "w") as f:
             f.write(text.replace("trusted_proxies:",
                                  "trusted_proxies: 127.0.0.1"))

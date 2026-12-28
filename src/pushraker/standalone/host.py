@@ -27,6 +27,7 @@ import collections
 import configparser
 import contextlib
 import datetime
+import errno
 import hashlib
 from html import escape as html_escape
 import hmac
@@ -681,7 +682,8 @@ class Host:
             cp = configparser.ConfigParser(interpolation=None,
                                            inline_comment_prefixes=("#",))
             try:
-                cp.read(self.hand_path, encoding="utf-8")
+                # (Windows' Notepad can put a mark at its start)
+                cp.read(self.hand_path, encoding="utf-8-sig")
                 sec = dict(cp["pushraker"]) if cp.has_section("pushraker") \
                     else {}
             except (configparser.Error, OSError, UnicodeDecodeError) as e:
@@ -5108,6 +5110,32 @@ def open_at(bind: str, port: int) -> str:
     return f"http://{where}:{port}/"
 
 
+def forget_password(data_dir: str) -> str:
+    """Pushraker's own password, forgotten by its owner: taken out of the
+    settings while Pushraker is stopped. What to say; SystemExit: it can't
+    be done."""
+    if not os.path.isfile(os.path.join(data_dir, "standalone.json")):
+        raise SystemExit(f"No Pushraker settings in {data_dir}")
+    host = Host(data_dir)
+    if not host.conf.get("password"):
+        return "Pushraker has no password."
+    try:
+        with socket.create_connection(("127.0.0.1", int(host.conf["port"])),
+                                      2.):
+            # (it would write the password back)
+            raise SystemExit("Stop Pushraker first, then run this again.")
+    except OSError:
+        pass
+    host.conf["password"] = None
+    # (whoever is logged in isn't any more)
+    host.conf["secret"] = secrets.token_hex(32)
+    try:
+        host.save()
+    except OSError as e:
+        raise SystemExit(f"{host.path} can't be written: {e}")
+    return "The password was removed. Start Pushraker again."
+
+
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
     # glibc keeping less freed memory (resources.lean_malloc)
@@ -5128,7 +5156,16 @@ def run(data_dir: str, port: Optional[int] = None,
         host.runner = web.AppRunner(host.app())
         await host.runner.setup()
         host.site = web.TCPSite(host.runner, bind, int(host.conf["port"]))
-        await host.site.start()
+        try:
+            await host.site.start()
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                raise
+            await host.runner.cleanup()
+            raise SystemExit(
+                f"Port {host.conf['port']} is in use. If Pushraker is running "
+                "already, open its page or stop it first. To start another "
+                "one, add --port and another number.")
         print(f"Open {open_at(bind, int(host.conf['port']))}\n"
               f"Pushraker {__version__}, data: {host.data_dir}", flush=True)
         stop = asyncio.Event()
@@ -5162,14 +5199,18 @@ input{width:100%;box-sizing:border-box;padding:9px;border-radius:6px;
 border:1px solid #555;background:#1a1a1a;color:#e0e0e0;font-size:15px}
 button{margin-top:12px;width:100%;padding:9px;border:0;border-radius:6px;
 background:#2e7d32;color:#fff;font-size:15px;cursor:pointer}
-.err{color:#e57373;font-size:14px}</style></head><body>
+.err{color:#e57373;font-size:14px}.fg{margin:14px 0 0;font-size:13px}
+a{color:#4fc3f7}</style></head><body>
 <form method="post" onsubmit="this.action=location.href"><h1>Pushraker</h1><!--err-->
 <input type="password" name="password" placeholder="[[t:login.password]]" autofocus
 autocomplete="current-password" aria-label="[[t:login.password.label]]">
-<button>[[t:login.go]]</button></form></body></html>"""
+<button>[[t:login.go]]</button>
+<p class="fg"><a href="<!--forgot-->" target="_blank" rel="noopener">[[t:login.forgot]]</a></p></form></body></html>"""
 
 # The login page gets the same tab icon as the others
-LOGIN_HTML = LOGIN_HTML.replace("<!--icon-->", ICON_LINK)
+LOGIN_HTML = LOGIN_HTML.replace("<!--icon-->", ICON_LINK).replace(
+    "<!--forgot-->", extensions.docs_address(
+        "docs/tailscale.md#forgotten-password"))
 
 # The printers page: the Pushraker tab (standalone/home.html), with the
 # printer settings page's own styles put in, so every page looks the same

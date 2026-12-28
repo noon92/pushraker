@@ -75,8 +75,10 @@ and turned notifications on.
    the notifications that are on by default.
 3. On the printer's **General** tab, tick **Enable notifications**.
 4. On the printer's **Stock notifications** tab, choose which
-   notifications you want. In the **Send to** column, tick the
-   destinations each notification goes to. When notifications are
+   notifications you want. Tick them in the column that has
+   your destination's name. With more than one destination, the column is
+   called **Send to**, and you choose the destinations each notification
+   goes to. When notifications are
    enabled and no notification goes to any destination, red text above
    **Save & Apply** says **No notifications chosen**; its **Choose**
    link opens this tab. Press **Edit** next to a

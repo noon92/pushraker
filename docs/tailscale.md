@@ -214,6 +214,33 @@ only).
   [`trusted_proxies`](configuration-file.md#settings-set-by-hand):
   otherwise everyone who comes through the proxy counts as one address.
 
+<a id="forgotten-password"></a>
+
+### If you forgot the password
+
+The password is only stored in a form that can't be read back. You can remove
+it on the computer that Pushraker runs on, and then set a new one. Everything
+else stays as it is.
+
+**With Docker,** run these three commands, one after the other. If your
+`docker run` command has another volume or another name for Pushraker, change
+them here too.
+
+```sh
+docker stop pushraker
+docker run --rm -v pushraker-data:/data ghcr.io/noon92/pushraker python -m pushraker standalone --remove-password
+docker start pushraker
+```
+
+**With pip,** stop Pushraker, run
+`~/pushraker-env/bin/python -m pushraker standalone --remove-password`, then
+start Pushraker again. If Pushraker runs as a service, stop it with
+`sudo systemctl stop pushraker` and start it with
+`sudo systemctl start pushraker`.
+
+Then open Pushraker: it no longer asks for a password. Set a new one under
+**Pushraker › General**.
+
 <a id="opening-pushraker-by-a-name-of-your-own"></a>
 
 ## "Unknown name": open Pushraker by a name of your own

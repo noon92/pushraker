@@ -127,7 +127,9 @@ only the computer changes.
 3. Go to **Pushraker › General**, press **Restore…** and choose the backup
    file. Every printer is set to **Create new printer**. Fill in the access
    codes, keys and passwords that the window asks for, then press
-   **Restore**. Pushraker adds the printers and restores the rest.
+   **Restore**. Pushraker adds the printers and restores the rest. The
+   printers must be switched on: one that doesn't answer isn't added, and
+   you can restore the same backup again for it later.
 4. Open each destination, enter its token or password, and press **Send
    Test**.
 5. If you use them: enter the

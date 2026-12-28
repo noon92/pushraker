@@ -1000,6 +1000,21 @@ msgctxt "save.js1.signed_out"
 msgid "Signed out: sign in again"
 msgstr ""
 
+#. An error, standalone, when a save failed: the sign-in to Pushraker has run out, and the page has unsaved changes. A link to sign in stands beside Save & Apply.
+msgctxt "save.js1.signed_out.text"
+msgid "Signed out. Sign in, then press Save & Apply again."
+msgstr ""
+
+#. Standalone, beside Save & Apply: the same. {link}: the next text, a link that opens in a new tab.
+msgctxt "save.js1.signed_out.unsaved"
+msgid "Signed out. {link}, then press Save & Apply again."
+msgstr ""
+
+#. The link in the text before this one. It opens in a new tab.
+msgctxt "save.js1.signed_out.link"
+msgid "Sign in"
+msgstr ""
+
 #. An error when the page can't be read. Moonraker is the printer's own server program: don't translate. An API key is a kind of password.
 msgctxt "save.js1.api_key"
 msgid "Moonraker needs an API key"
@@ -7461,11 +7476,6 @@ msgstr ""
 #. The window that shows what is done when a printer is set up for the first time: once it is finished, and something failed (the lines below say what).
 msgctxt "setup.js1.run_failed"
 msgid "Done, with errors"
-msgstr ""
-
-#. An error: the user has to sign in to Pushraker again.
-msgctxt "setup.js2.signedout"
-msgid "Signed out: sign in again"
 msgstr ""
 
 #. Pushraker › Printer: Pushraker has no support made for this printer's model. Klipper is the printer's software.
@@ -17432,6 +17442,11 @@ msgstr ""
 #. The login page: its button.
 msgctxt "login.go"
 msgid "Log in"
+msgstr ""
+
+#. The login page, under its button: a link to the guide.
+msgctxt "login.forgot"
+msgid "Forgot the password?"
 msgstr ""
 
 #. The list of destination types: any service Apprise knows, by its address. Apprise is a program's name.

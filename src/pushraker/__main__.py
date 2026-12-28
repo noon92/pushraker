@@ -877,6 +877,9 @@ def cmd_standalone(argv: List[str]) -> int:
                         "saved)")
     p.add_argument("--bind", default="0.0.0.0",
                    help="the address to listen on (default every one)")
+    p.add_argument("--remove-password", action="store_true",
+                   help="remove the settings page's password, forgotten by "
+                        "its owner, and end (stop Pushraker first)")
     a = p.parse_args(argv)
     # In Docker: as the data folder's owner, not as root (owner.py)
     from .standalone import owner
@@ -887,6 +890,9 @@ def cmd_standalone(argv: List[str]) -> int:
         print(f"Standalone needs aiohttp: {sys.executable} -m pip install "
               f"\"pushraker[standalone]\" ({e})", file=sys.stderr)
         return 1
+    if a.remove_password:
+        print(host.forget_password(a.data))
+        return 0
     host.run(a.data, a.port or None, a.bind)
     return 0
 

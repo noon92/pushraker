@@ -3156,8 +3156,7 @@ window.Restore = {
                 if (base === null) base = b;
                 // Standalone: its own sign-in ran out, not Moonraker's key
                 if (r.status === 401 && Array.isArray(window.PUSHRAKER_PRINTERS)) {
-                    location.href = '/login?next=' + encodeURIComponent(location.pathname);
-                    throw new Error(T('save.js1.signed_out'));
+                    throw new Error(signedOut());
                 }
                 if (status === 401 || status === 403) { const e = new Error(T('save.js1.api_key')); e.auth = true; throw e; }
                 if (!r.ok || failed) {
@@ -8696,7 +8695,8 @@ window.Restore = {
         if (k === 'webhook' && t.webhook_url) o.webhook_url = t.webhook_url;
         return o;
     }
-    const destPayloads = () => dests.filter(d => !d._removed).map(destPayload);
+    // (one whose type was never chosen has nothing in it: left out)
+    const destPayloads = () => dests.filter(d => !d._removed && d.type).map(destPayload);
     // The form from a destination (sets values only: no events)
     // kept: as it is saved, so nothing is filled in that isn't in it
     function fillDest(d, kept) {
@@ -10202,6 +10202,14 @@ window.Restore = {
         return n || null;
     }
     // Any printer's pushraker (standalone: each its own address)
+    // Standalone: the sign-in to Pushraker ran out. With unsaved changes the
+    // page stays, with the way to sign in beside it. What to say
+    function signedOut() {
+        const at = '/login?next=' + encodeURIComponent(location.pathname);
+        if (!dirty()) { closing = true; location.href = at; return T('save.js1.signed_out'); }
+        el('pr-status').innerHTML = `<span style="color:var(--error)">${slots(TH('save.js1.signed_out.unsaved'), { link: `<a href="${at}" target="_blank" rel="noopener">${TH('save.js1.signed_out.link')}</a>` })}</span>`;
+        return T('save.js1.signed_out.text');
+    }
     async function apiAt(id, path, method, body) {
         if (!id || id === window.PUSHRAKER_PRINTER) return api(path, method, body);
         const headers = body ? { 'Content-Type': 'application/json' } : {};
@@ -10210,8 +10218,7 @@ window.Restore = {
         let d = null;
         try { d = JSON.parse(await r.text()); } catch (e) { d = null; }
         if (r.status === 401) {
-            location.href = '/login?next=' + encodeURIComponent(location.pathname);
-            throw new Error(T('setup.js2.signedout'));
+            throw new Error(signedOut());
         }
         if (!r.ok) throw new Error(d && d.error && d.error.message ? d.error.message : `HTTP ${r.status}`);
         return d ? d.result : null;
