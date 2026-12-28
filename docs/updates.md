@@ -7,6 +7,7 @@ version doesn't work.
 
 - [How to update](#how-to-update), by the way Pushraker was installed
 - [How Pushraker tells you about a new version](#new-versions)
+- [Upgrade from 0.4](#from-0-4)
 - [When an update fails](#when-an-update-fails)
   - [The power went out during an update](#power-out) (standalone with pip)
 - [Go back to an older version](#going-back-to-an-older-version)
@@ -59,6 +60,25 @@ restart Pushraker (as a service: `sudo systemctl restart pushraker`).
   available, also after the banner is closed.
 - Closing the banner skips that version. The banner returns for the next
   version, or when you press **Check for updates**.
+
+<a id="from-0-4"></a>
+
+## Upgrade from 0.4
+
+Your settings are kept: the push service, email account and webhook you had
+become [destinations](destinations.md).
+
+About a minute after the first start, Pushraker sends one notification to all
+of them: **Pushraker upgraded to**, followed by the version. It is sent once.
+
+In 0.4, support for multi-filament units was built in. It now comes as
+[plugins](plugins.md). If your printer has a multiACE or AFC, its notifications
+stop until you install its plugin:
+
+1. Press **Open Pushraker** in that notification, or open the settings page.
+2. Open **Pushraker › Plugins and harnesses**.
+3. Press **Install** beside the plugin that the notification names, then
+   **Save & Apply**.
 
 ## When an update fails
 

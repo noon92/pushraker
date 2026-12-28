@@ -1877,6 +1877,9 @@ def same_boot(a: str, b: str) -> bool:
 
 
 PRIORITY_NAMES = ("min", "low", "default", "high", "max")
+# Seconds before each attempt to tell of the upgrade from 0.4: the first
+# once the printer has settled after its start
+UPGRADED_TRIES = (60., 300., 1800., 7200., 43200.)
 # {% set button1 = ... %} in a template, one a button
 SET_BUTTONS = tuple(f"button{n + 1}" for n in range(cfgmod.BUTTON_SLOTS))
 # {% set image = ... %} in a template: the page's names to the component's
@@ -2076,6 +2079,10 @@ class PushNotifications:
         self._pf_job: Optional[Dict[str, Any]] = None
         self._printer_set_path = os.path.join(data_path, "pushraker",
                                               "printer_set")
+        # Upgraded from 0.4 (_upgraded_look): "owed", then "told"
+        self._upgraded = False
+        self._upgraded_path = os.path.join(data_path, "pushraker",
+                                           "upgraded")
         if self._on_printer and not self._harness:
             try:
                 with open(self._harness_path, encoding="utf-8") as f:
@@ -2207,6 +2214,7 @@ class PushNotifications:
         # the version it had came with its printer's support built in
         self._prior_settings = self.store is not None and os.path.exists(
             self.store.settings_path)
+        self._upgraded_look()
         self._apply_options(self._legacy_options(config) if legacy else {})
         self._init_state()
         compat.register_job_events(self.server, self._on_job_event)
@@ -11387,6 +11395,14 @@ class PushNotifications:
             btns = self._maint_button(event, sets, btns)
         elif rid in obicomod.ROWS:
             btns = self._obico_button(rid, event, sets, btns)
+        elif event.get("_open"):
+            # (Pushraker's own page first, in place of the printer's)
+            slots = cfgmod.button_slots(self.settings or {}, rid, self.env,
+                                        {}, live)
+            slots[0] = ("pushraker", i18n.t("srv.set.title.pushraker"),
+                        event["_open"])
+            btns = [x for x in slots if x]
+            NOTE_BUTTONS.set((rid, btns))
         btns = self._no_page(rid, btns, mute, live)
         if sets.get("priority") or topic or swap or mute or \
                 btns is not None:
@@ -18130,6 +18146,8 @@ class PushNotifications:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
         if first_ready:
             self._taken_back_late()
+            if self._upgraded:
+                self._spawn(self._upgraded_tell(list(objs)))
         # (its setting is read by now)
         self._macros_look()
         for obj in list(self.printer.drivers) + self.printer.extruders:
@@ -21286,10 +21304,21 @@ class PushNotifications:
             r.get("enabled") or r.get("email"))
         if not info.get("security") or not on:
             return await self._pushraker_update(info)
+        return await self._to_everyone(
+            row, lambda: self._pushraker_update(info), others)
+
+    async def _to_everyone(self, row: str,
+                           send: Callable[[], Awaitable[bool]],
+                           others: Sequence[Any] = (),
+                           anyhow: bool = False) -> bool:
+        """send() with this notification going to every destination
+        (others: pushraker_update). anyhow: also when it is off."""
         mine, urls = self.rows, self.priority_urls
         try:
             s = json.loads(json.dumps(self.settings))
             s["rows"][row]["to"] = [d["id"] for d in s["destinations"]]
+            if anyhow:
+                s["rows"][row]["enabled"] = True
             for d in s["destinations"]:
                 if any((s.get(k) or {}).get(d["id"]) for k in (
                         "system_channels", "dest_channels")):
@@ -21314,13 +21343,93 @@ class PushNotifications:
                 if k.partition("@")[0] == row})
             self._security_dests = everywhere[1]
         except Exception:
-            logging.exception("[pushraker] a security update's destinations")
-            return await self._pushraker_update(info)
+            logging.exception("[pushraker] %s: every destination", row)
+            return await send()
         try:
-            return await self._pushraker_update(info)
+            return await send()
         finally:
             if self.rows is wide:       # (not settings saved meanwhile)
                 self.rows, self.priority_urls = mine, urls
+
+    def _upgraded_look(self) -> None:
+        """At the start on a printer, before the settings are saved in this
+        version's form: whether they are 0.4's. Kept in a file until it was
+        told, once ever: MMU support is a plugin since 0.5, and nothing
+        else says that its notifications stopped."""
+        if not self._on_printer or self.store is None:
+            return
+        try:
+            with open(self._upgraded_path, encoding="utf-8") as f:
+                self._upgraded = f.read().strip() == "owed"
+            return
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            return
+        if cfgmod.before_destinations(self.store.settings_path,
+                                      self.store.secrets_path):
+            self._upgraded = self._upgraded_mark("owed")
+
+    def _upgraded_mark(self, how: str) -> bool:
+        """False: it couldn't be written (then it isn't told, rather than at
+        every start)."""
+        try:
+            os.makedirs(os.path.dirname(self._upgraded_path), exist_ok=True)
+            with open(self._upgraded_path, "w", encoding="utf-8") as f:
+                f.write(how + "\n")
+            return True
+        except OSError as e:
+            logging.info("[pushraker] %s: %s", self._upgraded_path,
+                         i18n.in_english(e))
+            return False
+
+    async def _upgraded_tell(self, objs: Sequence[str]) -> None:
+        """Upgraded from 0.4: said once, to every destination, whether or
+        not Pushraker updates is on. Tried again until one has it."""
+        for wait in UPGRADED_TRIES:
+            await asyncio.sleep(wait)
+            if getattr(self, "_closed", False) or not self._upgraded:
+                return
+            if not (self.settings or {}).get("enabled"):
+                continue
+            try:
+                if await self._to_everyone(
+                        "pushraker_update",
+                        functools.partial(self._upgraded_send, objs),
+                        anyhow=True):
+                    self._upgraded = False
+                    self._upgraded_mark("told")
+                    return
+            except Exception:
+                logging.exception("[pushraker] the upgrade's notification")
+
+    async def _upgraded_send(self, objs: Sequence[str]) -> bool:
+        try:
+            names = [x["name"] for x in await self.eventloop.run_in_thread(
+                functools.partial(extensions.REGISTRY.suggestions,
+                                  list(objs), self._on_printer))
+                if not x["installed"]]
+        except Exception:
+            names = []
+        version = ".".join(__version__.split(".")[:2])
+        # (at the address of the printer's own web interface, found or
+        # entered)
+        web = cfgmod.button(self.settings or {}, {"kind": "ui"}, self.env)
+        m = re.match(r"(https?://[^/?#]+)", web[2] if web else "")
+        page = m.group(1) + PAGE_ENDPOINT + ("#plugins" if names else "") \
+            if m else ""
+        # (on the printer's own page, the way there; the button has it too)
+        text = self._lines(
+            i18n.t("srv.cmp.upgraded.text"),
+            *(i18n.t("srv.cmp.upgraded.plugin", name=n) for n in names),
+            "" if page else i18n.t("srv.cmp.upgraded.where"))
+        return await self._send(
+            "pushraker_update",
+            i18n.t("srv.cmp.upgraded.title", version=version), text,
+            event={"what": "Pushraker", "version": version, "current": "0.4",
+                   "date": "", "security": False, "updated": True,
+                   "how": text, "plugins": names, "_open": page},
+            plain=True)
 
     async def _pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Default priority; high for a security update (its template)."""

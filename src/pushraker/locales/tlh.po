@@ -19284,6 +19284,13 @@ msgctxt "srv.set.summary.not_set_up"
 msgid "Enabled (not set up)"
 msgstr "chu'lu'ta' (cherlu'be')"
 
+#. A button of the notification that tells of the upgrade from 0.4: opens Pushraker's settings page.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.title.pushraker"
+msgid "Open Pushraker"
+msgstr "Pushraker yIpoSmoH"
+
 #. A button of the notification "Maintenance due": opens the list of maintenance reminders.
 # Machine translated.
 #, fuzzy
@@ -21700,6 +21707,34 @@ msgstr "ghuHmoHwI' ngeHmeH De'wI' QIn Daq yIghItlh"
 msgctxt "srv.cmp.file.unsent"
 msgid "Not sent to {to} ({why})"
 msgstr "{to}vaD ngeHlu'be' ({why})"
+
+#. The title of a notification sent once, after Pushraker was upgraded from version 0.4. {version} is 0.5, for example.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upgraded.title"
+msgid "⬆️ Pushraker upgraded to {version}"
+msgstr "⬆️ {version} moj Pushraker"
+
+#. The text of that notification.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upgraded.text"
+msgid "Some features need your attention or configuration."
+msgstr "Dochmey puS DaqImnISchoH pagh DacherlaH."
+
+#. A line of that notification, for each MMU (a multi-filament unit) the printer has: {name} is its name, such as multiACE.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upgraded.plugin"
+msgid "Install the plugin for notifications from {name}."
+msgstr "{name} QInmey Daneichugh, chelwI' yIjom."
+
+#. The last line of that notification, when the address of Pushraker's settings page isn't known.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upgraded.where"
+msgid "Open Pushraker's settings page."
+msgstr "Pushraker SeHlaw yIpoSmoH."
 
 #. The last line of the notification "New supported hardware detected": one plugin; the words after the colon are the page's menu.
 # Machine translated.

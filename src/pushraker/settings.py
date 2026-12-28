@@ -6058,6 +6058,23 @@ def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
         email_configured(v) if kind == "email" else webhook_configured(v)
 
 
+def before_destinations(settings_path: str, secrets_path: str) -> bool:
+    """The settings are those of 0.4 or earlier (one push service, email
+    account and webhook), with somewhere to send to, and not saved by a
+    later version yet. False when the file can't be read."""
+    try:
+        cfg = read_ini(settings_path)
+        if not cfg.has_section(SECTION) or _dest_sections(cfg):
+            return False
+        legacy = parse_legacy(cfg[SECTION])
+        secrets = read_ini(secrets_path)
+        if secrets.has_section(SECRETS_SECTION):
+            legacy.update(legacy_secrets(dict(secrets[SECRETS_SECTION])))
+        return any(d.get("enabled") for d in migrate_destinations(legacy))
+    except Exception:
+        return False
+
+
 def migrate_destinations(legacy: Dict[str, Any], backup: bool = False
                          ) -> List[Dict[str, Any]]:
     """The settings from before destinations (one push service, one email

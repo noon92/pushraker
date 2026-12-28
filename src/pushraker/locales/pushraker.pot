@@ -13819,6 +13819,11 @@ msgctxt "srv.set.summary.not_set_up"
 msgid "Enabled (not set up)"
 msgstr ""
 
+#. A button of the notification that tells of the upgrade from 0.4: opens Pushraker's settings page.
+msgctxt "srv.set.title.pushraker"
+msgid "Open Pushraker"
+msgstr ""
+
 #. A button of the notification "Maintenance due": opens the list of maintenance reminders.
 msgctxt "srv.set.title.maintenance"
 msgid "Maintenance"
@@ -15542,6 +15547,26 @@ msgstr ""
 #. An error on the settings pages: a backup or a notification's file. {to} is an email address or a destination's name.
 msgctxt "srv.cmp.file.unsent"
 msgid "Not sent to {to} ({why})"
+msgstr ""
+
+#. The title of a notification sent once, after Pushraker was upgraded from version 0.4. {version} is 0.5, for example.
+msgctxt "srv.cmp.upgraded.title"
+msgid "⬆️ Pushraker upgraded to {version}"
+msgstr ""
+
+#. The text of that notification.
+msgctxt "srv.cmp.upgraded.text"
+msgid "Some features need your attention or configuration."
+msgstr ""
+
+#. A line of that notification, for each MMU (a multi-filament unit) the printer has: {name} is its name, such as multiACE.
+msgctxt "srv.cmp.upgraded.plugin"
+msgid "Install the plugin for notifications from {name}."
+msgstr ""
+
+#. The last line of that notification, when the address of Pushraker's settings page isn't known.
+msgctxt "srv.cmp.upgraded.where"
+msgid "Open Pushraker's settings page."
 msgstr ""
 
 #. The last line of the notification "New supported hardware detected": one plugin; the words after the colon are the page's menu.

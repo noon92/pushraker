@@ -24,7 +24,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-OLD = ("v0.4.6", "v0.5.0b1", "v0.5.0b2")
+OLD = ("v0.4.6", "v0.4.7", "v0.4.9", "v0.5.0b1", "v0.5.0b2")
 # What `python -m pushraker install` wrote into Moonraker's components
 # folder in each of them (the paths are the test's)
 LOADER = '''# pushraker: Moonraker loads components from this folder; this file hands
@@ -136,6 +136,9 @@ def moonraker(work, data, port):
                 if hasattr(c, "component_init"):
                     await c.component_init()
                 here = sys.modules["pushraker"]
+                if os.environ.get("TEST_UPGRADED"):
+                    sys.modules["pushraker.component"].UPGRADED_TRIES = (
+                        2., 2., 2., 2., 2.)
                 # Which version's code sends to Discord, and how many of
                 # its handlers are on the loggers
                 import logging
@@ -273,7 +276,7 @@ def left_behind(data, tag, port):
             text = f.read().replace("127.0.0.1:4999", f"127.0.0.1:{port}")
         with open(os.path.join(data, folder, name), "w") as f:
             f.write(text)
-    if tag == "v0.4.6":
+    if tag.startswith("v0.4."):
         return "no connector (it had none)"
     ext = os.path.join(data, "pushraker", "extensions")
     os.makedirs(ext)
@@ -378,7 +381,8 @@ async def updated(site, tag, no_own=False, restarted=False):
               (ready, got, child.log()))
         await asyncio.sleep(1)
         # (a computer that was just switched on is told of too: GitHub's)
-        started = [g for g in got if b"booted" not in g[2]]
+        started = [g for g in got if b"booted" not in g[2]
+                   and "/hook" not in g[0]]
         check("...once", len(started) == 1, got)
         restarts = [m for m in fake.calls if "restart" in m]
         check("...nothing was restarted for it", not restarts, restarts)
@@ -389,6 +393,153 @@ async def updated(site, tag, no_own=False, restarted=False):
     finally:
         if child is not None:
             child.end()
+        await ssrv.close()
+        await msrv.close()
+        shutil.rmtree(work, ignore_errors=True)
+
+
+async def smtp(got, broken):
+    """A mail server that takes everything (while broken[0]: nothing); what
+    it was given in got."""
+    async def one(r, w):
+        async def say(line):
+            w.write(line.encode() + b"\r\n")
+            await w.drain()
+        try:
+            if broken[0]:
+                return
+            await say("220 here")
+            while True:
+                line = (await r.readline()).decode("utf-8", "replace")
+                word = line.strip().upper()
+                if not line or word == "QUIT":
+                    await say("221 bye")
+                    break
+                if word == "DATA":
+                    await say("354 go on")
+                    text = b""
+                    while not text.endswith(b"\r\n.\r\n"):
+                        text += await r.readline()
+                    got.append(text)
+                await say("250 ok")
+        except (OSError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            w.close()
+    return await asyncio.start_server(one, "127.0.0.1", 0)
+
+
+async def told(site, tag, objects, plugins, down=False, off=False,
+               web=True):
+    """Upgraded from 0.4: said once, to the push service, by email and to
+    the webhook, with the plugins that this printer needs now. down: the
+    network isn't there at first; off: notifications were off; web: the
+    address of the printer's web interface is known."""
+    import email
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    from test_standalone import FakeMoonraker
+    got, mails, broken = [], [], [down]
+
+    async def take(request):
+        body = (await request.read()).decode("utf-8", "replace")
+        if broken[0]:
+            return web.Response(status=503)
+        got.append((request.path, body, dict(request.query),
+                    dict(request.headers)))
+        return web.json_response({"id": "x"})
+    sink = web.Application()
+    sink.router.add_route("*", "/{path:.*}", take)
+    ssrv = TestServer(sink)
+    await ssrv.start_server()
+    mail = await smtp(mails, broken)
+    fake = FakeMoonraker()
+    fake.objects = fake.objects + objects
+    msrv = TestServer(fake.app())
+    await msrv.start_server()
+    work = tempfile.mkdtemp(prefix="pushraker_told_")
+    child = None
+    os.environ["TEST_UPGRADED"] = "1"
+    try:
+        data = printer(work, site)
+        left_behind(data, tag, ssrv.port)
+        conf = os.path.join(data, "config", "pushraker.conf")
+        with open(conf) as f:
+            text = f.read().replace("email_port: 4998", "email_port: "
+                                    f"{mail.sockets[0].getsockname()[1]}")
+        if not web:
+            text = text.replace("printer_url: http://192.0.2.7/",
+                                "printer_url: ")
+        if off:
+            text = text.replace("\nenabled: true", "\nenabled: false")
+        with open(conf, "w") as f:
+            f.write(text)
+        mark = os.path.join(data, "pushraker", "upgraded")
+
+        def ours():
+            return [g for g in got if "upgraded to" in g[1] + str(g[2])]
+
+        def marked():
+            try:
+                with open(mark) as f:
+                    return f.read().strip()
+            except OSError:
+                return ""
+        child = Child(work, data, msrv.port)
+        r = await child.says()
+        what = f"from {tag}" + (f", {' and '.join(objects)}" if objects
+                                else "")
+        if down or off:
+            await asyncio.sleep(7)
+            check(f"{what}, {'no network' if down else 'notifications off'}:"
+                  " not told yet, and still owed", not ours()
+                  and marked() == "owed", (ours(), marked(), child.log()))
+            if off:
+                return
+            broken[0] = False
+        await wait_for(lambda: len(ours()) >= 2 and mails
+                       and marked() == "told", 40)
+        await asyncio.sleep(1)
+        push = [g for g in ours() if "/hook" not in g[0]]
+        hook = [g for g in ours() if "/hook" in g[0]]
+        said = [email.message_from_bytes(m) for m in mails]
+        letter = "".join(
+            p.get_payload(decode=True).decode("utf-8", "replace")
+            for m in said for p in m.walk() if not p.is_multipart())
+        check(f"{what}: told once each, by push, by email and to the webhook",
+              len(push) == 1 and len(hook) == 1 and len(mails) == 1,
+              (got, mails, child.log()))
+        texts = [push[0][1] if push else "", hook[0][1] if hook else "",
+                 letter]
+        check("...what to do", all(
+            "need your attention or configuration" in t for t in texts),
+            texts)
+        check("...the plugins it needs, and no other", all(
+            t.count("Install the plugin") == len(plugins) * n
+            and all(p in t for p in plugins)
+            for t, n in zip(texts[:1], (1,))) and all(
+            p in t for t in texts for p in plugins) and (
+            plugins or not any("Install the plugin" in t for t in texts)),
+            texts)
+        page = "http://192.0.2.7/server/pushraker/page" + (
+            "#plugins" if plugins else "")
+        page = page if web else "Open Pushraker's settings page"
+        check("...and the way to the page", page in str(push)
+              and page in letter, (push, letter))
+        if os.environ.get("SHOW"):
+            print(push, hook, letter, sep="\n----\n")
+        child.tell("restart")
+        await child.says()
+        await asyncio.sleep(6)
+        check("...not again after a restart", len(ours()) == 2
+              and len(mails) == 1, (ours(), mails))
+        child.tell("stop")
+        await child.says()
+    finally:
+        del os.environ["TEST_UPGRADED"]
+        if child is not None:
+            child.end()
+        mail.close()
         await ssrv.close()
         await msrv.close()
         shutil.rmtree(work, ignore_errors=True)
@@ -617,6 +768,13 @@ async def main():
         else:
             skip("the earlier version's own connector (no tags in this "
                  "checkout)")
+        for tag in ("v0.4.7", "v0.4.9"):
+            await told(site, tag, [], [])
+        await told(site, "v0.4.9", ["ace"], ["multiACE"])
+        await told(site, "v0.4.7", ["AFC", "ace"], [
+            "Automated Filament Control", "multiACE"], down=True)
+        await told(site, "v0.4.9", ["ace"], [], off=True)
+        await told(site, "v0.4.9", [], [], web=False)
         await counted(site)
         await record(site)
         await in_process(site)
