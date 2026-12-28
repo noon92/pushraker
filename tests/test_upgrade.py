@@ -138,7 +138,9 @@ def moonraker(work, data, port):
                 here = sys.modules["pushraker"]
                 if os.environ.get("TEST_UPGRADED"):
                     sys.modules["pushraker.component"].UPGRADED_TRIES = (
-                        2., 2., 2., 2., 2.)
+                        2., 25., 25., 25., 25.)
+                    # (the second only when the first has given up, as
+                    # 15 minutes are after 10)
                 # Which version's code sends to Discord, and how many of
                 # its handlers are on the loggers
                 import logging
@@ -504,10 +506,11 @@ async def told(site, tag, objects, plugins, down=False, off=False,
                 return
             broken[0] = False
         if no_mail is not broken:
-            await wait_for(lambda: len(ours()) >= 2 and "\n" in marked(), 40)
+            await wait_for(lambda: len(ours()) >= 2
+                           and len(marked().splitlines()) == 2, 40)
             check(f"{what}, the mail server down: the others have it, and "
                   "only the email is still owed", len(ours()) == 2
-                  and not mails and marked().startswith("owed\n")
+                  and not mails and marked().startswith("owed ")
                   and len(marked().splitlines()) == 2,
                   (ours(), marked(), child.log()))
             child.tell("restart")

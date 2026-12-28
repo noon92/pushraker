@@ -391,6 +391,24 @@ async def test_lost_without_internet():
         await c._on_reconnected(4200.)
         await asyncio.sleep(.5)
         check("...then its Connection restored", len(out()) == 2, out())
+        # Gone, back and gone again while the first is still being sent
+        log.clear()
+        net[0] = False
+        c._lost_sent_at = None
+        c.reconnect_minutes = 2 / k
+        await c._on_connection_lost()
+        await asyncio.sleep(4 * 60 / k)
+        await c._on_reconnected(240.)
+        await c._on_connection_lost()
+        await asyncio.sleep(20 * 60 / k)
+        net[0] = True
+        await asyncio.sleep(90 * 60 / k)
+        check("gone, back and gone again without internet: Connection lost "
+              "once", len(out()) == 1, out())
+        await c._on_reconnected(6000.)
+        await asyncio.sleep(.5)
+        check("...and its Connection restored", len(out()) == 2, out())
+        c.reconnect_minutes = 10 / k
         # The printer answers before the internet does: neither is told
         log.clear()
         net[0] = False

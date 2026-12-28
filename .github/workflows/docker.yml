@@ -123,7 +123,7 @@ jobs:
           for name in $moving; do
             has=$(docker buildx imagetools inspect "$IMAGE:$name" --format \
               '{{range .Image}}{{index .Config.Labels "org.opencontainers.image.version"}}{{println}}{{end}}' \
-              2>error.txt | head -1) || {
+              2>error.txt | sed -n 1p) || {
                 # (no such name yet; anything else stops here, or an older
                 # release could take the name)
                 grep -qi "not found\|manifest unknown" error.txt || {

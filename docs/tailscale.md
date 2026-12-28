@@ -222,13 +222,14 @@ The password is only stored in a form that can't be read back. You can remove
 it on the computer that Pushraker runs on, and then set a new one. Everything
 else stays as it is.
 
-**With Docker,** run these three commands, one after the other. If your
-`docker run` command has another volume or another name for Pushraker, change
-them here too.
+**With Docker,** run these three commands, one after the other. If your own
+`docker run` command has another volume, another name for Pushraker or another
+image at its end (for example `ghcr.io/noon92/pushraker:beta`), change them
+here too.
 
 ```sh
 docker stop pushraker
-docker run --rm -v pushraker-data:/data ghcr.io/noon92/pushraker python -m pushraker standalone --remove-password
+docker run --rm --network host -v pushraker-data:/data ghcr.io/noon92/pushraker python -m pushraker standalone --remove-password
 docker start pushraker
 ```
 

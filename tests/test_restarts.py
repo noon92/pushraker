@@ -1037,10 +1037,8 @@ async def test_cold_bed():
 
 async def test_lost_over_a_restart():
     print("Connection lost for a printer that was away before a restart")
-    from pushraker import component as pn
     MORE[:] = ["reconnected"]
     OPTIONS["reconnect_minutes"] = .05
-    least, pn.AWAY_LEAST = pn.AWAY_LEAST, 1.
     with tempfile.TemporaryDirectory() as data:
         w = World(data)
         try:
@@ -1058,8 +1056,13 @@ async def test_lost_over_a_restart():
             check("the printer still doesn't answer: Connection lost, though "
                   "this Pushraker never saw it",
                   await told("reconnected", wait=9.), SENT)
+            c = next(iter(w.host.printers.values())).component
+            c._lost_kept -= 600.
+            await c._on_reconnected(0.)
+            check("...and restored, with the whole time", await told(
+                "reconnected", "reconnected", wait=5.)
+                and SENT[-1][1] == "Unreachable for 10m.", SENT)
         finally:
-            pn.AWAY_LEAST = least
             del MORE[:], SENT[:]
             OPTIONS.clear()
             await asyncio.wait({asyncio.ensure_future(w.client.close())},
