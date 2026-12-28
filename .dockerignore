@@ -1,0 +1,8 @@
+# What the image is made of (Dockerfile), and nothing else
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src
+!harnesses/moonraker
+**/__pycache__

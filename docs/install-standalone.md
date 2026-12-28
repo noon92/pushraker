@@ -42,13 +42,31 @@ that needs it.
 
 Docker is a program that runs software in self-contained packages.
 
-**On Linux, a Raspberry Pi or a NAS,** run these two commands in a terminal
-on that computer:
+**On Linux, a Raspberry Pi or a NAS,** run this command in a terminal on that
+computer. It downloads Pushraker and starts it:
 
 ```sh
-docker build -t pushraker https://github.com/noon92/pushraker.git
 docker run -d --name pushraker --network host -v pushraker-data:/data \
-    --restart unless-stopped pushraker
+    --restart unless-stopped ghcr.io/noon92/pushraker
+```
+
+A Raspberry Pi needs the 64-bit version of its system.
+
+<a id="docker-compose"></a>**With Docker Compose,** or an app that takes a
+compose file (Portainer, for example), use this file instead:
+
+```yaml
+services:
+  pushraker:
+    image: ghcr.io/noon92/pushraker
+    container_name: pushraker
+    network_mode: host
+    volumes:
+      - pushraker-data:/data
+    restart: unless-stopped
+volumes:
+  pushraker-data:
+    name: pushraker-data
 ```
 
 **On Windows or a Mac:**
@@ -59,11 +77,10 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
    [Docker Desktop for Mac ↗](https://docs.docker.com/desktop/setup/install/mac-install/),
    start Docker Desktop and accept its terms.
 2. Open PowerShell on Windows, or Terminal on a Mac.
-3. Copy these two commands and run them, one after the other:
+3. Copy this command and run it. It downloads Pushraker and starts it:
 
    ```sh
-   docker build -t pushraker https://github.com/noon92/pushraker.git
-   docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data --restart unless-stopped pushraker
+   docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data --restart unless-stopped ghcr.io/noon92/pushraker
    ```
 
 4. In Docker Desktop, open **Settings › General** and tick **Start Docker
@@ -71,7 +88,12 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
    Docker Desktop is running.
 
 Your settings are kept in the Docker volume `pushraker-data`, so they
-survive updates. **Next:** [open Pushraker](#open-pushraker).
+survive updates.
+
+This installs the newest finished version. To install a beta version, write
+`ghcr.io/noon92/pushraker:beta` in place of `ghcr.io/noon92/pushraker`.
+
+**Next:** [open Pushraker](#open-pushraker).
 
 ## With pip
 
@@ -178,8 +200,14 @@ away again, run `sudo systemctl disable --now pushraker`.
 Your settings are kept when you update. [Updates](updates.md) says how
 Pushraker tells you about a new version.
 
-**With Docker,** run `docker rm -f pushraker`, then the same two commands as
-when you installed Pushraker, with any options you added.
+**With Docker,** run `docker pull ghcr.io/noon92/pushraker`, then
+`docker rm -f pushraker`, then the same command as when you installed
+Pushraker, with any options you added. If you installed Pushraker with
+`docker build` (version 0.5.0b3 or earlier), use the command above from now on;
+your settings are kept.
+
+**With Docker Compose,** run `docker compose pull`, then
+`docker compose up -d`, in the folder of the compose file.
 
 **With pip,** press **Update to** followed by the version number, under
 **Pushraker › About**. If the new version can't start, Pushraker goes back

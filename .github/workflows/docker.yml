@@ -1,0 +1,130 @@
+name: docker
+# Pushraker standalone as a ready-made Docker image, ghcr.io/noon92/pushraker,
+# for ordinary computers (amd64) and 64-bit ARM (a Raspberry Pi, a NAS, a Mac).
+# Its names: its version; "latest" is the newest finished release, "beta" the
+# newest of all.
+#
+# publish.yml runs it after each release. Run it by hand (Actions > docker >
+# Run workflow) for a release that is already out. A push that changes how the
+# image is made builds and tries it, and publishes nothing.
+#
+# The first time: the package is private until its owner makes it public
+# (GitHub > Packages > pushraker > Package settings > Change visibility).
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.5.0"
+        type: string
+        required: true
+  push:
+    branches: ["**"]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .github/workflows/docker.yml
+      - tests/docker_image.sh
+      - tools/newer_version.py
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/noon92/pushraker
+
+jobs:
+  # Each kind of computer on one of its own kind (nothing emulated)
+  image:
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, on: ubuntu-24.04}
+          - {arch: arm64, on: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.on }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      # Pinned to the commit the tag had when this was written
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          persist-credentials: false
+      # (how it is tried is this file's version's: a release from before it
+      # has no such test)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          path: .now
+          persist-credentials: false
+      - name: Only a release's tag
+        if: inputs.tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+((a|b|rc)[0-9]+)?$ ]] || {
+            echo "::error::$TAG isn't a release's tag"; exit 1; }
+      - name: Build it
+        run: |
+          v="${TAG#v}"
+          docker build --pull -t "$IMAGE:${v:-test}-$ARCH" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.description=Notifications from your 3D printers" \
+            --label "org.opencontainers.image.licenses=GPL-3.0-or-later" \
+            --label "org.opencontainers.image.version=${v:-test}" .
+      - name: Try it
+        run: |
+          v="${TAG#v}"
+          sh .now/tests/docker_image.sh "$IMAGE:${v:-test}-$ARCH" \
+            "$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
+      - name: Upload it
+        if: inputs.tag
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${TAG#v}-$ARCH"
+          docker logout ghcr.io
+
+  # Both under one name: a computer takes the one for its kind
+  together:
+    needs: image
+    if: inputs.tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag }}
+      TOKEN: ${{ github.token }}
+    steps:
+      # Pinned to the commit the tag had when this was written
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          path: .now
+          persist-credentials: false
+      - name: Publish it
+        run: |
+          v="${TAG#v}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          names=(-t "$IMAGE:$v")
+          case "$v" in
+            *a*|*b*|*rc*) moving="beta";;
+            *) moving="latest beta";;
+          esac
+          # An older release, run by hand, never takes a name from a newer one
+          for name in $moving; do
+            has=$(docker buildx imagetools inspect "$IMAGE:$name" --format \
+              '{{range .Image}}{{index .Config.Labels "org.opencontainers.image.version"}}{{println}}{{end}}' \
+              2>/dev/null | head -1 || true)
+            if python3 .now/tools/newer_version.py "$v" "$has"; then
+              names+=(-t "$IMAGE:$name")
+            fi
+          done
+          docker buildx imagetools create "${names[@]}" \
+            "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
+          docker logout ghcr.io

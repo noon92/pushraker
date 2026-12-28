@@ -416,6 +416,11 @@ async def test_host(bp, tmp):
                                     ["ffmpeg"]) == [])
         reg0.hardware_new("first-a", None)
         reg0.hardware_new("first-b", None)
+        # (its settings are read once the printer is known)
+        for _ in range(100):
+            if comp.settings:
+                break
+            await parts.pause(.1)
         check("the camera bridge is on from the start (a new printer's "
               "second button is the Live Camera)",
               comp.settings.get("live_camera") == "bridge",

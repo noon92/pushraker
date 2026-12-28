@@ -25,7 +25,7 @@ installed:
 |---|---|
 | A plugin of Zmod, Kiln OS or the FLSUN T1 | Update Pushraker under **Software Updates** in Mainsail or Fluidd. |
 | Bespok3d | Update Pushraker in the Bespok3d app. |
-| Docker | Run `docker rm -f pushraker`, then the two [install commands](install-standalone.md#with-docker), with the same options as the first time. The commands shown under **Pushraker › About** are the ones for Linux, without any options you added. |
+| Docker | Run `docker pull ghcr.io/noon92/pushraker`, then `docker rm -f pushraker`, then the [install command](install-standalone.md#with-docker), with the same options as the first time. The commands shown under **Pushraker › About** are the ones for Linux, without any options you added. |
 | pip, or the one-command installer | Press **Update to** followed by the version number. Updating isn't possible while the printer is printing. |
 | The Snapmaker U1's extended firmware | Pushraker is updated with the firmware. Pushraker doesn't check for updates. |
 

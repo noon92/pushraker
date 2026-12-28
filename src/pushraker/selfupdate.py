@@ -60,10 +60,13 @@ LOAD_WAIT = 180.
 CHECKABLE = ("pip", "installer", "docker", "bespok3d")
 METHODS = ("firmware", "bespok3d", "installer", "pip", "docker", "source")
 DOCKER_COMMANDS = (
+    "docker pull {image}\n"
     "docker rm -f pushraker\n"
-    "docker build -t pushraker https://github.com/noon92/pushraker.git\n"
     "docker run -d --name pushraker --network host -v pushraker-data:/data "
-    "--restart unless-stopped pushraker")
+    "--restart unless-stopped {image}")
+# The ready-made image (.github/workflows/docker.yml): without a version, the
+# newest finished one
+DOCKER_IMAGE = "ghcr.io/noon92/pushraker"
 # A release whose GitHub title says "(security)" is a security update
 GITHUB_RELEASE = ("https://api.github.com/repos/noon92/pushraker/releases/"
                   "tags/v{version}")
@@ -451,10 +454,9 @@ def status(latest_version: str = "", error: str = "",
             # Check for updates: only where the user can get the new
             # version now (not a firmware that may not have it yet)
             "checkable": how in CHECKABLE,
-            # (without its tag, the newest finished version is built)
-            "commands": DOCKER_COMMANDS.replace(
-                "pushraker.git\n", f"pushraker.git#v{latest_version}\n"
-                if RX_BETA.search(latest_version) else "pushraker.git\n")
+            "commands": DOCKER_COMMANDS.format(
+                image=DOCKER_IMAGE + (f":{latest_version}" if RX_BETA.search(
+                    latest_version) else ""))
             if how == "docker" else "",
             # The last update, when it didn't work: why; or that it waits
             "failed": i18n.t("srv.upd.failed", version=no, why=why)

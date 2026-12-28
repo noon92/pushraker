@@ -1,9 +1,11 @@
 # pushraker standalone: notifications for one or more Klipper printers,
 # from any machine on the network that can reach their Moonraker.
 #
-#   docker build -t pushraker .
 #   docker run -d --name pushraker --network host -v pushraker-data:/data \
-#       --restart unless-stopped pushraker
+#       --restart unless-stopped ghcr.io/noon92/pushraker
+#
+# To build it from this folder instead: docker build -t pushraker . and
+# pushraker in place of ghcr.io/noon92/pushraker.
 #
 # Then open http://<this machine>:4665/ and add the printers.
 FROM python:3.12-slim

@@ -115,7 +115,8 @@ def main():
     finally:
         del os.environ["PUSHRAKER_DOCKER"]
     check("...Docker: the commands, no button",
-          not st["can_update"] and "docker build" in st["commands"])
+          not st["can_update"] and "docker pull ghcr.io/noon92/pushraker\n"
+          in st["commands"] and "{" not in st["commands"], st["commands"])
 
     got = asyncio.run(su.latest(
         lambda url, timeout=None: Resp(json.dumps(
@@ -144,8 +145,10 @@ def main():
                       for v in ("99.0.0b3", "99.0.0"))
     finally:
         del os.environ["PUSHRAKER_DOCKER"]
-    check("...Docker builds the beta itself, not the newest finished one",
-          "pushraker.git#v99.0.0b3\n" in beta and "#v" not in done, beta)
+    check("...Docker gets the beta itself, not the newest finished one",
+          beta.count("ghcr.io/noon92/pushraker:99.0.0b3") == 2
+          and done.count("ghcr.io/noon92/pushraker") == 2
+          and "pushraker:" not in done, beta)
 
     # The automatic check: the release's date, and "(security)" in its
     # GitHub title

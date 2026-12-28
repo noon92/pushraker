@@ -34,9 +34,9 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name} {detail}")
 
 
-def script(step):
-    """The script of a step of publish.yml, by the step's name."""
-    with open(WORKFLOW, encoding="utf-8") as f:
+def script(step, workflow=WORKFLOW):
+    """The script of a step of a workflow, by the step's name."""
+    with open(workflow, encoding="utf-8") as f:
         lines = f.read().split(f"      - name: {step}\n", 1)[1].splitlines()
     out = []
     for line in lines[lines.index("        run: |") + 1:]:
@@ -46,10 +46,10 @@ def script(step):
     return textwrap.dedent("\n".join(out)) + "\n"
 
 
-def run(step, folder, **env):
+def run(step, folder, workflow=WORKFLOW, **env):
     """As GitHub's runner does: bash, ending at the first error."""
     env = dict(os.environ, **env)
-    return subprocess.run(["bash", "-e", "-c", script(step)], cwd=folder,
+    return subprocess.run(["bash", "-e", "-c", script(step, workflow)], cwd=folder,
                           env=env, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, universal_newlines=True)
 
@@ -136,6 +136,58 @@ def test_notes():
             "`python -m pushraker install`."), text[-200:])
 
 
+DOCKER = """#!/bin/sh
+echo "docker $*" >> "$CALLS"
+case "$*" in
+  "login "*) cat > /dev/null;;
+  *"inspect ghcr.io/noon92/pushraker:latest "*)
+    [ -n "$LATEST" ] || exit 1
+    printf '%s\\n%s\\n\\n' "$LATEST" "$LATEST";;
+  *"inspect ghcr.io/noon92/pushraker:beta "*)
+    [ -n "$BETA" ] || exit 1
+    printf '%s\\n%s\\n\\n' "$BETA" "$BETA";;
+esac
+"""
+
+
+def test_image_names(folder):
+    print("The Docker image's names")
+    write(os.path.join(folder, "bin", "docker"), DOCKER)
+    os.chmod(os.path.join(folder, "bin", "docker"), 0o755)
+    shutil.copytree(os.path.join(HERE, "..", "tools"),
+                    os.path.join(folder, ".now", "tools"))
+    calls = os.path.join(folder, "calls")
+
+    def names(tag, latest="", beta=""):
+        write(calls, "")
+        r = run("Publish it", folder, os.path.join(
+            os.path.dirname(WORKFLOW), "docker.yml"),
+            PATH=os.path.join(folder, "bin") + ":" + os.environ["PATH"],
+            CALLS=calls, LATEST=latest, BETA=beta, TAG=tag, TOKEN="x",
+            GITHUB_ACTOR="someone", IMAGE="ghcr.io/noon92/pushraker")
+        with open(calls, encoding="utf-8") as f:
+            made = [x for x in f.read().splitlines()
+                    if "imagetools create" in x]
+        if r.returncode or len(made) != 1:
+            return r.stdout, made
+        parts = made[0].split()
+        both = parts[-2:] == [f"ghcr.io/noon92/pushraker:{tag[1:]}-{a}"
+                              for a in ("amd64", "arm64")]
+        return [parts[i + 1].rsplit(":", 1)[1] for i, x in enumerate(parts)
+                if x == "-t"] if both else made[0]
+
+    for tag, latest, beta, want in (
+            ("v0.5.0b4", "", "", ["0.5.0b4", "beta"]),
+            ("v0.5.0", "", "0.5.0b4", ["0.5.0", "latest", "beta"]),
+            ("v0.5.1b1", "0.5.0", "0.5.0", ["0.5.1b1", "beta"]),
+            ("v0.5.0.1", "0.5.0", "0.5.1b1", ["0.5.0.1", "latest"]),
+            ("v0.5.0", "0.5.1", "0.6.0b1", ["0.5.0"]),
+            ("v0.5.0", "0.5.0", "0.5.0", ["0.5.0", "latest", "beta"])):
+        got = names(tag, latest, beta)
+        check(f"{tag}, with {latest or 'no'} latest and {beta or 'no'} "
+              f"beta: {', '.join(want)}", got == want, got)
+
+
 if __name__ == "__main__":
     if os.name == "nt" or not shutil.which("bash") or \
             not shutil.which("git"):
@@ -143,5 +195,7 @@ if __name__ == "__main__":
         sys.exit(0)
     test_version()
     test_notes()
+    with tempfile.TemporaryDirectory() as tmp:
+        test_image_names(tmp)
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

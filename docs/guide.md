@@ -180,4 +180,5 @@ now has a place on another page.
 - <a id="requirements"></a>[Requirements](installation.md#requirements)
 - <a id="features-by-printer"></a>[Features by printer](printers.md)
 - <a id="creality-hi"></a><a id="what-works-on-the-hi"></a>[Creality Hi](printers/creality-hi.md)
+- <a id="adding-support"></a>[Adding support for your printer](adding-support.md)
 - <a id="configuration-file"></a>[Configuration file](configuration-file.md)
