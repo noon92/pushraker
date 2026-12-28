@@ -4,6 +4,9 @@ Pushraker sends notifications about your 3D printer to your phone, your
 email or your own software: when a print starts, pauses or finishes,
 when something goes wrong, when filament runs low, and more.
 
+<img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="docs/screenshots/ntfy-error-foreign-object.png" /><br>
+<sub>An error notification in the ntfy app</sub>
+
 - **[Install Pushraker](docs/installation.md)**
 - **[Compare printers](docs/printers.md):** what works on which printer
 - **[Compare destinations](docs/destinations.md#choosing-a-destination):**
@@ -40,9 +43,6 @@ when something goes wrong, when filament runs low, and more.
   See [Adding support for your printer](docs/adding-support.md).
 
 ## What it does
-
-<img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="docs/screenshots/ntfy-error-foreign-object.png" /><br>
-<sub>An error notification in the ntfy app</sub>
 
 - **Pictures.** A notification can carry a picture from the printer's
   camera, or the preview picture of the model being printed.
@@ -81,8 +81,8 @@ or time, to try a notification out without starting a print. You can also
 - **[On a Klipper printer](docs/install-klipper.md):** Pushraker is installed
   on the printer itself.
 - **[On another computer](docs/install-standalone.md)** (standalone):
-  Pushraker watches one printer or several over your network. This works with
-  every printer in the table.
+  Pushraker watches one printer or several over your network. Installing it
+  with Docker takes one command. This works with every printer in the table.
 
 Then [get your first notification](docs/guide.md#setup).
 
