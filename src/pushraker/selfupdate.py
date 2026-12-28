@@ -59,9 +59,11 @@ LOAD_WAIT = 180.
 # Where a newer release on PyPI is one the user can install now
 CHECKABLE = ("pip", "installer", "docker", "bespok3d")
 METHODS = ("firmware", "bespok3d", "installer", "pip", "docker", "source")
+# (each only when the one before worked: the old container stays while the new
+# image isn't there)
 DOCKER_COMMANDS = (
-    "docker pull {image}\n"
-    "docker rm -f pushraker\n"
+    "docker pull {image} &&\n"
+    "docker rm -f pushraker &&\n"
     "docker run -d --name pushraker --network host -v pushraker-data:/data "
     "--restart unless-stopped {image}")
 # The ready-made image (.github/workflows/docker.yml): without a version, the

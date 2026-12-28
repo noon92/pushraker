@@ -50,7 +50,10 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
     --restart unless-stopped ghcr.io/noon92/pushraker
 ```
 
-A Raspberry Pi needs the 64-bit version of its system.
+A Raspberry Pi needs the 64-bit version of its system. On a 32-bit system,
+download and build Pushraker first, with
+`docker build -t pushraker https://github.com/noon92/pushraker.git`, and write
+`pushraker` in place of `ghcr.io/noon92/pushraker` at the end of the command.
 
 <a id="docker-compose"></a>**With Docker Compose,** or an app that takes a
 compose file (Portainer, for example), use this file instead:
@@ -200,11 +203,19 @@ away again, run `sudo systemctl disable --now pushraker`.
 Your settings are kept when you update. [Updates](updates.md) says how
 Pushraker tells you about a new version.
 
-**With Docker,** run `docker pull ghcr.io/noon92/pushraker`, then
-`docker rm -f pushraker`, then the same command as when you installed
-Pushraker, with any options you added. If you installed Pushraker with
-`docker build` (version 0.5.0b3 or earlier), use the command above from now on;
-your settings are kept.
+**With Docker:**
+
+1. Run `docker pull ghcr.io/noon92/pushraker`, which downloads the new version.
+   Write the name as it is at the end of your install command, for example
+   `ghcr.io/noon92/pushraker:beta`. On a 32-bit system, run the `docker build`
+   command again instead.
+2. Run `docker rm -f pushraker`, which stops the old version and removes it.
+   Your settings are kept.
+3. Run the same command as when you installed Pushraker, with any options you
+   added.
+
+If you installed version 0.5.0b3 or earlier with `docker build`, use the
+[install command](#with-docker) from now on; your settings are kept.
 
 **With Docker Compose,** run `docker compose pull`, then
 `docker compose up -d`, in the folder of the compose file.

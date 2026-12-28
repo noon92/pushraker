@@ -115,7 +115,7 @@ def main():
     finally:
         del os.environ["PUSHRAKER_DOCKER"]
     check("...Docker: the commands, no button",
-          not st["can_update"] and "docker pull ghcr.io/noon92/pushraker\n"
+          not st["can_update"] and "docker pull ghcr.io/noon92/pushraker &&\n"
           in st["commands"] and "{" not in st["commands"], st["commands"])
 
     got = asyncio.run(su.latest(

@@ -94,6 +94,8 @@ jobs:
   together:
     needs: image
     if: inputs.tag
+    # (one release after the other)
+    concurrency: docker-names
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -111,6 +113,7 @@ jobs:
         run: |
           v="${TAG#v}"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          set -o pipefail
           names=(-t "$IMAGE:$v")
           case "$v" in
             *a*|*b*|*rc*) moving="beta";;
@@ -120,7 +123,13 @@ jobs:
           for name in $moving; do
             has=$(docker buildx imagetools inspect "$IMAGE:$name" --format \
               '{{range .Image}}{{index .Config.Labels "org.opencontainers.image.version"}}{{println}}{{end}}' \
-              2>/dev/null | head -1 || true)
+              2>error.txt | head -1) || {
+                # (no such name yet; anything else stops here, or an older
+                # release could take the name)
+                grep -qi "not found\|manifest unknown" error.txt || {
+                  cat error.txt; exit 1; }
+                has=
+              }
             if python3 .now/tools/newer_version.py "$v" "$has"; then
               names+=(-t "$IMAGE:$name")
             fi

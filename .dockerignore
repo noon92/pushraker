@@ -3,6 +3,7 @@
 !pyproject.toml
 !README.md
 !LICENSE
+!LICENSES-THIRD-PARTY.txt
 !src
 !harnesses/moonraker
 **/__pycache__

@@ -141,10 +141,11 @@ echo "docker $*" >> "$CALLS"
 case "$*" in
   "login "*) cat > /dev/null;;
   *"inspect ghcr.io/noon92/pushraker:latest "*)
-    [ -n "$LATEST" ] || exit 1
+    [ -n "$LATEST" ] || { echo "ERROR: $IMAGE:latest: not found" >&2; exit 1; }
+    [ "$LATEST" != broken ] || { echo "ERROR: 503" >&2; exit 1; }
     printf '%s\\n%s\\n\\n' "$LATEST" "$LATEST";;
   *"inspect ghcr.io/noon92/pushraker:beta "*)
-    [ -n "$BETA" ] || exit 1
+    [ -n "$BETA" ] || { echo "ERROR: $IMAGE:beta: not found" >&2; exit 1; }
     printf '%s\\n%s\\n\\n' "$BETA" "$BETA";;
 esac
 """
@@ -186,6 +187,9 @@ def test_image_names(folder):
         got = names(tag, latest, beta)
         check(f"{tag}, with {latest or 'no'} latest and {beta or 'no'} "
               f"beta: {', '.join(want)}", got == want, got)
+    got = names("v0.5.0", "broken", "0.5.1")
+    check("the registry doesn't answer: no name is taken",
+          isinstance(got, tuple) and "503" in got[0] and got[1] == [], got)
 
 
 if __name__ == "__main__":

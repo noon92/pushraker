@@ -10,7 +10,7 @@
 # Then open http://<this machine>:4665/ and add the printers.
 FROM python:3.12-slim
 WORKDIR /app
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md LICENSE LICENSES-THIRD-PARTY.txt ./
 COPY src ./src
 # (the Moonraker connector comes in the package: pyproject.toml)
 COPY harnesses/moonraker ./harnesses/moonraker
