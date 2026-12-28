@@ -365,6 +365,47 @@ async def test_no_internet():
           and at is not None and 290 < at < 560, (sent, at))
 
 
+async def test_lost_without_internet():
+    print("The printer and the internet gone together")
+    k = 400.
+    scaled(k)
+    log, net = [], [False]
+    server, c = mk(["reconnected"], {"Phone": Svc(
+        log, "telegram", lambda *a: "" if net[0] else DOWN)})
+    pn.has_internet = lambda *a: net[0]
+    pn.dest_is_local = lambda d: False
+    c.reconnect_minutes = 10 / k
+    again, pn.LOST_AGAIN = pn.LOST_AGAIN, tuple(
+        x / k for x in pn.LOST_AGAIN)
+
+    def out():
+        return [e["title"] for e in log if e["ok"]]
+    try:
+        await c._on_connection_lost()
+        await asyncio.sleep(25 * 60 / k)
+        check("neither answers: nothing arrived", out() == [], out())
+        net[0] = True
+        await asyncio.sleep(45 * 60 / k)
+        check("the internet is back and the printer isn't: Connection lost, "
+              "once", len(out()) == 1 and "unreachable" in out()[0], out())
+        await c._on_reconnected(4200.)
+        await asyncio.sleep(.5)
+        check("...then its Connection restored", len(out()) == 2, out())
+        # The printer answers before the internet does: neither is told
+        log.clear()
+        net[0] = False
+        c._lost_sent_at = None
+        await c._on_connection_lost()
+        await asyncio.sleep(22 * 60 / k)
+        await c._on_reconnected(1300.)
+        net[0] = True
+        await asyncio.sleep(40 * 60 / k)
+        check("the printer is back first: nothing old is told",
+              out() == [], out())
+    finally:
+        pn.LOST_AGAIN = again
+
+
 # ---- repeats and maintenance under Do not disturb ---------------------------
 
 def night(c, t0, k, start=(22, 30)):

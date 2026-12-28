@@ -430,16 +430,18 @@ async def smtp(got, broken):
 
 
 async def told(site, tag, objects, plugins, down=False, off=False,
-               web=True):
+               web=True, late=""):
     """Upgraded from 0.4: said once, to the push service, by email and to
     the webhook, with the plugins that this printer needs now. down: the
     network isn't there at first; off: notifications were off; web: the
-    address of the printer's web interface is known."""
+    address of the printer's web interface is known; late: "mail", the mail
+    server is down at first; "cut", what is owed was written by halves."""
     import email
     from aiohttp import web
     from aiohttp.test_utils import TestServer
     from test_standalone import FakeMoonraker
     got, mails, broken = [], [], [down]
+    no_mail = broken if late != "mail" else [True]
 
     async def take(request):
         body = (await request.read()).decode("utf-8", "replace")
@@ -452,7 +454,7 @@ async def told(site, tag, objects, plugins, down=False, off=False,
     sink.router.add_route("*", "/{path:.*}", take)
     ssrv = TestServer(sink)
     await ssrv.start_server()
-    mail = await smtp(mails, broken)
+    mail = await smtp(mails, no_mail)
     fake = FakeMoonraker()
     fake.objects = fake.objects + objects
     msrv = TestServer(fake.app())
@@ -485,6 +487,10 @@ async def told(site, tag, objects, plugins, down=False, off=False,
                     return f.read().strip()
             except OSError:
                 return ""
+        if late == "cut":
+            os.makedirs(os.path.dirname(mark), exist_ok=True)
+            with open(mark, "w"):
+                pass
         child = Child(work, data, msrv.port)
         r = await child.says()
         what = f"from {tag}" + (f", {' and '.join(objects)}" if objects
@@ -497,6 +503,16 @@ async def told(site, tag, objects, plugins, down=False, off=False,
             if off:
                 return
             broken[0] = False
+        if no_mail is not broken:
+            await wait_for(lambda: len(ours()) >= 2 and "\n" in marked(), 40)
+            check(f"{what}, the mail server down: the others have it, and "
+                  "only the email is still owed", len(ours()) == 2
+                  and not mails and marked().startswith("owed\n")
+                  and len(marked().splitlines()) == 2,
+                  (ours(), marked(), child.log()))
+            child.tell("restart")
+            await child.says()
+            no_mail[0] = False
         await wait_for(lambda: len(ours()) >= 2 and mails
                        and marked() == "told", 40)
         await asyncio.sleep(1)
@@ -775,6 +791,8 @@ async def main():
             "Automated Filament Control", "multiACE"], down=True)
         await told(site, "v0.4.9", ["ace"], [], off=True)
         await told(site, "v0.4.9", [], [], web=False)
+        await told(site, "v0.4.9", [], [], late="mail")
+        await told(site, "v0.4.9", [], [], late="cut")
         await counted(site)
         await record(site)
         await in_process(site)

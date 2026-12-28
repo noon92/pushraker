@@ -72,7 +72,7 @@ TEXT_LINKS = tuple(t for t in TYPES if t not in (
 # Texts longer than this are cut: (counted in characters?, limit)
 LIMITS = {
     "slack": (True, 3500),          # Slack advises 4000
-    "matrix": (True, 12000),        # an event is 64 KB, the text in it twice
+    "matrix": (False, 10000),       # an event is 64 KB, the text in it twice
     "signal": (False, 2000),        # one message
     "homeassistant": (False, 2500),  # Apple's 4 KB for all of it
     "bark": (False, 2500),
@@ -135,6 +135,12 @@ CAUSES = {
 FINAL = frozenset(("token", "expired", "address", "thread", "login",
                    "certificate", "scope", "channel", "join", "invite",
                    "number", "recipient", "action", "device", "moved"))
+
+
+def is_action(cause: str) -> bool:
+    return _english().get(cause) == "action"
+
+
 NO_PICTURE = "sent without the picture"
 
 

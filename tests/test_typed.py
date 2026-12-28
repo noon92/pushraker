@@ -560,6 +560,14 @@ def test_causes():
         finally:
             requests.request = was
         check(f"{kind}, {answer[0]}: {want}", got == want, got)
+    check("Home Assistant's own answer to an action it doesn't know is told "
+          "apart (it has just started: tried again)", services.is_action(
+              services.cause("action")) and not services.is_action(
+              services.cause("token")) and not services.is_action(""))
+    counted, most = services.LIMITS["matrix"]
+    check("Matrix: the longest text fits in an event of 64 KB, also one full "
+          "of & (sent twice, once as HTML)", not counted
+          and most + most * len("&amp;") < 62000, (counted, most))
     check("each of them is found again in the log", all(
         services.cause_of([f"x: {services.cause(n)}"]) == services.cause(n)
         for n in services.CAUSES))

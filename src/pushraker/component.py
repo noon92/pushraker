@@ -1878,8 +1878,16 @@ def same_boot(a: str, b: str) -> bool:
 
 PRIORITY_NAMES = ("min", "low", "default", "high", "max")
 # Seconds before each attempt to tell of the upgrade from 0.4: the first
-# once the printer has settled after its start
-UPGRADED_TRIES = (60., 300., 1800., 7200., 43200.)
+# once an update can't be taken back any more (3 minutes), the next when
+# _send has given up (SEND_LATER_FOR); then the last, again and again
+UPGRADED_TRIES = (240., 900., 3600., 7200., 43200.)
+UPGRADED_MOST = 10
+# Seconds before Connection lost is tried again, when it reached nobody and
+# the printer is still away (the last, again and again)
+LOST_AGAIN = (300., 900., 1800., 3600.)
+# ...and at least that long after Pushraker starts, for one that was away
+# when it stopped: time to answer
+AWAY_LEAST = 60.
 # {% set button1 = ... %} in a template, one a button
 SET_BUTTONS = tuple(f"button{n + 1}" for n in range(cfgmod.BUTTON_SLOTS))
 # {% set image = ... %} in a template: the page's names to the component's
@@ -2035,6 +2043,10 @@ class PushNotifications:
         # Since when (epoch s) the printer has been unreachable, once its
         # Connection lost was sent; None: it answers. Kept over a restart
         self._lost_kept: Optional[float] = None
+        # Since when it doesn't answer, before Connection lost was sent
+        self._away: Optional[float] = None
+        # Waits to send it
+        self._lost_task: Optional["asyncio.Future[None]"] = None
         # When the last Connection lost was sent: monotonic, for the hour
         # until the next; and epoch s, kept over a restart
         self._lost_sent_at: Optional[float] = None
@@ -2081,6 +2093,8 @@ class PushNotifications:
                                               "printer_set")
         # Upgraded from 0.4 (_upgraded_look): "owed", then "told"
         self._upgraded = False
+        # (the destinations left, by name; none: every one)
+        self._upgraded_to: List[str] = []
         self._upgraded_path = os.path.join(data_path, "pushraker",
                                            "upgraded")
         if self._on_printer and not self._harness:
@@ -7663,6 +7677,7 @@ class PushNotifications:
         ev.pop("_stop", None)           # (Stop reminding's key)
         ev.pop("_got", None)
         ev.pop("_held", None)
+        ev.pop("_has", None)
         ev.pop("_nobody", None)
         who = self._dnd_who(str(ev.pop("_key", "")))
         ev = jj.prune(ev)
@@ -11354,7 +11369,8 @@ class PushNotifications:
                 (d, t, [(ctitle, cbody, named)], card)
                 if card and self._takes_card(d) else
                 (d, t, [(title, body, named)], None)
-                for d, t in zip(dests, tickets)], hist, drop, lim), []
+                for d, t in zip(dests, tickets)], hist, drop, lim,
+                event.get("_has")), []
         finally:
             if taking is not None:
                 # (its text failed: nobody gets the picture)
@@ -11416,14 +11432,16 @@ class PushNotifications:
                           List[Tuple[str, str, Optional[str]]],
                           Optional[Dict[str, Any]]]],
         hist: Optional[histmod.Entry], drop: Callable[[], None],
-        lim: Optional[Tuple[str, float, float]] = None
+        lim: Optional[Tuple[str, float, float]] = None,
+        has: Optional[List[str]] = None
     ) -> Awaitable[bool]:
         """The sending itself, the same for every notification: to each
         destination (it, its place in its line, its messages, its status
         card) by itself, so none waits for another. What it answers:
         _went_out. `at`: when the notification happened; drop(): removes
         its pictures (called more than once); lim: its "at most one
-        every" (_limit_turn)."""
+        every" (_limit_turn). has: gets the name of each destination that
+        has it, also after this answered."""
         got: "asyncio.Future[bool]" = \
             asyncio.get_running_loop().create_future()
         report: List[Dict[str, Any]] = []
@@ -11470,6 +11488,8 @@ class PushNotifications:
                                          note, has_it)
                 if ok:
                     has_it()
+                    if has is not None:
+                        has.append(d.name)
                 if not ok and any(x.get("cause") == LIMITED for x in mine):
                     limited[0] += 1
             finally:
@@ -13068,7 +13088,12 @@ class PushNotifications:
                     cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
                     # (400 may be about the picture)
                     and not (about and cause.startswith("400"))) \
-                    or services.is_final(cause) or (
+                    or services.is_final(cause) and not (
+                        # (Home Assistant doesn't know its phone apps yet
+                        # when it has just started)
+                        dest.channel == "homeassistant"
+                        and services.is_action(cause)
+                        and attempt < attempts - 1) or (
                     # What a push service refuses as text alone, it
                     # refuses each time: its later notifications don't
                     # wait behind this one. A webhook's the same (not
@@ -17856,7 +17881,10 @@ class PushNotifications:
 
     def read_early(self) -> None:
         """Pushraker starts (component_init; standalone, the host)."""
-        self._spawn(self._settings_early())
+        async def go() -> None:
+            await self._settings_early()
+            self._still_away()
+        self._spawn(go())
 
     async def _handle_exception(self, excep: Dict[str, Any]) -> None:
         key = fault_key(excep)
@@ -20910,6 +20938,9 @@ class PushNotifications:
         if getattr(self, "_closed", False):
             return
         self._low_load()
+        if getattr(self, "_away", None) is not None:
+            self._away = None
+            self._low_save()
         # (what its Moonraker has, e.g. updates, is known now: read again
         # with the settings, if Klipper's ready doesn't do it first)
         self._early_again = not self._ready_once
@@ -20971,12 +21002,41 @@ class PushNotifications:
             self._job_hist = self._history_id()
         if getattr(self, "_lost_task", None) is None and \
                 not getattr(self, "_closed", False):
+            # (kept: a Pushraker that restarts within those minutes goes
+            # on from here)
+            self._low_load()
+            if self._lost_kept is None and self._away is None:
+                self._away = time.time()
+                self._low_save()
             self._lost_task = asyncio.ensure_future(self._connection_lost())
 
-    async def _connection_lost(self) -> None:
-        wait = self.reconnect_minutes * 60
-        since, began = time.time(), time.monotonic()
-        await asyncio.sleep(wait)
+    def _still_away(self) -> None:
+        """Pushraker started: the printer wasn't answering when it stopped,
+        and Connection lost hadn't been sent. The connection was never
+        there for this Pushraker, so nothing would say that it dropped.
+        Its first answer ends it (_on_reconnected)."""
+        self._low_load()
+        if self._on_printer or self._away is None or \
+                self._lost_kept is not None or self._lost_task is not None:
+            return
+        # (a clock set back meanwhile: from this moment)
+        gone = max(0., time.time() - self._away)
+        self._lost_task = asyncio.ensure_future(self._connection_lost(
+            self._away, time.monotonic() - gone,
+            # (time for a printer that is there to answer)
+            max(AWAY_LEAST, self.reconnect_minutes * 60 - gone)))
+
+    async def _connection_lost(self, since: float = 0., began: float = 0.,
+                               first: Optional[float] = None,
+                               failed: int = 0) -> None:
+        """`since`, `began`: when it dropped (by the clock, monotonic),
+        `first`: seconds to wait, where that isn't now and
+        reconnect_minutes; failed: how often nobody could be reached."""
+        if first is None:
+            first = self.reconnect_minutes * 60
+            since, began = time.time(), time.monotonic()
+        await asyncio.sleep(first)
+        wait = max(first, time.monotonic() - began)
         self._low_load()
         while True:
             if "reconnected" not in self.rows or \
@@ -21020,11 +21080,18 @@ class PushNotifications:
             self._lost_sent_at = time.monotonic()
             self._lost_sent = time.time()
             if self._lost_announced:        # (it hasn't answered meanwhile)
-                self._lost_kept = since
+                self._lost_kept, self._away = since, None
             if not getattr(self, "_closed", False):
                 self._low_save()
         else:
-            self._lost_announced = False
+            away, self._lost_announced = self._lost_announced, False
+            if away and sent is not REFUSED and self._lost_task is None \
+                    and not getattr(self, "_closed", False):
+                # Nobody could be reached (the internet went with the
+                # printer), and the printer is still away
+                self._lost_task = asyncio.ensure_future(
+                    self._connection_lost(since, began, LOST_AGAIN[min(
+                        failed, len(LOST_AGAIN) - 1)], failed + 1))
 
     def _lost_priority(self) -> str:
         """Connection lost's priority (event.lost_priority, set by its
@@ -21360,8 +21427,12 @@ class PushNotifications:
             return
         try:
             with open(self._upgraded_path, encoding="utf-8") as f:
-                self._upgraded = f.read().strip() == "owed"
-            return
+                kept = f.read().splitlines()
+            if kept:
+                self._upgraded = kept[0] == "owed"
+                self._upgraded_to = [n for n in kept[1:] if n]
+                return
+            # (empty: written by halves)
         except FileNotFoundError:
             pass
         except (OSError, ValueError):
@@ -21375,8 +21446,8 @@ class PushNotifications:
         every start)."""
         try:
             os.makedirs(os.path.dirname(self._upgraded_path), exist_ok=True)
-            with open(self._upgraded_path, "w", encoding="utf-8") as f:
-                f.write(how + "\n")
+            wholefile.put_here(self._upgraded_path,
+                               (how + "\n").encode("utf-8"))
             return True
         except OSError as e:
             logging.info("[pushraker] %s: %s", self._upgraded_path,
@@ -21385,25 +21456,67 @@ class PushNotifications:
 
     async def _upgraded_tell(self, objs: Sequence[str]) -> None:
         """Upgraded from 0.4: said once, to every destination, whether or
-        not Pushraker updates is on. Tried again until one has it."""
-        for wait in UPGRADED_TRIES:
+        not Pushraker updates is on. A destination that doesn't have it (it
+        can't be reached, Do not disturb held it back) is tried again, also
+        after a restart, UPGRADED_MOST times at most."""
+        waits = iter(UPGRADED_TRIES)
+        wait, tries = next(waits), 0
+        has: List[str] = []
+        held: List[str] = []
+        everybody: List[str] = []
+        while True:
             await asyncio.sleep(wait)
+            wait = next(waits, wait)
             if getattr(self, "_closed", False) or not self._upgraded:
                 return
+            if everybody:
+                # (what was still being tried after the send returned)
+                if self._upgraded_rest(everybody, has):
+                    return
             if not (self.settings or {}).get("enabled"):
                 continue
+            if tries >= UPGRADED_MOST:
+                self._upgraded = False
+                self._upgraded_mark("told")
+                return
+            has, held, everybody = [], [], []
             try:
-                if await self._to_everyone(
-                        "pushraker_update",
-                        functools.partial(self._upgraded_send, objs),
-                        anyhow=True):
-                    self._upgraded = False
-                    self._upgraded_mark("told")
-                    return
+                await self._to_everyone(
+                    "pushraker_update", functools.partial(
+                        self._upgraded_send, objs, has, held, everybody),
+                    anyhow=True)
             except Exception:
                 logging.exception("[pushraker] the upgrade's notification")
+            # (one that Do not disturb holds back isn't a failure)
+            tries += not everybody or bool(
+                set(everybody) - set(has) - set(held))
+            if everybody and self._upgraded_rest(everybody, has):
+                return
 
-    async def _upgraded_send(self, objs: Sequence[str]) -> bool:
+    def _upgraded_rest(self, everybody: Sequence[str],
+                       has: Sequence[str]) -> bool:
+        """Keeps which destinations are still owed it; True: none."""
+        left = [n for n in everybody if n not in has]
+        if not left:
+            self._upgraded = False
+            self._upgraded_mark("told")
+        elif left != self._upgraded_to and has:
+            self._upgraded_to = left
+            self._upgraded_mark("\n".join(["owed"] + left))
+        return not left
+
+    async def _upgraded_send(self, objs: Sequence[str], has: List[str],
+                             held: List[str], everybody: List[str]) -> bool:
+        """To those that are owed it (`everybody`, filled in here); `has`
+        gets the names of those that have it, `held` of those whose Do not
+        disturb held it back."""
+        everybody += [d.name for d in (self.rows.get(
+            "pushraker_update") or ("", []))[1] if not self._upgraded_to
+            or d.name in self._upgraded_to]
+        if not everybody:
+            return False
+        only = {"destinations": "\n".join(everybody)} \
+            if self._upgraded_to else None
         try:
             names = [x["name"] for x in await self.eventloop.run_in_thread(
                 functools.partial(extensions.REGISTRY.suggestions,
@@ -21416,8 +21529,10 @@ class PushNotifications:
         # entered)
         web = cfgmod.button(self.settings or {}, {"kind": "ui"}, self.env)
         m = re.match(r"(https?://[^/?#]+)", web[2] if web else "")
+        # (not a web interface on the internet, which isn't the printer's)
         page = m.group(1) + PAGE_ENDPOINT + ("#plugins" if names else "") \
-            if m else ""
+            if m and not re.search(r"//(?:my\.mainsail|app\.fluidd)\.xyz\b",
+                                   m.group(1)) else ""
         # (on the printer's own page, the way there; the button has it too)
         text = self._lines(
             i18n.t("srv.cmp.upgraded.text"),
@@ -21428,8 +21543,9 @@ class PushNotifications:
             i18n.t("srv.cmp.upgraded.title", version=version), text,
             event={"what": "Pushraker", "version": version, "current": "0.4",
                    "date": "", "security": False, "updated": True,
-                   "how": text, "plugins": names, "_open": page},
-            plain=True)
+                   "how": text, "plugins": names, "_open": page,
+                   "_has": has, "_held": held},
+            sets=only, plain=True)
 
     async def _pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Default priority; high for a security update (its template)."""
@@ -22400,6 +22516,8 @@ class PushNotifications:
                         "ids": ids if isinstance(ids, dict) else {}}
                 if isinstance(data.get("lost"), (int, float)):
                     self._lost_kept = float(data["lost"])
+                if isinstance(data.get("away"), (int, float)):
+                    self._away = float(data["away"])
                 if isinstance(data.get("lost_sent"), (int, float)):
                     self._lost_sent = float(data["lost_sent"])
                     ago = time.time() - self._lost_sent
@@ -22437,6 +22555,8 @@ class PushNotifications:
                 state["print_end"] = self._print_end
             if self._lost_kept is not None:
                 state["lost"] = self._lost_kept
+            if self._away is not None:
+                state["away"] = self._away
             if self._lost_sent is not None:
                 state["lost_sent"] = self._lost_sent
             # "At most one every": by the clock, as long as a limit can be

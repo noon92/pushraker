@@ -1035,6 +1035,37 @@ async def test_cold_bed():
             await w.close()
 
 
+async def test_lost_over_a_restart():
+    print("Connection lost for a printer that was away before a restart")
+    from pushraker import component as pn
+    MORE[:] = ["reconnected"]
+    OPTIONS["reconnect_minutes"] = .05
+    least, pn.AWAY_LEAST = pn.AWAY_LEAST, 1.
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        try:
+            await w.start()
+            for site in list(w.srv.runner.sites):
+                site._server.close()
+            await w.fake.drop()
+            await parts.pause(.8)
+            # (restart() waits for the printer, which doesn't answer)
+            await w.client.close()
+            del SENT[:]
+            w.host = type(w.host)(data)
+            w.client = ts.TestClient(ts.TestServer(w.host.app()))
+            await w.client.start_server()
+            check("the printer still doesn't answer: Connection lost, though "
+                  "this Pushraker never saw it",
+                  await told("reconnected", wait=9.), SENT)
+        finally:
+            pn.AWAY_LEAST = least
+            del MORE[:], SENT[:]
+            OPTIONS.clear()
+            await asyncio.wait({asyncio.ensure_future(w.client.close())},
+                               timeout=5)
+
+
 async def test_connection_restored():
     print("Connection restored for a Connection lost from before a restart")
     MORE[:] = ["reconnected"]
