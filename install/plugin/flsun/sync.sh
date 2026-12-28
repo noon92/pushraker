@@ -66,21 +66,51 @@ elif state in ("standby", "complete", "cancelled", "error"):
     print("busy" if st["idle_timeout"]["state"] == "Printing" else "yes")'
 }
 # "yes" when a restart of Klipper loses nothing, as Pushraker itself asks
-# (macros.nothing_to_lose): no heater is on, no axis homed, nothing printed
-# since it started, no calibration waiting to be saved. "" otherwise, or when Klipper doesn't say
+# (macros.nothing_to_lose): no heater is on, nothing printed
+# since it started (its history says it too, as Klipper forgets a print whose
+# file was cleared), no calibration waiting to be saved, the bed not being
+# leveled by hand. "" otherwise, or when Klipper doesn't say
 nothing_to_lose() {
     case "$(query "/server/info" \
         'import sys, json; print(json.load(sys.stdin)["result"]["klippy_state"])')" in
         error|shutdown) echo yes; return ;;
     esac
-    heaters=$(query "/printer/objects/query?print_stats=state&toolhead=homed_axes&heaters=available_heaters&configfile=save_config_pending&manual_probe=is_active" '
-import sys, json, urllib.parse
+    # none: nothing printed; running: a print not ended; lose: no history
+    # or it didn't answer (counts as a print that may have ended)
+    ended=$(query "/server/history/list?limit=1&order=desc" '
+import sys, json
+try:
+    jobs = json.load(sys.stdin)["result"]["jobs"]
+except Exception:
+    print("lose"); sys.exit()
+if not jobs:
+    print("none")
+elif jobs[0].get("end_time") is None:
+    print("running")
+else:
+    print(jobs[0]["end_time"])')
+    heaters=$(query "/printer/objects/query?print_stats=state&heaters=available_heaters&toolhead=estimated_print_time&configfile=save_config_pending&manual_probe=is_active&bed_screws=is_active" '
+import sys, json, time, urllib.parse
 st = json.load(sys.stdin)["result"]["status"]
+th = st.get("toolhead") or {}
+up = float(th.get("estimated_print_time") or 0.)
+ended = '"\"${ended}\""'
+if ended in ("", "lose", "running") or up == 0.:
+    printed = True              # (what cannot be read: something to lose)
+elif ended == "none":
+    printed = False
+else:
+    try:
+        e, now = float(ended), time.time()
+        printed = e > now or e < 1577836800. or e > now - min(up, 86400.)
+    except ValueError:
+        printed = True
 names = st["heaters"]["available_heaters"]
 if st["print_stats"]["state"] == "standby" \
-        and st["toolhead"]["homed_axes"] == "" \
         and st["configfile"]["save_config_pending"] is False \
-        and not (st.get("manual_probe") or {}).get("is_active"):
+        and not (st.get("manual_probe") or {}).get("is_active") \
+        and not (st.get("bed_screws") or {}).get("is_active") \
+        and not printed:
     print("&".join(urllib.parse.quote(n) + "=target" for n in names) or "none")')
     case "$heaters" in
         "") ;;
@@ -202,7 +232,7 @@ if [ "$restart_klipper" = 1 ]; then
     # Only when the printer says it does nothing
     idle=$(is_idle)
     if [ "$idle" = yes ] && [ "$(nothing_to_lose)" != yes ]; then
-        idle="heated, homed or with a calibration to save"
+        idle="heated, printed since it started or with a calibration to save"
     fi
     case "$idle" in
         yes)

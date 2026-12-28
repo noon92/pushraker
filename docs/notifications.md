@@ -896,14 +896,20 @@ meant for looking into a notification that arrived late or not at all.
   such as **Progress** and **Layer complete**, are dropped if they are
   still unsent 5 minutes after they happened. Faults and **Print
   complete** are never dropped for that reason.
-- **A destination that can't be reached for a long time.** Each
+- **A destination that can't be reached, or won't take them, for a long time.** Each
   notification is tried as described above, so the later ones wait for
   the earlier ones. A notification whose turn comes more than 11 minutes
-  after it happened is tried once. At most 50 notifications wait for one
-  destination: when another one comes, the oldest waiting notification
-  that isn't a fault is given up. **Pushraker errors** reports that once,
-  and **Pushraker › History** says so beside the destination for each
-  notification. While 5 or more notifications wait for a destination
+  after it happened is tried once. So that your phone isn't flooded when
+  the destination is back, only the newest notifications are kept: 10 for
+  each destination, from all printers together. Of each printer at least 3
+  are kept, so with many printers it can be more than 10, up to 45. A
+  printer's newest notification is always kept. Faults and errors are
+  kept too, unless more than 45 notifications wait. Once no notification
+  waits for the destination any more and it can be reached,
+  **Pushraker errors** says how many were dropped, at most every 10
+  minutes, and **Pushraker › History** shows which. For a destination that works,
+  where many notifications can wait their turn for a moment, the limit is
+  50 for each printer. While 5 or more notifications wait for a destination
   that couldn't be reached, a new one is sent to that destination without
   its picture. The same happens while 20 or more wait for a destination
   that works.

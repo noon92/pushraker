@@ -139,13 +139,18 @@ rest_command:
 | `title` | The notification's title. Required |
 | `message` | The notification's text. Optional |
 | `priority` | `min`, `low`, `default`, `high` or `max`. Optional |
-| `image` | `camera` for a picture from the printer's camera, `none` for no picture, or a picture of your own encoded as base64 (JPEG or PNG, 10 MB at most). Optional |
+| `image` | `camera` for a picture from the printer's camera, `none` for no picture, or a picture of your own encoded as base64 (JPEG or PNG, 1 MB at most; the notification is sent without a larger one). Optional |
 
 - `title` and `message` are treated as plain text and are never run as
   a template. The notification's template can use them as `event.title`
   and `event.message`.
 - One incoming webhook can send at most 6 notifications a minute. More
   are refused with the HTTP status 429.
+- The title, the message and any values can be 1 MB of text together. A
+  message longer than 20,000 characters is cut. A request with more text,
+  or one over 3 MB in all, is refused with the HTTP status 413, and
+  **Pushraker errors** reports a request over 3 MB. When the key isn't in
+  the address but in the data, the whole request can be 64 KB.
 - An incoming webhook works while Klipper is shut down or busy. G-code
   doesn't.
 - Standalone, a notification from an incoming webhook is sent even when
@@ -161,7 +166,8 @@ rest_command:
 
 Pushraker answers `{"result": {"queued": true, "notification":
 "…"}}` when the notification was accepted (`notification` is the
-row it went to). When it wasn't accepted, `queued` is `false` and
+row it went to). A `note` says when its picture was left out because it
+is too large. When it wasn't accepted, `queued` is `false` and
 `why` gives the reason, although the HTTP status is still 200. For
 example, `Not sent: no destination ticked for Incoming (external)
 notifications` means that the notification has nowhere to go: tick a

@@ -633,7 +633,9 @@ async def test_choices():
 
     async def own(*_a):
         return True
-    with patched(c, _picture=camera, _own_picture=own,
+    # (three within a second here: each its own picture)
+    with patched(pn, SNAPSHOT_SHARED=0.), patched(
+            c, _picture=camera, _own_picture=own,
                  _light_wanted=lambda *_a: True,
                  snapshot_url="http://127.0.0.1/s",
                  _light=types.SimpleNamespace(on=on)):

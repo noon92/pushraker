@@ -191,6 +191,180 @@ async def run():
           and "PICTURES = true" in livepage.page("x"))
 
 
+    # On a printer a server of Pushraker's own stands in for Moonraker's
+    # (harnesses/moonraker/shim.py), and takes anything
+    told = {}
+
+    class Real:
+        def register_endpoint(self, path, methods, callback, transports=None,
+                              wrap_result=True, content_type=None,
+                              auth_required=True):
+            told[path] = (auth_required, content_type)
+
+    class StandIn:
+        host = Real()
+
+        def register_endpoint(self, path, methods, handler, **kw):
+            self.host.register_endpoint(path, methods, handler, **kw)
+    compat.register_open(StandIn(), "/hook", None)
+    compat.register_page(StandIn(), "/why", None, "text/plain")
+    check("through it too: no login asked for a webhook or a page, and a "
+          "page's kind is told", told == {"/hook": (False, None),
+                                          "/why": (False, "text/plain")},
+          told)
+
+
+async def webhook():
+    """The incoming webhook on a printer: looked at before it is read
+    (compat.limit_body), in a web server put together as Moonraker's."""
+    import json
+    import tornado.httpserver
+    import tornado.routing
+    import tornado.web
+    from pushraker import compat
+    seen, told = [], []
+
+    class DynamicRequestHandler(tornado.web.RequestHandler):
+        def initialize(self, callback=None):
+            self.callback = callback
+
+        async def prepare(self):
+            if self.request.headers.get("X-Refuse"):
+                raise tornado.web.HTTPError(403, reason="its own login")
+
+        def write_error(self, status_code, **kwargs):
+            self.finish(json.dumps({"error": {"message": self._reason}}))
+
+        async def post(self):
+            args = {k: self.get_argument(k) for k in self.request.arguments}
+            if self.request.body[:1] == b"{":
+                args.update(json.loads(self.request.body))
+            seen.append(args)
+            self.finish(json.dumps({"result": self.callback}))
+
+        async def get(self):
+            raise tornado.web.HTTPError(405)
+
+    class Router(tornado.routing.RuleRouter):
+        def __init__(self):
+            self.app, self.pattern_to_rule = tornado.web.Application(), {}
+            super().__init__()
+
+        def get_target_delegate(self, target, request, **kw):
+            return self.app.get_handler_delegate(request, target, **kw)
+
+        def add_handler(self, pattern, target, params):
+            old = self.pattern_to_rule.pop(pattern, None)
+            if old is not None:
+                self.rules.remove(old)
+            rule = tornado.routing.Rule(
+                tornado.routing.PathMatches(pattern), target, params)
+            self.pattern_to_rule[pattern] = rule
+            self.rules.append(rule)
+
+    class App:
+        mutable_router = Router()
+
+    class Server:
+        def lookup_component(self, name, default=None):
+            return App() if name == "application" else default
+    path, most, keyless = "/server/pushraker/hook", 300000, 1000
+    App.mutable_router.add_handler("/moon" + path, DynamicRequestHandler,
+                                   {"callback": "queued"})
+
+    async def known(key):
+        await asyncio.sleep(0)
+        return key == "right"
+    compat.limit_body(Server(), path, most, keyless, known, told.append)
+    srv = tornado.httpserver.HTTPServer(App.mutable_router)
+    socks = tornado.netutil.bind_sockets(0, "127.0.0.1")
+    srv.add_sockets(socks)
+
+    async def ask(query, head, parts=(), method="POST"):
+        """The answer, and how much was sent before it came."""
+        r, w = await asyncio.open_connection(*socks[0].getsockname())
+        w.write(f"{method} /moon{path}{query} HTTP/1.1\r\nHost: x\r\n"
+                f"{head}\r\n\r\n".encode())
+        answer, sent = asyncio.ensure_future(r.read(3000)), 0
+        for part in parts:
+            if answer.done():
+                break
+            w.write(part)
+            sent += len(part)
+            await asyncio.sleep(.002)
+        try:
+            got = (await asyncio.wait_for(answer, 5)).decode()
+        except (asyncio.TimeoutError, OSError) as e:
+            got = repr(e)
+        w.close()
+        return got, sent
+    piece = b" " * 20000
+    chunk = b"%x\r\n" % len(piece) + piece + b"\r\n"
+    big = "Content-Length: %d" % (most + 1)
+    small = b'{"title": "x", "n": 1}'
+    try:
+        got, _ = await ask("?key=wrong", big)
+        check("a wrong key: refused with nothing of it sent",
+              " 401 " in got and "unknown key" in got, got)
+        got, _ = await ask("?key=right", big)
+        check("the right key, too large: refused with nothing of it sent",
+              " 413 " in got and "over 292 KB" in got, got)
+        got, sent = await ask("?key=right", "Transfer-Encoding: chunked",
+                              [chunk] * 200)
+        check("...one that doesn't say its size: once that much has come",
+              " 413 " in got and most < sent < 2 * most, (got, sent))
+        got, _ = await ask("", "Content-Length: %d" % (keyless + 1))
+        check("no key in the address: only a small one is read",
+              " 413 " in got, got)
+        got, _ = await ask("?key=right", big + "\r\nX-Refuse: 1")
+        check("Moonraker's own refusal comes first", " 403 " in got
+              and "its own login" in got, got)
+        check("...and none of them reached Pushraker, which is told of the "
+              "two too large with a right key", not seen
+              and told == ["right"] * 2, (seen, told))
+        body = b'{"key": "right", "title": "z"}'
+        got, _ = await ask("?key=", "Content-Length: %d" % len(body), [body])
+        check("an empty key in the address: the one in the data counts",
+              " 200 " in got and seen.pop()["key"] == "right", got)
+        got, _ = await ask("?key=right", "Content-Length: %d" % len(small),
+                           [small[:5], small[5:]])
+        check("a good one: as Moonraker passes it on", " 200 " in got
+              and "queued" in got and seen == [
+                  {"key": "right", "title": "x", "n": 1}], (got, seen))
+        seen.clear()
+        got, _ = await ask("?key=right", "Transfer-Encoding: chunked",
+                           [b"%x\r\n" % len(small) + small + b"\r\n",
+                            b"0\r\n\r\n"])
+        check("...in chunks", " 200 " in got and len(seen) == 1, got)
+        seen.clear()
+        form = b"key=right&title=y"
+        got, _ = await ask("", "Content-Type: application/x-www-form-"
+                           "urlencoded\r\nContent-Length: %d" % len(form),
+                           [form])
+        check("...as a form, its key in it", " 200 " in got
+              and seen == [{"key": "right", "title": "y"}], (got, seen))
+        got, _ = await ask("?key=right", "X: y", method="GET")
+        check("...a GET: Moonraker's answer", " 405 " in got, got)
+        got, _ = await ask("?key=right", "Content-Length: \u00b2",
+                           [small])
+        check("an odd Content-Length (not a plain number): no crash from "
+              "our code", " 500 " not in got, got)
+    finally:
+        srv.stop()
+
+    class Other:
+        def lookup_component(self, name, default=None):
+            return default
+    try:
+        compat.limit_body(Other(), path, most, keyless, known,
+                          told.append)
+        said = ""
+    except RuntimeError as e:
+        said = str(e)
+    check("a Moonraker made another way: said, not broken",
+          "before anything" in said, said)
+
+
 def main():
     try:
         import tornado  # noqa: F401
@@ -198,6 +372,7 @@ def main():
         print("skipped: needs tornado (Moonraker's web server)")
         return
     asyncio.run(run())
+    asyncio.run(webhook())
 
 
 if __name__ == "__main__":

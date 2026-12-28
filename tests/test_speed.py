@@ -375,7 +375,7 @@ async def test_page_on_printer():
         text = extensions.docs_links(f.read())
     for args, code in (({}, "en"), ({"klingon": ""}, "tlh")):
         want = door.in_page(i18n.localize(text, code)).encode("utf-8")
-        component._PAGE = None
+        component._PAGES.clear()
         tracemalloc.start()
         try:
             got = await component.PushNotifications._ep_page(

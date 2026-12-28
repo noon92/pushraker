@@ -75,8 +75,9 @@ With **Keep macros up to date** on, Pushraker checks the macros each time
 it starts and replaces an older version by itself. While the printer
 prints, Pushraker waits and tries again an hour later. The new macros take
 effect when Klipper restarts. Pushraker restarts Klipper itself only when
-nothing is lost by it: no heater is on, no axis is homed, nothing is
-running and no calibration is waiting to be saved. Otherwise the older
+nothing is lost by it: no heater is on, nothing is running, nothing was
+printed since Klipper started, no calibration is waiting to be saved and
+the bed isn't being leveled by hand. Otherwise the older
 macros keep working until the next time Klipper restarts, for example
 when you turn the printer on again. Macros that you edited are never
 replaced.

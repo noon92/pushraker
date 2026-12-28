@@ -70,8 +70,8 @@ async def main():
         c._send = send
         await c._ep_hook(Request("POST", {
             "key": key, "notification": "Door", "values": {
-                "file": "f" * 10 ** 6, "n": 3, "fault": {
-                    "code": "c" * 10 ** 6}, "all": ["a" * 10 ** 6]}}))
+                "file": "f" * 300000, "n": 3, "fault": {
+                    "code": "c" * 300000}, "all": ["a" * 300000]}}))
         await tp.came(lambda: events, 5.)
         e = events[0]
         check("a custom notification's values: each text cut the same",

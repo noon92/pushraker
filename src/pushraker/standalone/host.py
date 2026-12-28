@@ -181,6 +181,9 @@ LOGIN_ALERT_WINDOW = 180.
 LOGIN_ALERT_PER_HOUR = 3
 LOGIN_ALERT_GAP = 3600. / LOGIN_ALERT_PER_HOUR
 HOOK_KEYLESS_BODY = 64 * 1024  # a webhook body read before its key is known
+HOOK_BODY = 3 * 1024 * 1024    # ...and with its key: a picture as base64 and
+                               # the text (component.API_PICTURE_MAX,
+                               # HOOK_TEXT_MAX), with room to spare
 SENDING_THREADS = 32       # for every printer together
 OPEN_BODY = 16 * 1024      # what anybody may send without the password: the
                            # login's form, a link's key. (800 KB of small
@@ -568,6 +571,10 @@ class Printer:
         # (a connector alone, no harness: no model)
         return "" if man.get("connector") == key else str(
             man.get("name") or model)
+
+
+class _HookLarge(Exception):
+    """An incoming webhook's request over HOOK_BODY."""
 
 
 class Host:
@@ -4972,12 +4979,25 @@ class Host:
         return resp
 
     @staticmethod
+    async def _hook_body(request: web.Request) -> bytes:
+        """What an incoming webhook sent. More than HOOK_BODY: _HookLarge,
+        unread when it says its size, else once that much has come."""
+        if (request.content_length or 0) > HOOK_BODY:
+            raise _HookLarge
+        body = bytearray()
+        async for part in request.content.iter_chunked(64 * 1024):
+            body += part
+            if len(body) > HOOK_BODY:
+                raise _HookLarge
+        return bytes(body)
+
+    @staticmethod
     def hook_may_send(p: Printer, request: web.Request) -> bool:
         """Whether an incoming webhook's body is read: its key (in the
         address, where Copy puts it) is one of this printer's. A key
         sent in the body instead is looked for only in a small body."""
         key = request.query.get("key")
-        if key is None:
+        if not key:
             size = request.content_length
             return size is not None and size <= HOOK_KEYLESS_BODY
         return p.component._hook_for(str(key)) is not None
@@ -5039,12 +5059,18 @@ class Host:
             await p.component._settings_early()
         if path.endswith("/hook") and not self.hook_may_send(p, request):
             # The key is checked before the body is read: anyone can
-            # reach an incoming webhook, and a body can be 20 MB
+            # reach an incoming webhook
             return web.json_response({"error": {"message": "unknown key"}},
                                      status=401)
         if request.can_read_body:
             try:
-                body = await request.json()
+                body = json.loads(await self._hook_body(request)) \
+                    if path.endswith("/hook") else await request.json()
+            except _HookLarge:
+                p.component._hook_large(str(request.query.get("key") or ""))
+                return web.json_response({"error": {
+                    "message": f"over {HOOK_BODY // (1024 * 1024)} MB"}},
+                    status=413)
             except Exception:
                 body = None
             if isinstance(body, dict):

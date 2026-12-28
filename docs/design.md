@@ -834,8 +834,17 @@ must make sense to them on its own.
   Macros: at the first look at each printer after Pushraker starts, with
   **Keep macros up to date** on (each printer's, on by default); never
   under a print (tried again an hour later); Klipper is restarted for them
-  only when nothing is lost by it (no heater on, nothing homed, nothing
-  running, no unsaved calibration), else they wait for its next start; the
+  only when nothing is lost by it (no heater on, nothing running, nothing
+  printed since it started, no unsaved calibration; homed axes don't
+  count, decided 28 Dec), else they wait for its next start. Whether a
+  print was printed since Klipper started is read from the job history;
+  on a Klipper **without the history component**, Pushraker instead waits
+  for the heated bed to go cool (decided 28 Dec): after the macros are
+  written, it watches the bed and restarts once the bed has held within
+  5 degrees over 10 minutes (a print's end G-code is long done by then);
+  a printer with no heated bed restarts as soon as it is idle. The
+  wrapper sync keeps the no-history case conservative (it waits for the
+  next start), and the FLSUN plugin's one-shot sync does the same. The
   old ones come back if Klipper can't start with them; never ones their owner
   edited (`macros.KNOWN`), and not where the firmware brings them. The
   wrappers follow the printer's own macros each time Klipper is ready,

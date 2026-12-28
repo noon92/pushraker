@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -295,16 +296,21 @@ def run_packaging_tests():
                    'curl() { case "$*" in\n'
                    '  *server/info*) printf \'{"result": {"klippy_state": '
                    '"%s"}}\' "${KLIPPY:-ready}" ;;\n'
-                   '  *homed_axes*) printf \'{"result": {"status": '
+                   '  *available_heaters*) printf \'{"result": {"status": '
                    '{"print_stats": {"state": "%s"}, '
-                   '"toolhead": {"homed_axes": "%s"}, "heaters": '
+                   '"toolhead": {"homed_axes": "%s", '
+                   '"estimated_print_time": %s}, "bed_screws": '
+                   '{"is_active": \' "$STATE" "${HOMED:-}" "${UP:-5000}"; '
+                   'printf \'%s}, "heaters": '
                    '{"available_heaters": ["extruder", "heater_generic '
                    'chamber"]}, "configfile": {"save_config_pending": '
-                   '%s}}}}\' "$STATE" "${HOMED:-}" "${PENDING:-false}" ;;\n'
+                   '%s}}}}\' "${SCREWS:-false}" "${PENDING:-false}" ;;\n'
                    '  *heater_generic%20chamber=target*) printf '
                    '\'{"result": {"status": {"extruder": {"target": 0}, '
                    '"heater_generic chamber": {"target": %s}}}}\' '
                    '"${TARGET:-0}" ;;\n'
+                   '  *history/list*) [ "$HIST" = fail ] && exit 1; '
+                   'printf \'{"result": {"jobs": %s}}\' "${JOBS:-[]}" ;;\n'
                    '  *) [ -z "$STATE" ] || printf \'{"result": {"status": '
                    '{"print_stats": {"state": "%s"}, "idle_timeout": '
                    '{"state": "%s"}}}}\' "$STATE" "$IDLE" ;;\n'
@@ -335,6 +341,21 @@ def run_packaging_tests():
                                     "TARGET": "60"}),
                         ("homed", {"STATE": "standby", "IDLE": "Ready",
                                    "HOMED": "xyz"}),
+                        ("cleared", {"STATE": "standby", "IDLE": "Ready",
+                                     "JOBS": '[{"end_time": %d}]'
+                                     % int(time.time() - 600)}),
+                        ("running", {"STATE": "standby", "IDLE": "Ready",
+                                     "JOBS": '[{"end_time": null}]'}),
+                        ("no-history", {"STATE": "standby", "IDLE": "Ready",
+                                        "HIST": "fail"}),
+                        ("no-uptime", {"STATE": "standby", "IDLE": "Ready",
+                                       "UP": "null",
+                                       "JOBS": '[{"end_time": %d}]'
+                                       % int(time.time() - 600)}),
+                        ("clock-wrong", {"STATE": "standby", "IDLE": "Ready",
+                                         "JOBS": '[{"end_time": 1.0e8}]'}),
+                        ("leveled", {"STATE": "standby", "IDLE": "Ready",
+                                     "SCREWS": "true"}),
                         ("calibrated", {"STATE": "standby", "IDLE": "Ready",
                                         "PENDING": "true"}),
                         ("Klipper stopped with an error",
@@ -358,8 +379,10 @@ def run_packaging_tests():
                         "idle": both, "Klipper stopped with an error":
                         both if name == "sync.sh" else neither}
                 # (sync.sh runs unasked: a restart there costs nothing)
+                want["homed"] = both
                 want.update(dict.fromkeys(
-                    ("printed", "heated", "homed", "calibrated"),
+                    ("printed", "heated", "calibrated", "cleared", "leveled",
+                     "running", "no-history", "no-uptime", "clock-wrong"),
                     (True, False) if name == "sync.sh" else both))
                 check(f"FLSUN {name}: Moonraker restarted unless printing, "
                       "paused or not answering, Klipper only when idle",

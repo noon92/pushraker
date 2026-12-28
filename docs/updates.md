@@ -68,7 +68,7 @@ restart Pushraker (as a service: `sudo systemctl restart pushraker`).
 Your settings are kept: the push service, email account and webhook you had
 become [destinations](destinations.md).
 
-About a minute after the first start, Pushraker sends one notification to all
+A few minutes after the first start, Pushraker sends one notification to all
 of them: **Pushraker upgraded to**, followed by the version. It is sent once.
 
 In 0.4, support for multi-filament units was built in. It now comes as

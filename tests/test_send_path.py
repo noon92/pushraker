@@ -1414,8 +1414,10 @@ async def test_long_line():
     scaled(k)
     log, errors = [], []
     pn._ERRORS_SEEN.clear()
+    phone = ["down"]
     server, c = mk(["complete", "error", pn.ERROR_ROW],
-                   {"Phone": Svc(log, "ntfy", lambda *a: DOWN),
+                   {"Phone": Svc(log, "ntfy",
+                                 lambda *a: DOWN if phone[0] else ""),
                     "Other": Svc(errors, "gotify")}, image="snapshot")
     c.rows = {r: (i, [d for d in ds if (d.name == "Other")
                       == (r == pn.ERROR_ROW)]) for r, (i, ds) in
@@ -1423,15 +1425,16 @@ async def test_long_line():
     before = temp_folders()
     t0 = time.monotonic()
     asyncio.ensure_future(c._send("error", "U1 fault", "x", plain=True))
-    n = pn.LINE_MOST + 10
+    n = pn.DOWN_MOST + 10
     for i in range(n):
         asyncio.ensure_future(c._send(
             "complete", f"U1 n{i}", "x", plain=True, snapshot=picture(),
             snapshot_ready=True))
         await asyncio.sleep(.002)   # (each takes its place in turn)
-    await asyncio.sleep(30 / k)
+    # (it is down once the first minute's attempts have failed)
+    await asyncio.sleep(130 / k)
     gate = c._gates["ntfy:Phone"]
-    check("no more than LINE_MOST wait", len(gate._tickets) == pn.LINE_MOST,
+    check("no more than DOWN_MOST wait", len(gate._tickets) == pn.DOWN_MOST,
           len(gate._tickets))
     folders = temp_folders() - before
     check("...and only the first few keep their pictures",
@@ -1442,10 +1445,20 @@ async def test_long_line():
     check("the oldest ordinary ones were given up, which History says",
           gone == list(range(11)), gone)
     check("...the fault wasn't", "U1 fault" not in hist, hist.get("U1 fault"))
-    said = [e["body"] for e in errors if "oldest notifications" in e["body"]]
-    check("one Pushraker error for all of them", len(said) == 1
-          and "more than %d waiting" % pn.LINE_MOST in said[0], said)
+    said = [e["body"] for e in errors if "queue overloaded" in e["body"]]
+    check("nothing said of it while the destination is still down", not said
+          and sum(e["ok"] for e in log) == 0, said)
     await asyncio.sleep(800 / k)
+    said = [e["body"] for e in errors if "queue overloaded" in e["body"]]
+    check("...still nothing while it can't be reached", not said, said)
+    phone[0] = ""               # the destination comes back
+    await asyncio.sleep(200 / k)
+    await c._send("complete", "U1 back", "x", plain=True)
+    await asyncio.sleep(200 / k)
+    said = [e["body"] for e in errors if "queue overloaded" in e["body"]]
+    check("...one Pushraker error for all of them once it can be reached",
+          said == ["Notification queue overloaded (Phone): 11 notifications "
+                   "dropped. See Notification history for details."], said)
     late = sorted(len([e for e in log if e["title"] == f"U1 n{i}"])
                   for i in range(11, n))
     # (but the first ones, whose turn came between 10 and 11 minutes)
@@ -1464,6 +1477,245 @@ async def test_long_line():
 
 
 # ---- Pushraker errors -------------------------------------------------------
+
+def waiting(**lines):
+    """Lines of printers that can't reach one destination: a letter for
+    each notification in the order they came ("f" a fault), and those that
+    are left, by when they came."""
+    w, gates = pn.Waiting(), {}
+    w.kept = gates              # (it holds them weakly)
+    w.down = True
+    for name, kinds in lines.items():
+        g = gates[name] = pn.ChannelGate()
+        g.shared = w
+        w.lines.add(g)
+        g.all = []
+    for i in range(max(map(len, lines.values()))):
+        for name, kinds in lines.items():
+            if i < len(kinds):
+                gates[name].all.append(gates[name].ticket(
+                    kinds[i] == "f", expiring=kinds[i] == "e"))
+    w.trim()
+    # (trim doesn't count; a send does, at OVERLOADED. Here: what left)
+    w.cut = sum(len(g.dropped) for g in gates.values())
+    return w, {name: [g.all.index(t) for t in g.all if t in g._tickets]
+               for name, g in gates.items()}
+
+
+async def test_kept():
+    print("How many wait for a destination that is down")
+    w, left = waiting(a="nnnn", b="nnnn")
+    check("8 of two printers: all stay", left == {
+        "a": [0, 1, 2, 3], "b": [0, 1, 2, 3]} and not w.cut, left)
+    w, left = waiting(a="n" * 11)
+    check("11 of one printer: the oldest goes", left["a"] == list(
+        range(1, 11)) and w.cut == 1, left)
+    w, left = waiting(a="n" * 12, b="n")
+    check("one busy printer, one quiet: 10 in all, the quiet one's stays",
+          left["b"] == [0] and left["a"] == list(range(3, 12)), left)
+    w, left = waiting(**{f"p{i}": "n" * 6 for i in range(5)})
+    check("5 printers with 6 each: the newest 3 of each", all(
+        x == [3, 4, 5] for x in left.values()) and w.cut == 15, left)
+    w, left = waiting(**{f"p{i}": "nnn" for i in range(20)})
+    check("20 printers with 3 each: 45, the oldest gone, each one's newest "
+          "there", sum(map(len, left.values())) == 45 and all(
+              x[-1] == 2 for x in left.values()) and w.cut == 15, left)
+    w, left = waiting(**{f"p{i}": "nn" for i in range(60)})
+    check("60 printers: over 45 rather than none of one", all(
+        x == [1] for x in left.values()), left)
+    w, left = waiting(a="f" + "n" * 11)
+    check("a fault stays while an ordinary one can go", left["a"] == [
+        0, *range(3, 12)], left)
+    w, left = waiting(a="ee" + "n" * 10)
+    check("a status one that will expire goes before an ordinary one",
+          left["a"] == list(range(2, 12)) and w.cut == 2, left)
+    w, left = waiting(a="e" + "f" + "n" * 10)
+    check("...before a fault too; the fault stays", 1 in left["a"]
+          and 0 not in left["a"] and w.cut == 2, left)
+    w, left = waiting(a="f" * 13)
+    check("13 faults: all stay", len(left["a"]) == 13, left)
+    w, left = waiting(a="ffff", b="nnn", c="nnn", d="nnn")
+    check("no fault goes for other printers' ordinary ones",
+          left["a"] == [0, 1, 2, 3], left)
+    w, left = waiting(a="f" * 50 + "nn")
+    check("over 45: the ordinary ones first, then the oldest faults, the "
+          "newest stays", len(left["a"]) == 45 and left["a"][-1] == 51
+          and left["a"][0] == 6, left)
+    g = pn.ChannelGate()
+    first = g.ticket(False)
+    await g.acquire(first)
+    for _ in range(50):
+        g.ticket(False)
+    check("more than fit at one that works: not the one being sent",
+          g.crowded(50) and first not in g.dropped and len(g.dropped) == 1)
+    w, left = waiting(a="n" * 20)
+    g = next(iter(w.lines))
+    w.down = False
+    for _ in range(20):
+        g.ticket(False)
+    w.trim()
+    check("a destination that works: no limit of these", g.count == 30,
+          g.count)
+
+
+def two(log, rule, names=("A",), rows=("complete", "driver_hot"), **more):
+    """Printers that send to one destination, and to those in `more`."""
+    pn._ERRORS_SEEN.clear()
+    pn._WAITING.clear()
+    comps = []
+    for _name in names:
+        _server, c = mk([*rows, pn.ERROR_ROW], dict(
+            {"Phone": Svc(log, "ntfy", rule)}, **more))
+        c.settings["destinations"][0]["id"] = "shared1"
+        comps.append(c)
+    return comps
+
+
+def told(log):
+    return [e["body"] for e in log if e["ok"] and "overloaded" in e["body"]]
+
+
+async def burst(comps, names, n, rid="complete", start=0):
+    for i in range(start, start + n):
+        for c, name in zip(comps, names):
+            asyncio.ensure_future(c._send(rid, f"{name}{i}", "x", plain=True))
+            await asyncio.sleep(.001)
+
+
+async def test_dropped_told():
+    print("A destination is back: how many were dropped, two printers'")
+    k = 300.
+    scaled(k)
+    log, up = [], []
+    comps = two(log, lambda *a: "" if up else DOWN, "AB")
+    await burst(comps, "AB", 1, "driver_hot", 90)
+    await burst(comps, "AB", 8)
+    await asyncio.sleep(120 / k)
+    up.append(1)
+    await asyncio.sleep(400 / k)
+    there = [e for e in log if e["ok"]]
+    mine = [e["title"] for e in there if e["title"][0] in "AB"]
+    check("both printers' faults arrive, though the oldest",
+          {"A90", "B90"} <= set(mine), mine)
+    a = [t for t in mine if t[0] == "A" and t != "A90"]
+    check("...each one's newest, in the order they happened",
+          {"A7", "B7"} <= set(mine) and a == sorted(a), mine)
+    check("...then one message says how many, the last of all",
+          len(told(log)) == 1 and f": {18 - len(mine)} notification"
+          in told(log)[0] and "overloaded" in there[-1]["body"],
+          (told(log), len(mine)))
+    for c in comps:
+        await c.close()
+
+
+async def test_dropped_long():
+    print("The only destination, down until all was given up")
+    k = 600.
+    scaled(k)
+    log, up = [], []
+    [c] = two(log, lambda *a: "" if up else DOWN)
+    await burst([c], "A", 20)
+    await asyncio.sleep(2400 / k)
+    w = pn._WAITING["shared1"]
+    check("nothing waits any more; nobody could be told",
+          w.empty and w.lost and not told(log), (w.empty, w.lost))
+    lost, w.told = w.lost, -1e9
+    up.append(1)
+    await burst([c], "A", 1, start=50)
+    await asyncio.sleep(60 / k)
+    check("...it is told once something gets through", len(told(log)) == 1
+          and f": {lost} notification" in told(log)[0] and not w.lost,
+          (told(log), lost))
+    await c.close()
+
+
+async def test_down_rearm():
+    print("A destination back after its queue drained: a new burst is not "
+          "trimmed")
+    k = 600.
+    scaled(k)
+    log, up = [], []
+    [c] = two(log, lambda *a: "" if up else DOWN)
+    await burst([c], "A", 20)
+    await asyncio.sleep(2400 / k)       # every one given up
+    w = pn._WAITING["shared1"]
+    check("the queue drained while down, and down is cleared with it",
+          w.empty and not w.down, (w.empty, w.down))
+    up.append(1)                        # the destination comes back
+    await burst([c], "A", 50, start=100)
+    await asyncio.sleep(700 / k)
+    got = len([e for e in log if e["ok"] and e["title"][0] == "A"])
+    check("all 50 of the fresh burst arrive (not cut to DOWN_MOST)",
+          got == 50, got)
+    await c.close()
+
+
+async def test_hiccup():
+    print("One failed attempt, and a refusal, drop nothing")
+    k = 300.
+    for what, rule in (("one attempt that fails", [DOWN]),
+                       ("one it refuses", [
+                           "Failed to send ntfy notification: error=400."])):
+        scaled(k)
+        log, answers = [], list(rule)
+        [c] = two(log, lambda *a: answers.pop() if answers else "")
+        await burst([c], "A", 24)
+        await asyncio.sleep(300 / k)
+        got_all = [e["title"] for e in log if e["ok"] and e["title"][0] == "A"]
+        w = pn._WAITING["shared1"]
+        check(f"{what}, 24 waiting: the others all arrive",
+              len(got_all) >= 23 and not w.lost and not told(log),
+              (len(got_all), w.lost))
+        await burst([c], "A", 14, start=30)
+        await asyncio.sleep(120 / k)
+        check("...and 14 more at once", len([
+            e for e in log if e["ok"] and e["title"][0] == "A"])
+            == len(got_all) + 14)
+        await c.close()
+
+
+async def test_dropped_often():
+    print("A connection that comes and goes")
+    k = 600.
+    scaled(k)
+    real, pn.DROPPED_EVERY = pn.DROPPED_EVERY, 600 / k
+    try:
+        log, up = [], []
+        [c] = two(log, lambda *a: "" if up else DOWN)
+        for n in range(5):
+            up.clear()
+            await burst([c], "A", 14, start=100 * n)
+            await asyncio.sleep(150 / k)
+            up.append(1)
+            await asyncio.sleep(120 / k)
+        await asyncio.sleep(900 / k)
+        lost = 70 - len([e for e in log if e["ok"] and e["title"][0] == "A"])
+        said = [int(x.split("): ")[1].split()[0]) for x in told(log)]
+        check("all that were dropped are told, in a few messages",
+              lost and sum(said) == lost and len(said) < 5, (lost, said))
+        c._pushraker_error("Something else", "wrong password")
+        await asyncio.sleep(60 / k)
+        check("...and another error still comes through", any(
+            "Something else" in e["body"] for e in log if e["ok"]))
+        await c.close()
+    finally:
+        pn.DROPPED_EVERY = real
+
+
+async def test_renamed():
+    print("A destination's name given to another one")
+    log = []
+    [c] = two(log, lambda *a: "")
+    d = c.rows["complete"][1][0]
+    c._reserve("ntfy:Phone", "complete", d)
+    c.settings["destinations"][0]["id"] = "other2"
+    t = c._reserve("ntfy:Phone", "complete", d)
+    check("not counted together", pn._WAITING["shared1"]
+          is not pn._WAITING["other2"] and t.gate.shared
+          is pn._WAITING["other2"] and not list(
+              pn._WAITING["shared1"].lines))
+    await c.close()
+
 
 async def test_burst():
     print("Many notifications at once for a destination that takes them")

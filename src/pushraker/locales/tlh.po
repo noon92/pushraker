@@ -21596,12 +21596,13 @@ msgctxt "srv.cmp.cause.dealt_with"
 msgid "dealt with meanwhile"
 msgstr "rInpu' Qu'vam"
 
-#. Why notifications weren't sent, in a few words (after a colon): their destination couldn't be reached for a long time, and more than {most} (a number) waited for it.
+#. In the notification "Pushraker errors", after "Notification queue overloaded (name):": how many notifications were given up, because too many waited for a destination that couldn't be reached. {n} is the number.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.cmp.cause.waiting"
-msgid "more than {most} waiting"
-msgstr "{most} tlhoy law' loStaH"
+msgctxt "srv.cmp.cause.dropped"
+msgid "{n} notification dropped"
+msgid_plural "{n} notifications dropped"
+msgstr[0] "QIn {n} polHa'"
 
 #. The last line of a notification that is repeated until somebody takes care of the printer. {time} is how long it has waited (25m, 1h 05m): the print is paused.
 # Machine translated.
@@ -22191,12 +22192,33 @@ msgctxt "srv.cmp.trying_for"
 msgid "Still trying for {time}"
 msgstr "nIDtaH {time} poH"
 
-#. In the notification "Pushraker errors": {destination} is a destination's name; the reason follows after a colon. The destination couldn't be reached for a long time; of the notifications that waited for it, the oldest were given up.
+#. In the notification "Pushraker errors": {destination} is a destination's name; how many were dropped follows after a colon. The destination couldn't be reached for a while; of the notifications that waited for it, the oldest were given up.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.dropped"
-msgid "Couldn't send the oldest notifications to {destination}"
-msgstr "{destination}vaD QIn ngo' ngeHlaHbe'"
+msgid "Notification queue overloaded ({destination})"
+msgstr "tlhoy law' QIn loSbogh ({destination})"
+
+#. In the notification "Pushraker errors", a sentence after how many notifications were dropped. Notification history is a page of Pushraker's.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.dropped_more"
+msgid "See Notification history for details"
+msgstr "QIn qun yIlaD"
+
+#. In the notification "Pushraker errors": {name} is the name of an incoming webhook, a secret address another program sends notifications to; the reason follows after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.hook_large"
+msgid "Incoming webhook {name}"
+msgstr "QIn 'el {name}"
+
+#. In the notification "Pushraker errors", after "Incoming webhook (name):": another program sent more than {size} MB at once, so nothing of it was sent on.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cause.hook_large"
+msgid "a request over {size} MB was refused"
+msgstr "{size} MB law' ngeHlu'pu'; lajQo'lu'"
 
 #. A link in the notification "Software updates": what changed in the program {name}.
 # Machine translated.

@@ -311,7 +311,7 @@ class FakeMoonraker:
         if method == "server.history.list":
             return {"jobs": [{"job_id": "0001A", "filename":
                               "sub/benchy.gcode", "status": "klippy_shutdown",
-                              "start_time": 1.0}]}
+                              "start_time": 1.0, "end_time": 1.7e9}]}
         if method == "server.history.get_job":
             return {"job": {"job_id": params.get("uid"),
                             "filename": "sub/benchy.gcode"}}
@@ -463,10 +463,10 @@ async def languages_test(client, host, hostmod, pid):
               and '<html lang="zxx" dir="rtl">' in page)
         check("...made on another thread, never on the event loop",
               made == [False], made)
-        kept, parts = component._PAGE, hostmod._home_made
+        kept, parts = component._PAGES["en"], hostmod._home_made
         again = await (await client.get(f"/p/{pid}/")).text()
         check("...once: the next one is served as it is",
-              made == [False] and component._PAGE is kept
+              made == [False] and component._PAGES["en"] is kept
               and hostmod._home_made is parts and again == page, made)
         po = os.path.join(i18n.LOCALES_DIR, "zxx.po")
         with open(po, "w", encoding="utf-8") as f:
@@ -1141,7 +1141,6 @@ async def run_tests():
                 for what, busy in (
                         ("a heater on", {"targets": {"extruder": 0.,
                                                      "heater_bed": 60.}}),
-                        ("homed", {"homed": "xyz"}),
                         ("a calibration not saved", {"unsaved": True}),
                         ("something running", {"idle": "Printing"}),
                         ("heaters it doesn't tell", {
@@ -1178,7 +1177,9 @@ async def run_tests():
                       and said == [(True, False)] and not kept(), said)
                 fake.runs = 0
                 said.clear()
-                check("nothing to lose: restarted, and it runs them",
+                fake.homed = "xyz"
+                check("nothing to lose, homed or not: restarted, and it runs "
+                      "them",
                       await looked(old) == (True, True, True)
                       and fake.runs == v and said == [(True, False)]
                       and not kept(), (said, fake.runs))
@@ -1199,7 +1200,7 @@ async def run_tests():
                       and comp.macros_old is None and not said)
                 exmod.REGISTRY._write_json("macros.json", {})
                 errors.clear()
-                fake.homed = "xyz"
+                fake.unsaved = True
                 await looked(old)
                 fake.klipper_starts()       # the printer turned off and on
                 check("...the same when Klipper starts with them later",
@@ -1216,7 +1217,7 @@ async def run_tests():
                 check("another error of Klipper's: the macros aren't touched",
                       seen_it and not errors and kept() and _hm.macro_version(
                           fake.files["config/pushraker.cfg"].decode()) == v)
-                fake.refuses, fake.homed = "", ""
+                fake.refuses, fake.homed, fake.unsaved = "", "", False
                 fake.klipper_starts()
                 await wait_for(lambda: not kept(), 5)
                 fake.runs = None

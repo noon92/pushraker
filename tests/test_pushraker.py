@@ -4755,10 +4755,10 @@ async def test_page_current_moonraker():
           server.endpoint_kw["/server/pushraker/config"]["auth_required"])
     a = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
     b = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
-    kept = pn._PAGE
+    kept = pn._PAGES["en"]
     check("page read once, then from memory (one copy for every printer, "
           "as UTF-8)", a == b and b"<html" in a.lower() and kept is not None
-          and pn._PAGE is kept and isinstance(kept[1], bytes))
+          and pn._PAGES["en"] is kept and isinstance(kept[1], bytes))
     for t in list(c._tasks):
         t.cancel()
 
@@ -6809,14 +6809,13 @@ async def test_incoming_webhooks():
     from PIL import Image as _Image
     _buf = io.BytesIO()
     _Image.new("1", (6000, 4000)).save(_buf, "PNG")
-    try:
-        await ep(WebRequest("POST", {
-            "key": hook["key"], "title": "x",
-            "image": base64.b64encode(_buf.getvalue()).decode()}))
-        check("refused: a picture of too many pixels", False)
-    except server.error as e:
-        check("refused: a picture of too many pixels (a few kB of PNG)",
-              "too large" in str(e) and len(_buf.getvalue()) < 100000, str(e))
+    r2 = await ep(WebRequest("POST", {
+        "key": hook["key"], "title": "x",
+        "image": base64.b64encode(_buf.getvalue()).decode()}))
+    check("a picture of too many pixels (a few kB of PNG): sent without it, "
+          "never opened whole", r2["queued"] and "too large" in r2["note"],
+          r2)
+    await asyncio.sleep(.3)
     try:
         pn._rgb(_buf.getvalue())
         check("...from a camera too", False)

@@ -327,7 +327,7 @@ async def macros_replaced(**how):
     async def runs(client):
         return 0
 
-    async def yes(client):
+    async def yes(client, cool=None):
         return True
     c.macros_update = none
     with patched(macros, install=install, running=runs,

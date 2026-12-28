@@ -33,6 +33,7 @@ import os
 import re
 import shlex
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -43,6 +44,18 @@ from test_macros import MACRO, NEW, check, macro  # noqa: E402
 from pushraker import extensions, macros  # noqa: E402
 
 RX_INCLUDE = re.compile(r"^\[include ([^\]]+)\]\s*$")
+
+
+def _const(value):
+    """An async bed-cool stand-in that always answers `value`."""
+    async def cool():
+        return value
+    return cool
+
+
+async def _boom():
+    """A bed-cool stand-in that must never be called (the history decided)."""
+    raise AssertionError("the cool check was consulted when it shouldn't be")
 SAVE_CONFIG = ("#*# <---------------------- SAVE_CONFIG "
                "---------------------->\n#*# DO NOT EDIT THIS BLOCK OR "
                "BELOW. The contents are auto-generated.\n#*#\n"
@@ -375,6 +388,10 @@ class Printer:
         self.files = {n: t.encode() for n, t in files.items()}
         self.klipper, self.error, self.state = None, "", "standby"
         self.restarts, self.homed, self.uploads = 0, "", []
+        self.unsaved, self.jobs, self.screws = False, [], False
+        self.no_history, self.no_uptime = False, False
+        self.bed = None         # heater_bed temperature (None: no such object)
+        self.bed_null = False   # a heater_bed object that reports a null temp
         self.start()
 
     def text(self, name="printer.cfg", seen=()):
@@ -442,14 +459,25 @@ class Printer:
         if method == "printer.objects.list":
             return {"objects": ["configfile", "print_stats"] + [
                 MACRO + n for n in k.bodies]}
+        if method == "server.history.list":
+            if self.no_history:
+                raise RuntimeError("no [history] component")
+            return {"jobs": self.jobs}
         asked = (params or {}).get("objects") or {}
         have = {"configfile": {"config": k.config,
-                               "save_config_pending": False},
+                               "save_config_pending": self.unsaved},
                 "print_stats": {"state": self.state},
                 "idle_timeout": {"state": "Idle"},
-                "toolhead": {"homed_axes": self.homed},
+                "toolhead": dict(
+                    {"homed_axes": self.homed},
+                    **({} if self.no_uptime
+                       else {"estimated_print_time": 5000.})),
+                "bed_screws": {"is_active": self.screws},
                 "heaters": {"available_heaters": []},
-                "manual_probe": {"is_active": False}}
+                "manual_probe": {"is_active": False},
+                **({"heater_bed": {"temperature":
+                    None if self.bed_null else self.bed}}
+                   if (self.bed is not None or self.bed_null) else {})}
         have.update({MACRO + n: v for n, v in k.vars.items()})
         return {"status": {o: have[o] for o in asked if o in have}}
 
@@ -711,20 +739,64 @@ async def run_follow():
     await c._wraps_follow()
     check("...looked at again: nothing written, no restart",
           p.restarts == n and not p.uploads, (p.restarts - n, p.uploads))
-    # A macro goes, with something homed: no restart
+    # A macro goes, with a calibration to save: no restart
     p.files["macros.cfg"] = (CANCEL % "" + END).encode()
     await p.call("printer.restart")      # (END_PRINT gone: refused)
     await c._wraps_heal()
-    p.homed = "xyz"
+    p.unsaved = True
     n = p.restarts
     await c._wraps_follow()
-    check("PRINT_END instead of END_PRINT, the printer homed: the file "
+    check("PRINT_END instead of END_PRINT, a calibration not saved: the file "
           "follows, Klipper is not restarted for it",
           macros.wrapped_in(p.files["pushraker_wrap.conf"].decode()) == [
               ("print_end", "PRINT_END"), ("cancel_print", "CANCEL_PRINT")]
           and p.restarts == n, (p.files["pushraker_wrap.conf"],
                                 p.restarts - n))
     # Keep macros up to date off: the wrappers aren't followed
+    p.unsaved = False
+    p.homed = "xyz"
+    check("homed axes are nothing to lose", await macros.nothing_to_lose(p))
+    for ago, want in ((600, False), (6000, True)):
+        p.jobs = [{"end_time": time.time() - ago}]
+        check(f"a print ended {ago} s ago, its file cleared (standby again), "
+              f"Klipper up 5000 s: {'nothing' if want else 'something'} to "
+              "lose", await macros.nothing_to_lose(p) is want)
+    p.jobs = []
+    check("a history that answers with no jobs (never printed): can restart",
+          await macros.nothing_to_lose(p))
+    for ended, why in ((None, "a print still running (no end_time)"),
+                       (time.time() + 7200, "the printer's clock ahead"),
+                       (10_000_000, "the printer's clock wrong (near 1970)")):
+        p.jobs = [{"end_time": ended}]
+        check(f"{why}: something to lose",
+              not await macros.nothing_to_lose(p))
+    p.jobs = [{"end_time": time.time() - 600}]
+    p.no_history = True
+    check("no history component, or it won't answer: something to lose",
+          not await macros.nothing_to_lose(p))
+    # A printer with no history: the bed-cool check decides instead
+    check("no history: no_history() says the cool check must decide",
+          await macros.no_history(p, 5000.))
+    check("no history, the bed has held steady (cool True): nothing to lose",
+          await macros.nothing_to_lose(p, cool=_const(True)))
+    check("no history, the bed still changing (cool False): something to "
+          "lose", not await macros.nothing_to_lose(p, cool=_const(False)))
+    check("no history, no heated bed at all (cool None): idle alone, so it "
+          "can restart", await macros.nothing_to_lose(p, cool=_const(None)))
+    p.no_history, p.jobs = False, [{"end_time": time.time() - 6000}]
+    check("a history that answers (print long over): decided without the "
+          "cool check, which is never called",
+          await macros.no_history(p, 5000.) is False
+          and await macros.nothing_to_lose(p, cool=_boom))
+    p.no_history, p.jobs = False, [{"end_time": time.time() - 600}]
+    p.no_uptime = True
+    check("no uptime to bound the window: something to lose",
+          not await macros.nothing_to_lose(p))
+    p.no_uptime = False
+    p.jobs, p.screws = [], True
+    check("the bed being leveled by hand: not restarted",
+          not await macros.nothing_to_lose(p) and not await macros.idle(p))
+    p.screws = False
     p.homed = ""
     p.files["macros.cfg"] = OWN.replace("PRINT_END", "END_PRINT").encode()
     await p.call("printer.restart")
@@ -1088,6 +1160,138 @@ def run_versions():
                                   macros.WRAP_INCLUDE[9:-1]))
 
 
+async def run_cool():
+    """_bed_cool: the heated-bed-steady check behind the no-history auto
+    macro-restart, with a clock we drive (COOL_WINDOW is 10 real minutes)."""
+    import types as _types
+    from pushraker import component
+    check = tm.check
+    clock = [1000.]
+    real = component.time
+    component.time = _types.SimpleNamespace(
+        monotonic=lambda: clock[0], time=real.time, sleep=real.sleep)
+    try:
+        bc = component.PushNotifications._bed_cool
+        me = _types.SimpleNamespace(_bed_log=[], name="p")
+        p = Printer(**{"printer.cfg": PRINTER_CFG, "macros.cfg": OWN})
+        W = component.COOL_WINDOW
+        p.bed = None
+        me._bed_log = [(0., 1.)]
+        check("bed-cool: no heater_bed object -> None, and the log is "
+              "cleared", await bc(me, p) is None and me._bed_log == [])
+        # Holds within 5C across the window: True, but only once a full
+        # window has actually been watched
+        clock[0], p.bed = 1000., 40.
+        r0 = await bc(me, p)
+        clock[0], p.bed = 1000. + W - 1., 42.
+        r1 = await bc(me, p)
+        clock[0], p.bed = 1000. + W + 1., 44.
+        r2 = await bc(me, p)
+        check("bed-cool: steady within 5C is True only after a full window "
+              "(before then, False)",
+              r0 is False and r1 is False and r2 is True, (r0, r1, r2))
+        # A big drop that falls in a gap between two sparse samples is still
+        # caught (the pre-window reading anchors the range)
+        me._bed_log = []
+        clock[0], p.bed = 2000., 80.
+        await bc(me, p)
+        clock[0], p.bed = 2000. + W + 1., 60.
+        check("bed-cool: a >5C change across the window is False even when "
+              "it falls in a gap between samples", await bc(me, p) is False)
+        # An unreadable temperature is not treated as steady
+        clock[0], p.bed = 3000., "warm"
+        check("bed-cool: an unreadable temperature -> False",
+              await bc(me, p) is False)
+        # A heater_bed that IS there but reports a null temperature is not
+        # "no bed" (which would let a restart through): it's not steady, and
+        # the log is kept so the window isn't thrown away on a transient null
+        me._bed_log = [(2999., 40.)]
+        p.bed, p.bed_null = None, True
+        r = await bc(me, p)
+        check("bed-cool: heater_bed present but temperature null -> False, "
+              "and the log is kept (not treated as 'no bed')",
+              r is False and me._bed_log == [(2999., 40.)], (r, me._bed_log))
+        p.bed_null = False
+    finally:
+        component.time = real
+
+
+async def run_cool_wait():
+    """_macros_cool_wait: the loop that, on a printer with no history
+    component, waits for the bed to hold steady and then restarts Klipper
+    for new macros. Driven with a clock that jumps a third of a window each
+    reading, so a few ticks cover a full window."""
+    import types as _types
+    import test_review_core as rc
+    from pushraker import component
+    check = tm.check
+    p = Printer(**{"printer.cfg": PRINTER_CFG, "macros.cfg": OWN})
+    await macros.install(p)
+    await p.call("printer.restart")
+    server, c, log = rc.mk(["pushraker_error"])
+    server.client = p
+    c._on_printer = False
+    p.no_history = True              # no history component: the bed decides
+    p.bed = 30.0                     # a steady, cool bed
+    now_v = (await macros.running(p) or 0) + 1
+
+    tick = [0.]
+
+    def mono():
+        tick[0] += component.COOL_WINDOW / 3.
+        return tick[0]
+
+    restarts = [0]
+
+    async def restart(client, printer=None):
+        restarts[0] += 1
+
+    real_time, real_restart = component.time, macros.restart
+    real_every = component.COOL_EVERY
+    component.time = _types.SimpleNamespace(
+        monotonic=mono, time=real_time.time, sleep=real_time.sleep)
+    macros.restart = restart
+    component.COOL_EVERY = .001
+    try:
+        await asyncio.wait_for(
+            c._macros_cool_wait(now_v), timeout=5.)
+        once = restarts[0]
+        # A bed that never settles: it keeps waiting, never restarts
+        tick[0], restarts[0], p.bed = 0., 0, 30.
+
+        def drift():
+            tick[0] += component.COOL_WINDOW / 3.
+            p.bed = 30.0 + tick[0] / component.COOL_WINDOW * 20.
+            return tick[0]
+
+        component.time.monotonic = drift
+        try:
+            await asyncio.wait_for(
+                c._macros_cool_wait(now_v), timeout=.5)
+        except asyncio.TimeoutError:
+            pass
+        drifted = restarts[0]
+        # Klipper gone (a reconnect): the loop re-reads self.server.client
+        # each pass and bails when it is None, rather than hammering a stale
+        # handle
+        tick[0], restarts[0], p.bed = 0., 0, 30.
+        component.time.monotonic = mono
+        server.client = None
+        await asyncio.wait_for(c._macros_cool_wait(now_v), timeout=1.)
+        gone = restarts[0]
+        server.client = p
+    finally:
+        component.time, macros.restart = real_time, real_restart
+        component.COOL_EVERY = real_every
+    check("cool-wait: a no-history printer with a steady cool bed is "
+          "restarted for the macros once a full window has passed",
+          once == 1, once)
+    check("cool-wait: a bed that keeps drifting is never restarted for "
+          "(it waits)", drifted == 0, drifted)
+    check("cool-wait: the client gone (reconnect) ends the loop, no restart",
+          gone == 0, gone)
+
+
 if __name__ == "__main__":
     extensions.REGISTRY  # (the package's macros: macros.install reads them)
     run_wrapped()
@@ -1099,6 +1303,8 @@ if __name__ == "__main__":
     asyncio.run(run_unsteady())
     asyncio.run(run_plain())
     asyncio.run(run_plain_ready())
+    asyncio.run(run_cool())
+    asyncio.run(run_cool_wait())
     run_versions()
     print(f"\n{tm._passes} passed, {tm._failures} failed")
     sys.exit(1 if tm._failures else 0)

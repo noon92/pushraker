@@ -278,6 +278,25 @@ async def test_webhook_key_first():
         got = await announced("", hostmod.HOOK_KEYLESS_BODY + 1)
         check("no key in the address: only a small body is read for it",
               " 401 " in got, got)
+        good = "?key=" + "k" * 40
+        got = await announced(good, hostmod.HOOK_BODY + 1)
+        check("the right key, too large: refused unread", " 413 " in got, got)
+        from pushraker import component
+        check("...the same sizes as on a printer", (
+            hostmod.HOOK_BODY, hostmod.HOOK_KEYLESS_BODY) == (
+            component.HOOK_BODY, component.HOOK_KEYLESS_BODY))
+
+        async def pieces():
+            for _ in range(hostmod.HOOK_BODY // 65536 + 2):
+                yield b" " * 65536
+        r = await client.post(path + good, data=pieces())
+        check("...one that doesn't say its size too", r.status == 413,
+              r.status)
+
+        async def small():
+            yield b'{"title": "x"}'
+        r = await client.post(path + good, data=small())
+        check("...a small one that doesn't: read", r.status == 200, r.status)
         r = await client.post(path + "?key=" + "k" * 40,
                               json={"title": "x", "message": "y"})
         d = await r.json()

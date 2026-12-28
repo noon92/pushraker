@@ -20,6 +20,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -623,12 +624,115 @@ async def test_webhook_picture_size():
                                                real(*a, **k))[1]):
         for n, why in ((1001, "just over it"), (2000, "far over it")):
             decoded.clear()
-            said = await refused(c._ep_hook(Request("POST", {
-                "key": key, "title": "x",
-                "image": base64.b64encode(b"\xff" * n).decode()})))
-            check(f"{why}: refused, nothing sent",
-                  said.startswith("400") and "over" in said and not log, said)
+            log.clear()
+            got = await c._ep_hook(Request("POST", {
+                "key": key, "title": "x", "message": why,
+                "image": base64.b64encode(b"\xff" * n).decode()}))
+            await parts.pause(0.4)
+            check(f"{why}: sent without it, and that is answered",
+                  got["queued"] and "without its picture" in got["note"]
+                  and [(e["body"], bool(e["attach"])) for e in log]
+                  == [(why, False)], (got, log))
     check("...the last one not even decoded", not decoded, decoded)
+    said = await refused(c._ep_hook(Request("POST", {
+        "key": key, "title": "x", "image": "no picture!"})))
+    check("something that is no picture: refused, as before",
+          said.startswith("400"), said)
+    errors = []
+    c._pushraker_error = lambda what, cause, **_k: errors.append((what, cause))
+    c._hook_large("nobody's")
+    c._hook_large(key)
+    check("a request too large to read: a Pushraker error names the webhook",
+          len(errors) == 1 and "3 MB" in errors[0][1], errors)
+
+
+async def test_shared_snapshot():
+    """Notifications at the same moment ask the camera once"""
+    c, _key, _log = await hooked()
+    asked, says = [], [(b"\xff\xd8one", "")]
+
+    def camera(url, turning=""):
+        asked.append(url)
+        time.sleep(.05)
+        return says[0]
+    c._picture = camera
+    loop = asyncio.get_running_loop()
+
+    async def shots(*urls):
+        asked.clear()
+        got = await asyncio.gather(*(loop.run_in_executor(
+            None, c._fetch_snapshot_sync, True, u) for u in urls))
+        for p in got:
+            if os.path.isfile(str(p)):
+                shutil.rmtree(os.path.dirname(str(p)))
+        return got
+    with patched(pn, SNAPSHOT_SHARED=.3):
+        got = await shots(*["http://cam/a"] * 4)
+        check("4 at once: one picture taken, a file for each",
+              len(asked) == 1 and len({str(p) for p in got}) == 4, asked)
+        await shots("http://cam/b")
+        check("another camera: its own", asked == ["http://cam/b"], asked)
+        await asyncio.sleep(.4)
+        check("...and none is kept after that", not c._shots, c._shots)
+        await shots("http://cam/a")
+        check("later: a new one", len(asked) == 1, asked)
+        await asyncio.sleep(.4)
+        says[0], asked[:] = (None, "no answer"), []
+        t0 = time.monotonic()
+        await shots(*["http://cam/a"] * 5)
+        check("a camera that doesn't answer: asked once for all that wait",
+              len(asked) == 1 and time.monotonic() - t0 < .15, asked)
+        # A slow camera: nobody gets a picture asked for long before
+        says[0], when = (b"\xff\xd8two", ""), []
+
+        def slow(url, turning=""):
+            when.append(time.monotonic())
+            time.sleep(.6)
+            return says[0]
+        c._picture = slow
+        first = loop.run_in_executor(None, c._fetch_snapshot_sync, True,
+                                     "http://cam/c")
+        await asyncio.sleep(.5)
+        wanted = time.monotonic()
+        late = await loop.run_in_executor(None, c._fetch_snapshot_sync, True,
+                                          "http://cam/c")
+        check("a slow one: a picture of its own for what happened while it "
+              "took the last", len(when) == 2 and when[1] >= wanted, when)
+        for p in (await first, late):
+            shutil.rmtree(os.path.dirname(str(p)))
+
+
+async def test_webhook_text_size():
+    """What a webhook sends has a limit, whatever it is made of"""
+    c, key, log = await hooked()
+    MB, deep = 1024 * 1024, {}
+    for _ in range(300):
+        deep = {"a": deep}
+    for what, values in (("one long text", {"a": "x" * MB}),
+                         ("many names", {f"k{i}": 1 for i in range(200000)}),
+                         ("many empty ones", {"a": [{}] * 200000}),
+                         ("nested deeply", deep)):
+        c._hook_times.clear()
+        t0 = time.monotonic()
+        said = await refused(c._ep_hook(Request("POST", {
+            "key": key, "title": "x", "values": values})))
+        check(f"{what}: refused, nothing sent", said.startswith("413")
+              and not log and time.monotonic() - t0 < 2, said)
+    walked, real = [], pn._hook_text
+    with patched(pn, _hook_text=lambda v: (walked.append(1), real(v))[1]):
+        said = await refused(c._ep_hook(Request("POST", {
+            "key": "wrong", "title": "x" * MB})))
+    check("a wrong key: refused before the rest is looked at",
+          said.startswith("401") and not walked, said)
+    c._hook_times.clear()
+    said = await refused(c._ep_hook(Request("POST", {
+        "key": key, "title": "x", "image": {"a": 1}})))
+    check("a picture that is no text: refused", said.startswith("400"), said)
+    c._hook_times.clear()
+    got = await c._ep_hook(Request("POST", {
+        "key": key, "title": "fine", "message": "y" * 900000}))
+    await parts.pause(0.4)
+    check("just under it: sent", got["queued"] and len(log) == 1, got)
 
 
 def test_password_with_spaces():
@@ -676,6 +780,8 @@ async def test_restart_when_idle():
 
     class Client:
         async def call(self, method, params):
+            if method == "server.history.list":
+                return {"jobs": []}
             return {"status": self.status}
     c = Client()
     for what, state, timeout, unsaved, want in (
@@ -726,7 +832,8 @@ async def test_restart_when_idle():
         c.status = {"print_stats": {"state": "standby"},
                     "idle_timeout": {"state": "Idle"},
                     "configfile": {"save_config_pending": False},
-                    "toolhead": {"homed_axes": ""},
+                    "toolhead": {"homed_axes": "",
+                                 "estimated_print_time": 100.0},
                     "heaters": {"available_heaters": []},
                     "manual_probe": {"is_active": probing}}
         got = await macros.nothing_to_lose(c)

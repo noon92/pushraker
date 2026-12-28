@@ -901,6 +901,13 @@ async def _up_again(client: Any, how: str) -> None:
         await asyncio.sleep(UP_AGAIN[1])
 
 
+# What a print's end can still have running (a delayed power off), at most
+PRINT_TAIL = 86400.
+# A clock before this (2020-01-01 UTC) is the printer's, set wrong: a print
+# that "ended" then may really be ending now
+PLAUSIBLE_EPOCH = 1577836800.
+
+
 async def restart_if_idle(client: Any, printer: Any = None) -> bool:
     """Klipper restarted (restart) so macros just added take effect, unless
     the printer is busy: printing or paused, or doing anything at all
@@ -937,15 +944,67 @@ async def idle(client: Any) -> bool:
     st = await client.call("printer.objects.query", {
         "objects": {"print_stats": ["state"], "idle_timeout": ["state"],
                     "configfile": ["save_config_pending"],
-                    "manual_probe": ["is_active"]}})
+                    "manual_probe": ["is_active"],
+                    "bed_screws": ["is_active"]}})
     status = (st or {}).get("status") or {}
     # (manual_probe: the nozzle's height being set by hand, between its
-    # steps, when Klipper is otherwise at rest)
+    # steps, when Klipper is otherwise at rest; bed_screws: the bed being
+    # leveled by hand, the same)
     return (status.get("print_stats") or {}).get("state") not in (
         "printing", "paused") \
         and (status.get("idle_timeout") or {}).get("state") != "Printing" \
         and not (status.get("configfile") or {}).get("save_config_pending") \
-        and not (status.get("manual_probe") or {}).get("is_active")
+        and not (status.get("manual_probe") or {}).get("is_active") \
+        and not (status.get("bed_screws") or {}).get("is_active")
+
+
+async def _printed(client: Any, up: Any) -> Optional[bool]:
+    """Whether a print may have ended since Klipper started, so a delayed
+    G-code of its end could still be running (nothing_to_lose). By the job
+    history: Klipper says "standby" again once the file of a print that
+    ended is cleared (SDCARD_RESET_FILE). Three answers: True, a print
+    ended recently (something to lose); False, the history answered and
+    holds no recent print, an empty history (a printer that never printed)
+    included, so it can restart; None, the history can't tell, so the
+    caller falls back to the bed-cool check (nothing_to_lose's cool): no
+    history component or no answer, no uptime to bound the window, a last
+    job still running (no end_time) or with an unreadable or implausible
+    one (a printer whose clock is wrong)."""
+    try:
+        up = float(up)
+    except (TypeError, ValueError):
+        return None             # (no uptime: the window can't be bounded)
+    if up <= 0.:
+        return None             # (just booted, or unreadable: the same)
+    try:
+        r = await client.call("server.history.list",
+                              {"limit": 1, "order": "desc"})
+    except Exception:
+        return None             # (no history component, or it didn't answer)
+    jobs = (r or {}).get("jobs")
+    if not isinstance(jobs, list):
+        return None
+    if not jobs:
+        return False            # (it has a history, and nothing printed)
+    end = jobs[0].get("end_time")
+    if end is None:
+        return None             # (the last print is still running)
+    try:
+        ended = float(end)
+    except (TypeError, ValueError):
+        return None
+    now = time.time()
+    if ended > now or ended < PLAUSIBLE_EPOCH:
+        return None             # (the printer's clock is ahead or wrong)
+    return ended > now - min(up, PRINT_TAIL)
+
+
+async def no_history(client: Any, up: Any) -> bool:
+    """Whether the job history can't say if a print just ended, so the
+    bed-cool check has to decide (_printed returned None): a Klipper
+    without the history component, or one that couldn't answer. For the
+    cool-wait loop, to leave a printer that does have a history alone."""
+    return await _printed(client, up) is None
 
 
 async def printing(client: Any) -> bool:
@@ -955,28 +1014,45 @@ async def printing(client: Any) -> bool:
         "state") in ("printing", "paused")
 
 
-async def nothing_to_lose(client: Any) -> bool:
+async def nothing_to_lose(client: Any, cool: Any = None) -> bool:
     """Whether a restart of Klipper that nobody asked for costs nothing:
-    idle, no heater has a target, nothing is homed, and nothing was printed
-    since it started (as after power on): after a print, a delayed G-code of
-    the printer's end macro can be waiting (a fan's run-on, the power off
-    once the bed is cold), which Klipper doesn't report and a restart loses.
-    What Klipper doesn't say counts as something to lose."""
+    idle, no heater has a target, no calibration waits to be saved, and
+    nothing was printed since it started (as after power on): after a print,
+    a delayed G-code of the printer's end macro can be waiting (a fan's
+    run-on, the power off once the bed is cold), which Klipper doesn't
+    report and a restart loses. Homed axes don't count (decided 28 Dec):
+    they are homed again. What Klipper doesn't say counts as something to
+    lose.
+    cool: an optional async callable for the case the job history can't
+    tell whether a print ended (a Klipper without the history component).
+    It returns True (the heated bed has held steady, so any end G-code is
+    long done: nothing to lose), False (still changing, or not watched long
+    enough yet), or None (no heated bed, so idle alone decides: restart).
+    Without it, a history that can't tell counts as something to lose."""
     if not await idle(client):
         return False
     st = await client.call("printer.objects.query", {"objects": {
         "print_stats": ["state"],
-        "toolhead": ["homed_axes"], "heaters": ["available_heaters"],
+        "heaters": ["available_heaters"],
+        "toolhead": ["estimated_print_time"],
         "configfile": ["save_config_pending"],
         "manual_probe": ["is_active"]}})
     status = (st or {}).get("status") or {}
     heaters = (status.get("heaters") or {}).get("available_heaters")
+    recent = await _printed(client, (status.get("toolhead") or {}).get(
+        "estimated_print_time"))
+    if recent is None:
+        # The history can't tell: the bed-cool check decides, or, without
+        # one, it counts as a print that may have ended. The check says
+        # False only when the bed is still changing; steady (True) or no
+        # heated bed (None) both mean nothing is lost by a restart.
+        recent = True if cool is None else await cool() is False
     if (status.get("print_stats") or {}).get("state") != "standby" \
-            or (status.get("toolhead") or {}).get("homed_axes") != "" \
             or not isinstance(heaters, list) \
             or (status.get("configfile") or {}).get(
                 "save_config_pending") is not False \
-            or (status.get("manual_probe") or {}).get("is_active"):
+            or (status.get("manual_probe") or {}).get("is_active") \
+            or recent:
         return False
     if not heaters:
         return True
