@@ -75,7 +75,7 @@ class ConnectionError(RequestException):    # (as requests has it)
 
 
 class SSLError(ConnectionError):
-    pass
+    verify_code = 0         # why its certificate was refused (OpenSSL's)
 
 
 class Timeout(ConnectionError):
@@ -619,7 +619,9 @@ def _guarded(ask: Callable[[], Response]) -> Response:
     except socket.gaierror:
         raise ConnectionError("failed to resolve the name") from None
     except ssl.SSLError as e:
-        raise SSLError(f"SSL error: {e.reason or type(e).__name__}") from None
+        no = SSLError(f"SSL error: {e.reason or type(e).__name__}")
+        no.verify_code = getattr(e, "verify_code", 0)
+        raise no from None
     except ConnectionRefusedError:
         raise ConnectionError("connection refused") from None
     except (OSError, http.client.HTTPException) as e:

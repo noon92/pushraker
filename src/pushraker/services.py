@@ -109,6 +109,7 @@ CAUSES = {
     "cert_early": "srv.svc.why.cert_early",
     "cert_expired": "srv.svc.why.cert_expired",
     "cert_name": "srv.svc.why.cert_name",
+    "cert_own": "srv.svc.why.cert_own",
     "mail_login": "srv.svc.why.mail_login",
     "mail_letters": "srv.svc.why.mail_letters",
     "mail_starttls": "srv.svc.why.mail_starttls",
@@ -129,7 +130,8 @@ CAUSES = {
 FINAL = frozenset(("token", "expired", "address", "thread", "login",
                    "certificate", "mail_certificate", "mail_login",
                    "mail_letters", "mail_starttls", "scope", "channel",
-                   "join", "invite", "number", "recipient", "action", "device", "moved"))
+                   "join", "invite", "number", "recipient", "action",
+                   "device", "moved"))
 
 
 # What OpenSSL says of a certificate that may be fine a moment later: not

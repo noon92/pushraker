@@ -333,28 +333,16 @@ class _Cant(Exception):
 
 
 def _why(e: Exception) -> str:
-    """Why the server can't be used, in words component.short_cause knows:
-    a server that isn't reached is waited for until there is internet.
-    (By the kind of error: a system can say it in its own language)"""
+    """sending.why, with what only a mail server says."""
     if isinstance(e, smtplib.SMTPResponseException) and \
             100 <= int(e.smtp_code) <= 999:
         # (its number says more)
         return f"({e.smtp_code}, b'{_said('', e.smtp_error)}')"
-    if isinstance(e, (socket.timeout, TimeoutError)):
-        return "timed out"
-    if isinstance(e, ssl.SSLError):
-        return "SSL error"
-    if isinstance(e, socket.gaierror):
-        return "failed to resolve its name"
-    if isinstance(e, ConnectionRefusedError):
-        return "connection refused"
-    if isinstance(e, OSError) and e.errno or isinstance(
-            e, (ConnectionError, smtplib.SMTPServerDisconnected,
-                smtplib.SMTPResponseException)):
-        # (no way there, or cut off; what answers without a number is no
-        # mail server)
+    if isinstance(e, (smtplib.SMTPServerDisconnected,
+                      smtplib.SMTPResponseException)):
+        # (cut off; what answers without a number is no mail server)
         return "could not connect"
-    return "failed"
+    return sending.why(e, "mail_certificate")
 
 
 def _dial(_smtp: Any, host: str, port: int, timeout: float) -> Any:
@@ -479,10 +467,8 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
             smtp = _connect(a)
         except ssl.SSLCertVerificationError as e:
             log.debug("email: %s", e)
-            why = services.cert_cause(e, "mail_certificate")
-            log.warning("email: %s", services.cause(why) if why
-                        else "SSL error")
-            if why == "mail_certificate":
+            log.warning("email: %s", _why(e))
+            if services.cert_cause(e, "own") == "own":
                 sending.UNTRUSTED.now(meta, True)
             return False
         except _Cant as e:
