@@ -125,7 +125,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("json webhook: %s", sending.why(e))
         return False
     if 200 <= r.status_code < 300 and not (
-            r.sent_on and _LOGIN.search(r.content)):
+            getattr(r, "sent_on", False) and _LOGIN.search(r.content)):
         return True
     if 200 <= r.status_code < 400:
         log.warning("json webhook: %s", services.cause("moved"))

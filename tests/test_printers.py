@@ -266,7 +266,7 @@ def outbox(sent):
     import smtplib
 
     class Answer:
-        status_code, headers, reason, sent_on = 200, {}, "OK", False
+        status_code, headers, reason = 200, {}, "OK"
         text = '{"ok": true, "status": 1}'
         content = text.encode()
 
