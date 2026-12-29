@@ -402,6 +402,115 @@ async def test_earlier():
         check(f"ClientSession({next(iter(kw))}=): an error", e is not None)
 
 
+@contextlib.contextmanager
+def names(look):
+    """look(host, port) in place of the system's lookup of names."""
+    real = socket.getaddrinfo
+
+    def getaddrinfo(host, port, *a, **k):
+        flags = a[3] if len(a) > 3 else k.get("flags", 0)
+        if flags & socket.AI_NUMERICHOST or not str(host).endswith(".test"):
+            return real(host, port, *a, **k)
+        return look(host, port)
+    socket.getaddrinfo = getaddrinfo
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = real
+        getattr(wc, "_found", {}).clear()
+
+
+V4 = (socket.AF_INET, socket.SOCK_STREAM, 6, "")
+V6 = (socket.AF_INET6, socket.SOCK_STREAM, 6, "")
+
+
+async def test_names():
+    print("Printers by name, many of them switched off")
+    asked = []
+
+    def look(host, port):
+        asked.append(host)
+        if host.startswith("off"):
+            time.sleep(1.5)
+            raise socket.gaierror(-2, "Name or service not known")
+        time.sleep(.05)
+        return [V4 + (("127.0.0.1", port),)]
+    said = []
+
+    class Take(logging.Handler):
+        def emit(self, r):
+            said.append(r.getMessage())
+    take = Take()
+    logging.getLogger("tornado.application").addHandler(take)
+    try:
+        async with server(says("HTTP/1.1 200 OK\nContent-Length: 2\n\n",
+                               b"ok")) as (base, _):
+            url = base.replace("127.0.0.1", "good.test")
+            with names(look):
+                s = wc.ClientSession()
+                off = [asyncio.ensure_future(tried(
+                    s, f"http://off{i % 10}.test:1/",
+                    timeout=LIMIT(total=.5))) for i in range(30)]
+                await asyncio.sleep(.1)
+                t = time.monotonic()
+                got = await asyncio.gather(*(tried(
+                    s, url, timeout=LIMIT(total=5)) for _ in range(5)))
+                took = time.monotonic() - t
+                check("one that is on answers at once all the same",
+                      took < 1 and "200" in str(got), (took, got))
+                check("...looked up once for all who ask at once",
+                      asked.count("good.test") == 1, asked)
+                await tried(s, url, timeout=LIMIT(total=5))
+                check("...and not again just after",
+                      asked.count("good.test") == 1, asked)
+                with contextlib.suppress(AttributeError):
+                    wc._found = {k: (0., v[1]) for k, v in wc._found.items()}
+                await tried(s, url, timeout=LIMIT(total=5))
+                check("...but later", asked.count("good.test") == 2, asked)
+                await asyncio.gather(*off)
+                await asyncio.sleep(1.8)
+                check("each one that is off: once at a time",
+                      all(asked.count(f"off{i}.test") == 1
+                          for i in range(10)), asked)
+                await tried(s, "http://off1.test:1/", timeout=LIMIT(total=5))
+                check("...and asked again the next time",
+                      asked.count("off1.test") == 2, asked)
+                await s.close()
+        check("no error in the log for one that ends after its time",
+              not said, said[:2])
+    finally:
+        logging.getLogger("tornado.application").removeHandler(take)
+
+
+async def test_no_ipv6():
+    print("A computer without IPv6, a name that has such an address too")
+    real = socket.socket
+
+    class V4only(real):
+        def __init__(self, family=-1, *a, **k):
+            if family == socket.AF_INET6:
+                raise OSError(97, "Address family not supported by protocol")
+            super().__init__(family, *a, **k)
+
+    def look(host, port):
+        return [V6 + (("::1", port, 0, 0),), V4 + (("127.0.0.1", port),)] \
+            if host == "two.test" else [V6 + (("::1", port, 0, 0),)]
+    async with server(says("HTTP/1.1 200 OK\nContent-Length: 2\n\n",
+                           b"ok")) as (base, _):
+        with names(look):
+            socket.socket = V4only
+            try:
+                s = wc.ClientSession()
+                got = await tried(s, base.replace("127.0.0.1", "two.test"))
+                check("its other address is used", "200" in str(got), got)
+                got = await tried(s, "http://six.test:1/")
+                check("only an IPv6 one: an error that says so",
+                      "family" in str(got), got)
+                await s.close()
+            finally:
+                socket.socket = real
+
+
 def test_both():
     """Where the real one is installed: here one with the same names."""
     print("An error that is aiohttp's as well")

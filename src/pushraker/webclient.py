@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import enum
 import json as jsonlib
 import logging
@@ -28,8 +29,10 @@ import re
 import secrets
 import socket
 import ssl
+import threading
 import time
 import urllib.parse
+from concurrent.futures import Future as ConcurrentFuture
 from concurrent.futures import ThreadPoolExecutor
 from typing import (Any, AsyncIterator, Callable, Dict, List, Optional,
                     Tuple, Union)
@@ -54,8 +57,9 @@ CONNECT_TIMEOUT = 20.
 # others wait their turn, within their own time limit
 PLACES = 100
 REDIRECTS = 5
-# Names looked up at once
-NAMES = 4
+# Names looked up at once, and the seconds a good answer is used again
+NAMES = 24
+KNOWN_FOR = 10.
 
 
 class ClientError(Exception):
@@ -586,28 +590,102 @@ def _tls(ssl_: Any) -> Any:
 
 
 _lookups: Optional[ThreadPoolExecutor] = None
+_Where = Tuple[str, int, int]
+# Names being looked up, for all who wait for them; and those found: (until
+# when that is good, the addresses)
+_asked: "Dict[_Where, ConcurrentFuture[List[Any]]]" = {}
+_found: Dict[_Where, Tuple[float, List[Any]]] = {}
+_names_lock = threading.Lock()
+
+
+def _usable(found: List[Any]) -> List[Any]:
+    """Without the IPv6 addresses where this computer has no IPv6 at all:
+    Tornado (6.5.10) gives up at the first of them, and never tries the
+    others."""
+    others = [x for x in found if x[0] != socket.AF_INET6]
+    if others and len(others) < len(found):
+        try:
+            socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        except OSError:
+            return others
+    return found
+
+
+def _look_up(where: _Where) -> List[Any]:
+    """In a thread of its own (the lock is never held meanwhile)."""
+    try:
+        found = _usable(socket.getaddrinfo(
+            where[0], where[1], where[2], socket.SOCK_STREAM))
+        with _names_lock:
+            now = time.monotonic()
+            for k in [k for k, v in _found.items() if v[0] <= now]:
+                del _found[k]
+            _found[where] = now + KNOWN_FOR, found
+        return found
+    finally:
+        with _names_lock:
+            _asked.pop(where, None)
+
+
+def _known(where: _Where) -> "Union[List[Any], ConcurrentFuture[List[Any]]]":
+    """A name's addresses, or the lookup that is under way for them."""
+    global _lookups
+    with _names_lock:
+        good = _found.get(where)
+        if good and good[0] > time.monotonic():
+            return good[1]
+        if where not in _asked:
+            if _lookups is None:
+                _lookups = ThreadPoolExecutor(NAMES, "names")
+            # (it can't end before it is in there: it takes the lock)
+            _asked[where] = _lookups.submit(_look_up, where)
+        return _asked[where]
 
 
 class _Names(netutil.Resolver):
     """An IP address is one at once. (Tornado asks the loop's own threads
     even for that: with those busy, every printer was lost together.) Names
-    are looked up in a few threads of their own."""
+    are looked up in threads of their own, each once for all who ask: a
+    switched-off printer's can take half a minute not to be found. limit:
+    the seconds Tornado waits."""
+
+    def initialize(self, limit: float = 0.) -> None:    # type: ignore
+        self.limit = limit
 
     async def resolve(self, host: str, port: int,       # type: ignore
                       family: Any = socket.AF_UNSPEC) -> List[Any]:
-        global _lookups
         host = host.replace("%25", "%")     # (fe80::1%25eth0, in a URL)
         try:
             found = socket.getaddrinfo(
                 host, port, family, socket.SOCK_STREAM, 0,
                 socket.AI_NUMERICHOST)
         except socket.gaierror:
-            if _lookups is None:
-                _lookups = ThreadPoolExecutor(NAMES, "names")
-            found = await asyncio.get_event_loop().run_in_executor(
-                _lookups, socket.getaddrinfo, host, port, family,
-                socket.SOCK_STREAM)
+            found = await self._by_name((host, port, int(family)))
         return [(x[0], x[4]) for x in found]
+
+    async def _by_name(self, where: _Where) -> List[Any]:
+        start = time.monotonic()
+        got = _known(where)
+        if isinstance(got, list):
+            return got
+        loop = asyncio.get_event_loop()
+        there = asyncio.Event()
+
+        def tell(_f: Any) -> None:
+            with contextlib.suppress(RuntimeError):     # (a loop that ended)
+                loop.call_soon_threadsafe(there.set)
+        got.add_done_callback(tell)
+        # (given up alone: the lookup goes on for the others)
+        await there.wait()
+        try:
+            return got.result()
+        except Exception:
+            if self.limit and time.monotonic() > start + self.limit - .05:
+                # Nobody waits any more. (Tornado writes an error that
+                # comes now to the log, with its traceback)
+                await asyncio.sleep(.1)
+                return []
+            raise
 
 
 class _Unix(netutil.Resolver):
@@ -627,7 +705,7 @@ class _TCP(tcpclient.TCPClient):
     later: a scan of a network left a thousand open.)"""
 
     def __init__(self, limit: float, unix: str = "") -> None:
-        super().__init__(resolver=_Unix(path=unix) if unix else _Names())
+        super().__init__(resolver=_Unix(path=unix) if unix else _Names(limit=limit))
         self.limit = limit
         self._tls: Any = None
         self._host = ""
