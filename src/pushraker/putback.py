@@ -68,22 +68,33 @@ HUNG = "srv.upd.why.hung"
 RESTART = 20.
 
 
-def _parts(folder):
+def _parts(folder, packages=(PACKAGE,)):
     """The package and what pip knows about it, in a folder."""
-    return [n for n in sorted(os.listdir(folder)) if n == PACKAGE or (
-        n.startswith(PACKAGE + "-") and n.endswith(".dist-info"))]
+    return [n for n in sorted(os.listdir(folder)) if any(n == p or (
+        n.startswith(p + "-") and n.endswith(".dist-info"))
+        for p in packages)]
 
 
-def _cut_off(folder):
+def _cut_off(folder, packages=(PACKAGE,)):
     """What a pip that was cut off had moved aside to delete."""
     return [n for n in sorted(os.listdir(folder))
-            if n.startswith("~" + PACKAGE[1:])]
+            if any(n.startswith("~" + p[1:]) for p in packages)]
 
 
-def _files(folder):
+def _packages(kept):
+    """What a copy is of: Pushraker, and standalone the packages that are
+    updated with it (keep: also)."""
+    try:
+        with open(os.path.join(kept, "also")) as f:
+            return (PACKAGE,) + tuple(f.read().split())
+    except (OSError, ValueError):
+        return (PACKAGE,)
+
+
+def _files(folder, packages=(PACKAGE,)):
     """Those parts' files, with their sizes."""
     out = {}
-    for part in _parts(folder):
+    for part in _parts(folder, packages):
         for top, _dirs, names in os.walk(os.path.join(folder, part)):
             for n in names:
                 if not n.endswith(".pyc"):
@@ -112,10 +123,10 @@ def _on_disk(folder):
         os.close(fd)
 
 
-def written(folder):
+def written(folder, packages=(PACKAGE,)):
     """The package's files in a folder are on the disk: after a power cut
     they are whole."""
-    for part in _parts(folder):
+    for part in _parts(folder, packages):
         for top, _dirs, names in os.walk(os.path.join(folder, part)):
             for n in names:
                 if not n.endswith(".pyc"):
@@ -141,10 +152,12 @@ def _link(source, dest):
             shutil.copy2(source, dest)
 
 
-def keep(site, version=""):
+def keep(site, version="", also=()):
     """The Pushraker in this site-packages folder kept, before an update to
     this version (on a printer; "": standalone, nobody but this process
-    puts it back). The copy's folder: whole, or not there."""
+    puts it back). also: other packages kept with it, standalone only: a
+    printer's are Moonraker's. The copy's folder: whole, or not there."""
+    packages = (PACKAGE,) + tuple(also)
     kept = os.path.join(site, FOLDER)
     discard(kept)
     part_way = kept + ".tmp"
@@ -152,10 +165,13 @@ def keep(site, version=""):
     try:
         # (made now: a full disk may have no room for a folder)
         os.makedirs(os.path.join(part_way, "away"))
-        for part in _parts(site):
+        for part in _parts(site, packages):
             shutil.copytree(os.path.join(site, part),
                             os.path.join(part_way, part),
                             copy_function=_link)
+        if also:
+            with open(os.path.join(part_way, "also"), "w") as f:
+                f.write(" ".join(also))
         if version:
             _link(os.path.join(part_way, PACKAGE, "putback.py"),
                   os.path.join(part_way, "putback.py"))
@@ -166,7 +182,7 @@ def keep(site, version=""):
                     f.flush()
                     os.fsync(f.fileno())
             _file_on_disk(os.path.join(part_way, "putback.py"))
-        written(part_way)
+        written(part_way, packages)
         os.rename(part_way, kept)
         _on_disk(site)
     except BaseException:
@@ -217,18 +233,19 @@ def put_back(kept, always=False):
     a power cut a file can have its size and not its contents). Only
     renames: it works on a full disk too, and one that is cut off goes on
     where it was the next time."""
-    site = os.path.dirname(kept)
+    site, packages = os.path.dirname(kept), _packages(kept)
     if word(kept) != "back":
         if not os.path.isfile(os.path.join(kept, PACKAGE, "__init__.py")):
             raise OSError("no version to put back in " + kept)
-        if not always and _files(site) == _files(kept):
+        if not always and _files(site, packages) == \
+                _files(kept, packages):
             discard(kept)
             return
         now_at(kept, "undo")
         away = os.path.join(kept, "away")
         if not os.path.isdir(away):
             os.makedirs(away)
-        for part in _parts(site) + _cut_off(site):
+        for part in _parts(site, packages) + _cut_off(site, packages):
             n = 0
             while os.path.exists(os.path.join(away, "%d-%s" % (n, part))):
                 n += 1
@@ -239,7 +256,7 @@ def put_back(kept, always=False):
     if not os.path.isdir(os.path.join(site, PACKAGE)) or \
             not os.path.isdir(os.path.join(kept, PACKAGE)):
         # (else one was installed by hand since)
-        for part in _parts(kept):
+        for part in _parts(kept, packages):
             os.rename(os.path.join(kept, part), os.path.join(site, part))
     _on_disk(site)
     discard(kept)

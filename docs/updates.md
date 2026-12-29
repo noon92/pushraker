@@ -34,8 +34,10 @@ the printer's web interface reconnects after about a minute. Your
 settings are kept.
 
 Standalone with pip, you can also update in a terminal: run
-`~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`, then
-restart Pushraker (as a service: `sudo systemctl restart pushraker`).
+`~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]" tornado`, then
+restart Pushraker (as a service: `sudo systemctl restart pushraker`). Tornado
+is the library that Pushraker's web page runs on: this command, and the button
+in Pushraker, bring its newest finished version too.
 
 <a id="new-versions"></a>
 

@@ -40,6 +40,7 @@ import urllib.parse
 import secrets
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -115,6 +116,8 @@ def connector(name: str = CONNECTOR) -> Any:
 log = logging.getLogger(__name__)
 
 PORT = 4665
+# The oldest Tornado standalone is made for (pyproject.toml)
+TORNADO = (6, 6, 2) if sys.version_info >= (3, 11) else (6, 5, 10)
 CONFIG = "standalone.json"     # Pushraker's own record (printers, password)
 # The settings a person edits by hand: the same name as on a printer
 HAND_CONF = "pushraker.conf"
@@ -1650,6 +1653,9 @@ class Host:
                     or request.content_length > OPEN_BODY):
             return web.json_response({"error": {
                 "message": i18n.t("srv.host.door.large")}}, status=413)
+        if OPEN.match(request.path) and not hook:
+            # (unpacked: 16 KB can be 16 MB)
+            request.limit(OPEN_BODY)
         if OPEN.match(request.path) or self.authorised(request):
             # (?lang=: from a page opened as ?klingon; its answer's texts
             # in it, i18n.asked)
@@ -4979,13 +4985,15 @@ class Host:
     @staticmethod
     async def _hook_body(request: web.Request) -> bytes:
         """What an incoming webhook sent. More than HOOK_BODY: _HookLarge,
-        unread when it says its size, else once that much has come."""
-        if (request.content_length or 0) > HOOK_BODY:
+        unread when it says its size, else once that much has come (as it is
+        unpacked). Without its key in the address, HOOK_KEYLESS_BODY."""
+        most = HOOK_BODY if request.query.get("key") else HOOK_KEYLESS_BODY
+        if (request.content_length or 0) > most:
             raise _HookLarge
         body = bytearray()
         async for part in request.content.iter_chunked(64 * 1024):
             body += part
-            if len(body) > HOOK_BODY:
+            if len(body) > most:
                 raise _HookLarge
         return bytes(body)
 
@@ -5067,8 +5075,9 @@ class Host:
             except _HookLarge:
                 p.component._hook_large(str(request.query.get("key") or ""))
                 return web.json_response({"error": {
-                    "message": f"over {HOOK_BODY // (1024 * 1024)} MB"}},
-                    status=413)
+                    "message": f"over {HOOK_BODY // (1024 * 1024)} MB"
+                    if request.query.get("key") else
+                    f"over {HOOK_KEYLESS_BODY // 1024} KB"}}, status=413)
             except Exception:
                 body = None
             if isinstance(body, dict):
@@ -5160,11 +5169,26 @@ def forget_password(data_dir: str) -> str:
     return "The password was removed. Start Pushraker again."
 
 
+def old_tornado() -> str:
+    """What to say of a Tornado older than TORNADO ("" when it isn't):
+    installed by hand, as pip brings the right one."""
+    import tornado
+    if tuple(tornado.version_info[:3]) >= TORNADO:
+        return ""
+    return (f"Tornado {tornado.version} is older than Pushraker needs "
+            f"({'.'.join(map(str, TORNADO))}): some connections may fail or "
+            f"never end. To update it: {sys.executable} -m pip install "
+            "--upgrade tornado")
+
+
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
     # glibc keeping less freed memory (resources.lean_malloc)
     resources.lean_malloc()
     hostlog.setup(data_dir)
+    old = old_tornado()
+    if old:
+        log.warning("[pushraker] %s", old)
     host = Host(data_dir, port)
     try:
         host.save()
@@ -5183,9 +5207,11 @@ def run(data_dir: str, port: Optional[int] = None,
         try:
             await host.site.start()
         except OSError as e:
-            if e.errno != errno.EADDRINUSE:
-                raise
             await host.runner.cleanup()
+            if e.errno != errno.EADDRINUSE:
+                raise SystemExit(
+                    f"Pushraker can't listen on {bind or 'any address'}, "
+                    f"port {host.conf['port']}: {e.strerror or e}")
             raise SystemExit(
                 f"Port {host.conf['port']} is in use. If Pushraker is running "
                 "already, open its page or stop it first. To start another "

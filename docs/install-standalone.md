@@ -119,6 +119,8 @@ python3 -m venv ~/pushraker-env && \
   computer restarts. To keep Pushraker running, do the steps in
   [Starting Pushraker with the computer](#starting-pushraker-with-the-computer).
 - Your settings are kept in the folder `~/pushraker-data`.
+- pip also installs the newest finished version of Tornado, the library that
+  Pushraker's web page runs on.
 - pip installs the newest finished version. To install a beta version, add
   `--pre` after `pip install`. If the last line answers "invalid choice:
   'standalone'", the newest finished version is older than version 0.5, the
@@ -208,7 +210,8 @@ Pushraker tells you about a new version.
 1. Run `docker pull ghcr.io/noon92/pushraker`, which downloads the new version.
    Write the name as it is at the end of your install command, for example
    `ghcr.io/noon92/pushraker:beta`. On a 32-bit system, run the `docker build`
-   command again instead.
+   command again instead. The downloaded image always has the newest finished
+   version of Tornado, the library that Pushraker's web page runs on.
 2. Run `docker rm -f pushraker`, which stops the old version and removes it.
    Your settings are kept.
 3. Run the same command as when you installed Pushraker, with any options you
@@ -222,8 +225,9 @@ If you installed version 0.5.0b3 or earlier with `docker build`, use the
 
 **With pip,** press **Update to** followed by the version number, under
 **Pushraker › About**. If the new version can't start, Pushraker goes back
-to the version you had. You can also run
-`~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`, then
+to the version you had. The update also installs the newest finished version
+of Tornado, the library that Pushraker's web page runs on. You can also run
+`~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]" tornado`, then
 restart Pushraker (as a service: `sudo systemctl restart pushraker`).
 
 **If the power went out during an update with pip and Pushraker no longer

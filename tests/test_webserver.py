@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -281,6 +282,371 @@ async def test_answers():
         await srv.close()
 
 
+class Kept(logging.Handler):
+    """What is logged meanwhile."""
+
+    def __enter__(self):
+        self.lines = []
+        self.setFormatter(logging.Formatter("%(name)s %(message)s"))
+        logging.getLogger().addHandler(self)
+        self.was = logging.getLogger().level
+        logging.getLogger().setLevel(logging.DEBUG)
+        logging.getLogger("tornado").setLevel(logging.DEBUG)
+        return self
+
+    def emit(self, record):
+        self.lines.append(self.format(record))
+
+    def __exit__(self, *a):
+        logging.getLogger().removeHandler(self)
+        logging.getLogger().setLevel(self.was)
+
+    @property
+    def text(self):
+        return "\n".join(self.lines)
+
+
+FORM = "Content-Type: application/x-www-form-urlencoded\r\n"
+GZIP = "Content-Encoding: gzip\r\n"
+
+
+async def test_open_paths():
+    print("What anybody may send without the password")
+    from pushraker.standalone import host as hm
+    with tempfile.TemporaryDirectory() as d:
+        host = hm.Host(d)
+        host.conf["password"] = hm.hash_password("pw")
+        host._printer = lambda request: P
+        seen = []
+
+        async def acted(request):
+            seen.append(request.get_args())
+            return {}
+
+        async def early():
+            pass
+        P = types.SimpleNamespace(
+            keep_name=lambda: None, component=types.SimpleNamespace(
+                _settings_early=early, _hook_for=lambda k: None,
+                _hook_large=lambda k: None),
+            shim=types.SimpleNamespace(endpoints={
+                "/server/pushraker/" + n: (["POST"], acted, {})
+                for n in ("hook", "mute_press")}))
+        srv = TestServer(host.app())
+        await srv.start_server()
+
+        async def post(path, body, more="", close=True):
+            t = time.monotonic()
+            got = await raw(srv.port, ask("POST", path, more, body, close),
+                            wait=20)
+            return (got or b"")[:12], time.monotonic() - t, got
+        try:
+            for what, body in (("empty fields", b"a&" * 8_000_000),
+                               ("fields", b"a=1&" * 4_000_000)):
+                got, took, _ = await post("/login", gzip.compress(body, 9),
+                                          FORM + GZIP)
+                check(f"/login: 16 MB of {what} packed into 16 KB: 413, at "
+                      "once", got == b"HTTP/1.1 413" and took < 1,
+                      (got, took))
+            got, _, all_ = await post("/login", b"a&" * 1500, FORM)
+            check("...3 KB with 1500 fields: 413", got == b"HTTP/1.1 413",
+                  all_)
+            size = "Content-Length: 4\r\n"
+            got = await raw(srv.port, ask("POST", "/login", FORM + size
+                                          + size) + b"a=1&")
+            check("its size said twice: 400", got.startswith(
+                b"HTTP/1.1 400 "), got)
+            got, _, all_ = await post(
+                "/login", b"password=x",
+                FORM.replace("\r\n", "; charset=zzz\r\n"))
+            check("a charset nobody has: a wrong password, no error",
+                  got == b"HTTP/1.1 401", all_)
+            got, _, all_ = await post(
+                "/login", b"--x\r\nContent-Disposition: form-data; "
+                b'name="a"\r\n\r\n1\r\n' * 240 + b"--x--\r\n",
+                "Content-Type: multipart/form-data; boundary=x\r\n")
+            check("a form of too many parts: refused", got in (
+                b"HTTP/1.1 400", b"HTTP/1.1 413"), all_)
+            J = "Content-Type: application/json\r\n"
+            big = gzip.compress(b'{"a": "' + b"x" * (8 << 20) + b'"}', 9)
+            for path in ("/p/x/server/pushraker/hook",
+                         "/p/x/server/pushraker/mute_press"):
+                got, took, all_ = await post(path, big, J + GZIP)
+                check(f"{path[-10:]}: 8 MB packed into 8 KB: 413, not done",
+                      got == b"HTTP/1.1 413" and not seen and took < 1,
+                      (got, seen, took))
+                r = await post(path, b'{"a": 1}', J)
+                check("...a small one is", seen == [{"a": 1}], (seen, r))
+                seen.clear()
+        finally:
+            await srv.close()
+
+
+async def test_letters():
+    print("Letters beyond Latin-1 in a request")
+    seen = []
+    app = an_app()
+
+    async def tell(request):
+        seen.append((request.headers["X-Name"], request.cookies))
+        return web.Response(text=request.headers["X-Name"])
+    app.router.add_get("/tell", tell)
+    srv = TestServer(app)
+    await srv.start_server()
+    try:
+        with Kept() as log:
+            name = "\u043f\u043e\u043a\u0430 \u20ac"
+            r = await ClientSession().get(srv.make_url("/tell"), headers={
+                "X-Name": name, "Cookie": f"other={name}; s=SECRET"})
+            check("in a header and another program's cookie: as they are",
+                  r.status == 200 and seen == [(name, {
+                      "other": name, "s": "SECRET"})]
+                  and await r.text() == name, (r.status, seen))
+            got = await raw(srv.port, b"GET /tell HTTP/1.1\r\nHost: x\r\n"
+                            b"Connection: close\r\nX-Name: a\xff\r\n\r\n")
+            check("one that is no letter at all: answered too",
+                  got.startswith(b"HTTP/1.1 200 "), got)
+            got = await raw(srv.port, ask("GET", "/%ED%A0%80\xff?a=%ff"))
+            check("...in an address: 404, and its line is in the log",
+                  got.startswith(b"HTTP/1.1 404 ") and any(
+                      "pushraker.access" in x and " 404 " in x
+                      for x in log.lines), log.lines)
+            for bad in (b"Cookie: s=SECRET\0\r\n", b"SECRET\r\n",
+                        b"Content-Length: SECRET\r\n",
+                        b"Content-Length: 1\r\nTransfer-Encoding: SECRET"
+                        b"\r\n", b"SEC RET: SECRET\r\n"):
+                got = await raw(srv.port, b"GET /hi HTTP/1.1\r\nHost: x\r\n"
+                                + bad + b"\r\n")
+                check(f"malformed ({bad[:14]!r}): refused",
+                      (got or b"").startswith(b"HTTP/1.1 400 "), got)
+        check("none of it is logged", "SECRET" not in log.text
+              and "Malformed" in log.text, log.text)
+    finally:
+        await srv.close()
+
+
+async def test_half_a_request():
+    print("A request that is refused is never acted on")
+    done = []
+    app = an_app(client_max_size=1000)
+
+    async def careless(request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        done.append(body)
+        return web.Response(text="done")
+
+    async def strict(request):
+        return web.json_response(await request.json())
+    app.router.add_post("/careless", careless)
+    app.router.add_delete("/careless", careless)
+    app.router.add_post("/strict", strict)
+    srv = TestServer(app)
+    await srv.start_server()
+    chunked = "Transfer-Encoding: chunked\r\n"
+    whole = gzip.compress(b'{"a": 1}')
+    try:
+        with limits(BODY_QUIET=.3), Kept() as log:
+            for what, data, status in (
+                    ("two sizes", ask("POST", "/careless", chunked
+                                      + "Content-Length: 2\r\n")
+                     + b"2\r\n{}\r\n0\r\n\r\n", b"400"),
+                    ("another kind", ask("DELETE", "/careless",
+                                         "Transfer-Encoding: gzip, chunked"
+                                         "\r\n") + b"0\r\n\r\n", b"400"),
+                    ("two hosts", ask("POST", "/careless", "Host: y\r\n",
+                                      b"{}"), b"400"),
+                    ("no size in a piece", ask("POST", "/careless", chunked)
+                     + b"zz\r\n{}\r\n", b"400"),
+                    ("too large", ask("POST", "/careless",
+                                      body=b"x" * 2000), b"413"),
+                    ("too large in pieces", ask("POST", "/careless", chunked)
+                     + b"800\r\n" + b"x" * 2048 + b"\r\n0\r\n\r\n", b"413"),
+                    ("too slow", ask("POST", "/careless",
+                                     "Content-Length: 9\r\n") + b"{}",
+                     b"408"),
+                    ("not gzip", ask("POST", "/careless", GZIP, b"abcde"),
+                     b""),
+                    *([("a gzip without its end", ask(
+                        "POST", "/careless", GZIP, whole[:-9]), b"")]
+                      # (older ones don't notice: whole to them)
+                      if tornado.version_info >= (6, 6) else [])):
+                got = await raw(srv.port, data)
+                check(f"{what}: {status.decode() or 'closed'}, not acted on",
+                      got is not None and not done
+                      and (got[9:12] == status or not status
+                           and b"200" not in got), (got, done))
+                done.clear()
+            r, w = await asyncio.open_connection("127.0.0.1", srv.port)
+            w.write(ask("POST", "/careless", "Content-Length: 9\r\n") + b"{")
+            await w.drain()
+            w.close()
+            await asyncio.sleep(.1)
+            check("cut off: not acted on", not done, done)
+            got = await raw(srv.port, ask("POST", "/careless", body=b"{no"))
+            check("whole, but no JSON: the handler decides", done == [None],
+                  (got, done))
+            got = await raw(srv.port, ask("POST", "/strict", body=b"{no"))
+            check("...and where it doesn't: 400, in JSON",
+                  got.startswith(b"HTTP/1.1 400 ") and json.loads(
+                      got.split(b"\r\n\r\n")[1])["error"]["message"], got)
+        check("no error of ours in the log", "Traceback" not in log.text,
+              log.text[-1500:])
+    finally:
+        await srv.close()
+
+
+async def test_broken_answers():
+    print("Handlers that fail")
+    app = web.Application()
+
+    async def midway(request):
+        r = web.StreamResponse(headers={"Content-Type": "video/mp4"})
+        await r.prepare(request)
+        await r.write(b"part")
+        raise RuntimeError("the camera")
+
+    async def lost(_request):
+        raise ConnectionRefusedError("the printer")
+
+    async def late(_request):
+        raise asyncio.TimeoutError
+
+    async def pieces(request):
+        r = web.StreamResponse(headers={"Content-Type": "x/y"})
+        await r.prepare(request)
+        for _ in range(3):
+            await r.write(b"abc")
+        return r
+    for h in (midway, lost, late, pieces):
+        app.router.add_get("/" + h.__name__, h)
+    srv = TestServer(app)
+    await srv.start_server()
+    try:
+        with Kept() as log:
+            got = await raw(srv.port, ask("GET", "/midway", close=False))
+            check("partway through an answer: cut off, no second one in it",
+                  got is not None and got.count(b"HTTP/1.1") == 1
+                  and got.endswith(b"part\r\n"), got)
+            check("...and logged", "the camera" in log.text)
+            got = await raw(srv.port, ask("GET", "/lost"))
+            check("the printer's connection refused: 500, not nothing",
+                  got.startswith(b"HTTP/1.1 500 "), got)
+            got = await raw(srv.port, ask("GET", "/late"))
+            check("no answer in time: 504", got.startswith(
+                b"HTTP/1.1 504 "), got)
+            log.lines.clear()
+            got = await raw(srv.port, ask("HEAD", "/pieces", close=False)
+                            + ask("GET", "/pieces"))
+            check("HEAD on a stream: its headers, then the next request",
+                  got.count(b"HTTP/1.1 200 ") == 2 and got.count(b"abc") == 3
+                  and "Traceback" not in log.text, (got, log.text))
+    finally:
+        await srv.close()
+
+
+async def test_many_connections():
+    print("More connections than there is room for")
+    srv = TestServer(an_app())
+    await srv.start_server()
+    srv.runner.most = 5
+    opened = []
+    try:
+        for _ in range(12):
+            opened.append(await asyncio.open_connection("127.0.0.1",
+                                                        srv.port))
+            await asyncio.sleep(.02)
+        check("no more than there may be", len(srv.runner._at) <= 6,
+              len(srv.runner._at))
+        got = await raw(srv.port, ask("GET", "/hi"))
+        check("...and a new one is still answered",
+              (got or b"").endswith(b"hi"), got)
+        check("the ones waiting longest went", await asyncio.wait_for(
+            opened[0][0].read(), 2) == b"")
+    finally:
+        for _r, w in opened:
+            w.close()
+        await srv.close()
+    # No descriptor at all: a site whose accept() always fails
+    srv = TestServer(an_app())
+    await srv.start_server()
+    site = srv.runner.sites[0]
+    tries = [0]
+
+    class Full:
+        def fileno(self):
+            return real.fileno()
+
+        def accept(self):
+            tries[0] += 1
+            raise OSError(24, "Too many open files")
+
+        def close(self):
+            real.close()
+    real = site._listening[0]
+    from tornado.ioloop import IOLoop
+    IOLoop.current().remove_handler(real)
+    full = Full()
+    site._listening = [full]
+    IOLoop.current().add_handler(full, site._accept, IOLoop.READ)
+    with Kept() as log, limits(NO_ROOM_WAIT=.2):
+        w = (await asyncio.open_connection("127.0.0.1", srv.port))[1]
+        await asyncio.sleep(1.)
+        said = [x for x in log.lines if "No new connections" in x]
+        check("no descriptor left: tried again now and then, said once",
+              2 <= tries[0] <= 7 and len(said) == 1, (tries, log.lines))
+        site._listening = [real]
+        site._paused.clear()
+        IOLoop.current().add_handler(real, site._accept, IOLoop.READ)
+        await asyncio.sleep(.3)
+        got = await raw(srv.port, ask("GET", "/hi"))
+        check("...and taken again once there is one",
+              (got or b"").endswith(b"hi"), got)
+        w.close()
+    await srv.close()
+    check("half of the descriptors at most", 16 <= webserver.connections_max()
+          <= 512, webserver.connections_max())
+
+
+async def test_nowhere_to_listen():
+    print("An address that can't be had")
+    runner = web.AppRunner(an_app())
+    was, webserver.netutil.bind_sockets = webserver.netutil.bind_sockets, \
+        lambda *a: []
+    try:
+        await web.TCPSite(runner, "::1", 0).start()
+        e = None
+    except OSError as x:
+        e = x
+    finally:
+        webserver.netutil.bind_sockets = was
+    check("none of them: an error that says so", e and e.strerror, e)
+
+
+async def test_stuck_reader():
+    print("Stopped while somebody doesn't read")
+    app = web.Application()
+
+    async def big(_request):
+        return web.Response(body=b"x" * (30 << 20))
+    app.router.add_get("/big", big)
+    runner = web.AppRunner(app, stopping=.5)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    w = (await asyncio.open_connection("127.0.0.1", site.port, limit=1))[1]
+    w.write(ask("GET", "/big"))
+    await asyncio.sleep(.3)
+    t = time.monotonic()
+    await asyncio.wait_for(runner.cleanup(), 10)
+    check("it ends after its time", time.monotonic() - t < 3)
+    w.close()
+    check("...which is less than the 10 seconds Docker gives",
+          webserver.STOPPING < 9)
+
+
 async def test_file():
     print("A file, and a download that goes on where it was broken off")
     data = os.urandom(700_000)
@@ -498,6 +864,32 @@ async def test_socket_letters():
           b"\r\nSec-WebSocket-Key: " in head
           and b"\r\nSec-WebSocket-Version: 13\r\n" in head, head)
     srv.close()
+
+
+def test_requirement():
+    """pyproject.toml and what the start says of an older one."""
+    print("The oldest Tornado")
+    import re
+    from pushraker.standalone import host as hm
+    with open(os.path.join(HERE, "..", "pyproject.toml"),
+              encoding="utf-8") as f:
+        asked = re.findall(r'"tornado>=([\d.]+); python_version '
+                           r"(>=|<) '3\.11'\"", f.read())
+    check("the same in both places, with no upper limit", dict(
+        (b, a) for a, b in asked)[">=" if sys.version_info >= (3, 11)
+                                  else "<"] == ".".join(
+        map(str, hm.TORNADO)) and len(asked) == 2, (asked, hm.TORNADO))
+    was = tornado.version_info, tornado.version
+    try:
+        tornado.version_info, tornado.version = (6, 4, 2, 0), "6.4.2"
+        said = hm.old_tornado()
+        check("an older one: one line that says which, and what to do",
+              "6.4.2" in said and "pip install" in said
+              and "\n" not in said, said)
+        tornado.version_info = hm.TORNADO + (0,)
+        check("one that is new enough: nothing", hm.old_tornado() == "")
+    finally:
+        tornado.version_info, tornado.version = was
 
 
 def test_earlier():

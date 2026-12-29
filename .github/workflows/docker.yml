@@ -8,6 +8,14 @@ name: docker
 # Run workflow) for a release that is already out. A push that changes how the
 # image is made builds and tries it, and publishes nothing.
 #
+# Once a day it looks whether there is a newer Tornado (the library behind
+# Pushraker's web page) than the one in the images that "latest" and "beta"
+# lead to. If so, those releases' tests that use Tornado run with it
+# (tests/with_tornado.txt), and they are built again as they are, tried, and
+# published under the names they have. If not, or in somebody's fork, nothing
+# happens. A test that fails publishes nothing, and the run is red: GitHub
+# writes to the owner.
+#
 # The first time: the package is private until its owner makes it public
 # (GitHub > Packages > pushraker > Package settings > Change visibility).
 on:
@@ -30,32 +38,132 @@ on:
       - .github/workflows/docker.yml
       - tests/docker_image.sh
       - tools/newer_version.py
+      - tools/newer_tornado.py
+  schedule:
+    - cron: "37 3 * * *"
 permissions:
   contents: read
 
 env:
   IMAGE: ghcr.io/noon92/pushraker
+  # Which Tornado an image has: read without downloading it
+  HAS: io.github.noon92.pushraker.tornado
 
 jobs:
-  # Each kind of computer on one of its own kind (nothing emulated)
-  image:
-    strategy:
-      matrix:
-        include:
-          - {arch: amd64, on: ubuntu-24.04}
-          - {arch: arm64, on: ubuntu-24.04-arm}
-    runs-on: ${{ matrix.on }}
+  # The releases to build: the one asked for, or those with an older Tornado
+  # ("": a push, this commit)
+  which:
+    if: github.event_name != 'schedule' || github.repository == 'noon92/pushraker'
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write
+      packages: read
+    outputs:
+      tags: ${{ steps.which.outputs.tags }}
+      # (only once a day: the newer one, and the image's Python)
+      tornado: ${{ steps.which.outputs.tornado }}
+      python: ${{ steps.which.outputs.python }}
     env:
       TAG: ${{ inputs.tag }}
-      ARCH: ${{ matrix.arch }}
+      DAILY: ${{ github.event_name == 'schedule' && !inputs.tag }}
+      TOKEN: ${{ github.token }}
+    steps:
+      # Pinned to the commit the tag had when this was written
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: env.DAILY == 'true'
+        with:
+          path: .now
+          persist-credentials: false
+      - name: Which releases
+        id: which
+        run: |
+          if [ "$DAILY" != true ]; then
+            [[ "$TAG" =~ ^(v[0-9]+(\.[0-9]+)+((a|b|rc)[0-9]+)?)?$ ]] || {
+              echo "::error::$TAG isn't a release's tag"; exit 1; }
+            echo "tags=[\"$TAG\"]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          set -o pipefail
+          images=()
+          for name in latest beta; do
+            has=$(docker buildx imagetools inspect "$IMAGE:$name" --format \
+              '{{range .Image}}{{index .Config.Labels "org.opencontainers.image.version"}}={{index .Config.Labels "'"$HAS"'"}}{{println}}{{end}}' \
+              2>error.txt | sort -u) || {
+                grep -qi "not found\|manifest unknown" error.txt || {
+                  cat error.txt; exit 1; }
+                continue        # (no such name yet)
+              }
+            # (a line for each kind of computer, one when both are the same)
+            for x in $has; do images+=("$x"); done
+          done
+          docker logout ghcr.io
+          python=$(sed -n 's/^FROM python:\([0-9.]*\).*/\1/p' .now/Dockerfile)
+          found=$(python3 .now/tools/newer_tornado.py "$python" "${images[@]}")
+          echo "$found"
+          printf '%s\npython=%s\n' "$found" "$python" >> "$GITHUB_OUTPUT"
+
+  # Each of those releases with the newer Tornado: its tests that use it
+  tests:
+    needs: which
+    if: needs.which.outputs.tornado && needs.which.outputs.tags != '[]'
+    strategy:
+      matrix:
+        tag: ${{ fromJSON(needs.which.outputs.tags) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      TORNADO: ${{ needs.which.outputs.tornado }}
     steps:
       # Pinned to the commit the tag had when this was written
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
-          ref: ${{ inputs.tag || github.sha }}
+          ref: ${{ matrix.tag }}
+          persist-credentials: false
+      # (which tests is this file's version's to say)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          path: .now
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: ${{ needs.which.outputs.python }}
+      - run: pip install -e ".[standalone]" paho-mqtt "tornado==$TORNADO"
+      - name: Tests that use Tornado
+        run: |
+          names=()
+          for name in $(grep -v '^#' .now/tests/with_tornado.txt); do
+            if [ -f "tests/test_$name.py" ]; then names+=("$name"); fi
+          done
+          python tests/run.py -j 4 --fail-log "${names[@]:?}"
+
+  # Each kind of computer on one of its own kind (nothing emulated)
+  image:
+    needs: [which, tests]
+    # (tests: skipped where nothing newer is to be tried, passed otherwise)
+    if: >-
+      !cancelled() && needs.which.result == 'success' &&
+      needs.which.outputs.tags != '[]' &&
+      (needs.tests.result == 'success' ||
+      (needs.tests.result == 'skipped' && !needs.which.outputs.tornado))
+    strategy:
+      matrix:
+        tag: ${{ fromJSON(needs.which.outputs.tags) }}
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ matrix.tag }}
+      ARCH: ${{ matrix.arch }}
+      TRIED: ${{ needs.which.outputs.tornado }}
+    steps:
+      # Pinned to the commit the tag had when this was written
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ matrix.tag || github.sha }}
           persist-credentials: false
       # (how it is tried is this file's version's: a release from before it
       # has no such test)
@@ -64,25 +172,33 @@ jobs:
           path: .now
           persist-credentials: false
       - name: Only a release's tag
-        if: inputs.tag
+        if: matrix.tag
         run: |
           [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+((a|b|rc)[0-9]+)?$ ]] || {
             echo "::error::$TAG isn't a release's tag"; exit 1; }
       - name: Build it
         run: |
           v="${TAG#v}"
-          docker build --pull -t "$IMAGE:${v:-test}-$ARCH" \
+          docker build --pull --no-cache -t "$IMAGE:${v:-test}-$ARCH" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.description=Notifications from your 3D printers" \
             --label "org.opencontainers.image.licenses=GPL-3.0-or-later" \
             --label "org.opencontainers.image.version=${v:-test}" .
+          # What pip put in it, as a label
+          has=$(docker run --rm --entrypoint python "$IMAGE:${v:-test}-$ARCH" \
+            -c 'import tornado; print(tornado.version)')
+          echo "Tornado $has"
+          [ -z "$TRIED" ] || [ "$has" = "$TRIED" ] || {
+            echo "::error::The tests ran with Tornado $TRIED"; exit 1; }
+          echo "FROM $IMAGE:${v:-test}-$ARCH" | docker build \
+            -t "$IMAGE:${v:-test}-$ARCH" --label "$HAS=$has" -
       - name: Try it
         run: |
           v="${TAG#v}"
           sh .now/tests/docker_image.sh "$IMAGE:${v:-test}-$ARCH" \
             "$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
       - name: Upload it
-        if: inputs.tag
+        if: matrix.tag
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -92,16 +208,22 @@ jobs:
 
   # Both under one name: a computer takes the one for its kind
   together:
-    needs: image
-    if: inputs.tag
+    needs: [which, image]
+    if: >-
+      !cancelled() && needs.image.result == 'success' &&
+      needs.which.outputs.tags != '[""]'
     # (one release after the other)
     concurrency: docker-names
+    strategy:
+      max-parallel: 1
+      matrix:
+        tag: ${{ fromJSON(needs.which.outputs.tags) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ matrix.tag }}
       TOKEN: ${{ github.token }}
     steps:
       # Pinned to the commit the tag had when this was written

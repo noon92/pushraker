@@ -37,7 +37,8 @@ import subprocess
 import sys
 import time
 import urllib.request
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
+from typing import (Any, Awaitable, Callable, Dict, List, Optional, Sequence,
+                    Set, Tuple)
 
 from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
                versions)
@@ -472,15 +473,16 @@ def status(latest_version: str = "", error: str = "",
 _kept: Tuple[str, str] = ("", "")
 
 
-def _keep(version: str = "") -> str:
+def _keep(version: str = "", also: Sequence[str] = ()) -> str:
     """This version kept beside itself ("": nothing of pip's to keep, or
     a folder only another user can write to, where pip puts the new one
     elsewhere). version: the update's, where Moonraker's file for Pushraker
-    puts this one back (_moonrakers_file)."""
+    puts this one back (_moonrakers_file). also: the packages kept with
+    it."""
     if method() != "pip":
         return ""
     try:
-        return putback.keep(os.path.dirname(package_dir()), version)
+        return putback.keep(os.path.dirname(package_dir()), version, also)
     except PermissionError:
         return ""
 
@@ -579,7 +581,11 @@ def _pip(version: str, standalone: bool = False) -> None:
     # On a printer Moonraker's file for Pushraker puts this version back,
     # whatever happens from here on (putback.load)
     guarded = not standalone and _moonrakers_file()
-    kept, done = _keep(version if guarded else ""), False
+    # Standalone's Tornado comes up to the newest with it, and goes back with
+    # it. On a printer it is Moonraker's: never touched
+    also = ALSO if standalone else ()
+    was = [f"{p}=={v}" for p, v in ((p, _installed(p)) for p in also) if v]
+    kept, done = _keep(version if guarded else "", also), False
     guarded = guarded and bool(kept)
     held = putback.hold(kept) if guarded else None
     # (with what standalone needs: a version can need more than the one
@@ -588,7 +594,7 @@ def _pip(version: str, standalone: bool = False) -> None:
     try:
         if guarded:
             _keep_tried(version)
-        _pip_run(version, extra, held)
+        _pip_run(version, extra, held, also)
         done = True
         _loads(standalone)
         if guarded:
@@ -600,7 +606,7 @@ def _pip(version: str, standalone: bool = False) -> None:
         elif done and method() == "pip":
             # (it went into this user's own folder, over the shared one)
             try:
-                _pip_run(__version__, extra)
+                _pip_run(__version__, extra, also=was)
             except _Refused as no:
                 log.warning("[pushraker] %s not put back: %s", __version__,
                             no.args[1])
@@ -617,8 +623,22 @@ def _pip(version: str, standalone: bool = False) -> None:
         putback.discard(kept)
 
 
-def _pip_run(version: str, extra: str, held: Any = None) -> None:
-    """held: the copy's lock (putback.hold), which pip has too, with its
+ALSO = ("tornado",)
+
+
+def _installed(package: str) -> str:
+    """The version of a package that is installed ("": none)."""
+    from importlib import metadata
+    try:
+        return metadata.version(package)
+    except metadata.PackageNotFoundError:
+        return ""
+
+
+def _pip_run(version: str, extra: str, held: Any = None,
+             also: Sequence[str] = ()) -> None:
+    """also: other packages brought to the newest finished version (pip by
+    itself only updates what has to be), or to the one named. held: the copy's lock (putback.hold), which pip has too, with its
     process number in it: a start after Moonraker was killed ends a pip
     that is still at work."""
     how: Dict[str, Any] = dict(**lowprio.started())
@@ -630,7 +650,8 @@ def _pip_run(version: str, extra: str, held: Any = None) -> None:
                    pass_fds=(held.fileno(),))
     r = subprocess.run(
         [sys.executable, "-m", "pip", "install", "--upgrade",
-         "--disable-pip-version-check", f"pushraker{extra}=={version}"],
+         "--disable-pip-version-check", f"pushraker{extra}=={version}",
+         *also],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         universal_newlines=True, timeout=900, **how)
     if r.returncode != 0:

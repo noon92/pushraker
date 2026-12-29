@@ -18,17 +18,30 @@ as soon as the headers are in, so that who sends it is checked first, and
 the body is read when it asks for it, a piece at a time: the sender waits
 meanwhile. The limits:
 
+  connections                  connections_max(); then the one that has been
+                               without a request longest goes
   the headers of a request     HEADERS_MAX, within IDLE seconds
   a connection without one     closed after IDLE seconds
-  a body                       Application's client_max_size; nothing more
-                               of it for BODY_QUIET seconds: closed
+  a body                       Application's client_max_size, or less for one
+                               request (Request.limit), as it is unpacked;
+                               nothing more of it for BODY_QUIET seconds:
+                               closed
+  arguments, a form's fields   FIELDS_MAX
+
+A request whose size isn't clear (two sizes, two kinds), or that names no
+host or two, is refused before a handler sees it. A body that is cut off, too
+large or too slow ends its handler (BodyRefused), whatever the handler
+catches: it never acts on half a request.
 """
 
 from __future__ import annotations
 
 import asyncio
+import codecs
 import collections
+import collections.abc
 import email.utils
+import errno
 import http
 import http.cookies
 import inspect
@@ -39,10 +52,12 @@ import re
 import socket
 import time
 import urllib.parse
-from typing import (Any, AsyncIterator, Callable, Deque, Dict, List, Mapping,
-                    Optional, Set, Tuple)
+import zlib
+from typing import (Any, AsyncIterator, Callable, Deque, Dict, Iterator, List,
+                    Mapping, Optional, Set, Tuple)
 
-from tornado import httpserver, httputil, netutil
+from tornado import httpserver, httputil, iostream, netutil
+from tornado.ioloop import IOLoop
 
 from .. import lowprio
 
@@ -57,8 +72,14 @@ BODY_QUIET = 60.
 # thrown away once the answer is out. Closed at once, the sender would see a
 # broken connection in place of the answer
 LINGER = 10.
-# Stopping: how long the requests under way may take to end
-STOPPING = 60.
+# Stopping: how long the requests under way may take to end (Docker kills
+# Pushraker after 10 seconds, and the printers are let go after this)
+STOPPING = 7.
+FIELDS_MAX = 1000
+# No descriptor left for another connection: so long none is taken, and how
+# often that is said
+NO_ROOM_WAIT = 1.
+NO_ROOM_SAID = 60.
 PIECE = 64 * 1024
 FILE_PIECE = 256 * 1024
 _NONE = (204, 304)          # (answers that never have a body)
@@ -66,15 +87,69 @@ _NONE = (204, 304)          # (answers that never have a body)
 
 # ---- requests -------------------------------------------------------------
 
-class RequestHeaders(httputil.HTTPHeaders):
-    def getall(self, name: str, default: Any = ()) -> List[str]:
-        return self.get_list(name) or list(default)
+class _NoValues(logging.Filter):
+    """What Tornado says of a malformed request, without the header or line
+    it is about: that can be a session's cookie or a key."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and any(
+                isinstance(a, httputil.HTTPInputError) for a in record.args):
+            record.args = tuple(
+                re.split(r"[:'\"]", str(a))[0].strip() if isinstance(
+                    a, httputil.HTTPInputError) else a for a in record.args)
+        e = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
+        while e is not None:
+            if isinstance(e, (httputil.HTTPInputError, zlib.error)) or \
+                    isinstance(e, ValueError) and re.search(
+                        "header|decompress", str(e)):
+                record.msg, record.args = "Malformed HTTP message (%s)", (
+                    type(e).__name__,)
+                record.exc_info = record.exc_text = None
+                break
+            e = e.__cause__ or e.__context__
+        return True
+
+
+for _name in ("tornado.general", "tornado.application"):
+    logging.getLogger(_name).addFilter(_NoValues())
 
 
 def _text(raw: str) -> str:
-    """A header or an address as UTF-8 (Tornado reads both as Latin-1)."""
+    """A header or an address as UTF-8 (Tornado reads both as Latin-1). What
+    isn't UTF-8 either becomes \ufffd: it can be shown and logged."""
     return raw if raw.isascii() else \
-        raw.encode("latin-1").decode("utf-8", "surrogateescape")
+        raw.encode("latin-1", "replace").decode("utf-8", "replace")
+
+
+class RequestHeaders(collections.abc.Mapping):
+    """A request's headers, by name in any case, as UTF-8. Kept as Tornado
+    has them: it takes no letter beyond Latin-1 in its own."""
+
+    def __init__(self, raw: httputil.HTTPHeaders) -> None:
+        self._raw = raw
+
+    def __getitem__(self, name: str) -> str:
+        return _text(self._raw[name])
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._raw)
+
+    def __len__(self) -> int:
+        return len(self._raw)
+
+    def getall(self, name: str, default: Any = ()) -> List[str]:
+        return [_text(v) for v in self._raw.get_list(name)] or list(default)
+
+
+class BodyRefused(BaseException):
+    """A request's body can't be had: cut off, malformed (answer None:
+    nobody is there to answer), too large or too slow. Not an Exception: a
+    handler that goes on without a body it can't read ("except Exception")
+    doesn't go on without half of one."""
+
+    def __init__(self, answer: Any = None) -> None:
+        super().__init__()
+        self.answer = answer
 
 
 class Body:
@@ -87,6 +162,8 @@ class Body:
         self.ended = asyncio.Event()    # (all of it, or the connection)
         self.whole = False
         self._dropped = False
+        self.limit: Optional[int] = None    # (Request.limit)
+        self._size = 0
 
     def feed(self, piece: bytes) -> Optional[asyncio.Future]:
         """A piece came. What this returns, Tornado waits for before it
@@ -99,6 +176,8 @@ class Body:
         return self._room
 
     def end(self, whole: bool) -> None:
+        if self.ended.is_set():
+            return
         self.whole = whole
         self.ended.set()
         self._came.set()
@@ -117,18 +196,21 @@ class Body:
         while True:
             while self._pieces:
                 piece = self._pieces.popleft()
+                self._size += len(piece)
+                if self.limit is not None and self._size > self.limit:
+                    raise BodyRefused(HTTPRequestEntityTooLarge(self.limit))
                 self._more()
                 for i in range(0, len(piece), n):
                     yield piece[i:i + n]
             if self.ended.is_set():
                 if not self.whole:
-                    raise ConnectionResetError("the sender is gone")
+                    raise BodyRefused()
                 return
             self._came.clear()
             try:
                 await asyncio.wait_for(self._came.wait(), BODY_QUIET)
             except asyncio.TimeoutError:
-                raise HTTPRequestTimeout() from None
+                raise BodyRefused(HTTPRequestTimeout()) from None
 
 
 class Request:
@@ -142,9 +224,7 @@ class Request:
         self.method = method
         self.version = version
         self.raw_path = _text(target)
-        self.headers = RequestHeaders()
-        for name, value in headers.get_all():
-            self.headers.add(name, _text(value))
+        self.headers = RequestHeaders(headers)
         at = self.raw_path
         if not at.startswith("/"):
             # (as a proxy is asked: http://name/path)
@@ -155,15 +235,39 @@ class Request:
         self.path = "/" + "/".join(self.parts)
         # (of an argument given twice, the first)
         self.query: Dict[str, str] = {}
-        for k, v in urllib.parse.parse_qsl(self.query_string,
-                                           keep_blank_values=True):
-            self.query.setdefault(k, v)
+        self.odd = self._odd()
+        if not self.odd:
+            for k, v in _fields(self.query_string):
+                self.query.setdefault(k, v)
         self.match_info: Dict[str, str] = {}
         self.content = Body()
         self._read: Optional[bytes] = None
+        # The answer whose headers are out
+        self.answered: Optional[StreamResponse] = None
         address = getattr(conn.context, "address", None)
         self.remote: Optional[str] = str(address[0]) if isinstance(
             address, tuple) and address else None
+
+    def _odd(self) -> str:
+        """Why it is refused without looking further ("" when it isn't)."""
+        hosts = self.headers.getall("Host")
+        if len(hosts) > 1 or not hosts and self.version == "HTTP/1.1":
+            # (what the page was opened by has to be known: door.py)
+            return "Missing 'Host' header in request." if not hosts else \
+                "Duplicate 'Host' header in request."
+        sizes = self.headers.getall("Content-Length")
+        kinds = self.headers.getall("Transfer-Encoding")
+        if len(sizes) > 1 or len(kinds) > 1 or sizes and kinds or \
+                sizes and not re.fullmatch("[0-9]+", sizes[0]) or \
+                kinds and kinds[0].strip().lower() != "chunked":
+            return "The request's size isn't clear."
+        if self.query_string.count("&") >= FIELDS_MAX:
+            return "Too many arguments."
+        return ""
+
+    def limit(self, most: int) -> None:
+        """No more than this of its body, unpacked: 413 while it is read."""
+        self.content.limit = most
 
     @property
     def host(self) -> str:
@@ -175,15 +279,17 @@ class Request:
 
     @property
     def content_length(self) -> Optional[int]:
-        try:
-            return int(self.headers["Content-Length"])
-        except (KeyError, ValueError):
-            return None
+        """As the request says; None: it doesn't, or not in a way that is
+        clear."""
+        said = self.headers.getall("Content-Length")
+        return int(said[0]) if len(said) == 1 and re.fullmatch(
+            "[0-9]+", said[0]) else None
 
     @property
     def can_read_body(self) -> bool:
-        return bool(self.content_length) or \
-            "Transfer-Encoding" in self.headers
+        """Whether a body can come."""
+        return "Transfer-Encoding" in self.headers or \
+            "Content-Length" in self.headers and self.content_length != 0
 
     @property
     def content_type(self) -> str:
@@ -194,35 +300,58 @@ class Request:
     def charset(self) -> str:
         m = re.search(r";\s*charset=\"?([^\s\";]+)", self.headers.get(
             "Content-Type", ""), re.I)
-        return m.group(1) if m else "utf-8"
+        try:
+            name = codecs.lookup(m.group(1)).name if m else "utf-8"
+        except (LookupError, ValueError):
+            return "utf-8"
+        # (Python's own notations, some of them slow to read; no sender's)
+        return "utf-8" if name in ("idna", "punycode", "utf-7",
+                                   "unicode-escape", "unicode_escape",
+                                   "raw-unicode-escape",
+                                   "raw_unicode_escape") else name
 
     async def read(self) -> bytes:
-        """The whole body; HTTPRequestEntityTooLarge over the limit."""
+        """The whole body; BodyRefused (413) over the limit."""
         if self._read is None:
             most = self.app.client_max_size
+            if self.content.limit is None or self.content.limit > most:
+                self.limit(most)
+            if (self.content_length or 0) > (self.content.limit or 0):
+                raise BodyRefused(HTTPRequestEntityTooLarge(
+                    self.content.limit or 0))
             got = bytearray()
-            if (self.content_length or 0) > most:
-                raise HTTPRequestEntityTooLarge(most)
             async for piece in self.content.iter_chunked(PIECE):
                 got += piece
-                if len(got) > most:
-                    raise HTTPRequestEntityTooLarge(most)
             self._read = bytes(got)
         return self._read
 
     async def text(self) -> str:
-        return (await self.read()).decode(self.charset)
+        body = await self.read()
+        try:
+            return body.decode(self.charset)
+        except LookupError:
+            return body.decode("utf-8")
 
     async def json(self) -> Any:
-        return json.loads(await self.text())
+        """NotJSON (a ValueError; 400 where nobody catches it)."""
+        try:
+            return json.loads(await self.text())
+        except (ValueError, RecursionError):
+            raise NotJSON() from None
 
     async def post(self) -> Dict[str, Any]:
         """A form's fields (of one given twice, the first); a file has its
         .filename and .body."""
         out: Dict[str, Any] = {}
         if self.content_type in ("", "application/x-www-form-urlencoded"):
-            for k, v in urllib.parse.parse_qsl(
-                    (await self.text()).rstrip(), keep_blank_values=True):
+            try:
+                text = (await self.text()).rstrip()
+            except ValueError:
+                raise HTTPBadRequest() from None
+            if text.count("&") >= FIELDS_MAX:
+                raise HTTPRequestEntityTooLarge(
+                    text="Too many fields in the form")
+            for k, v in _fields(text):
                 out.setdefault(k, v)
         elif self.content_type == "multipart/form-data":
             fields: Dict[str, List[bytes]] = {}
@@ -237,6 +366,10 @@ class Request:
                         for k, v in fields.items()})
             out.update({k: v[0] for k, v in files.items()})
         return out
+
+
+def _fields(text: str) -> List[Tuple[str, str]]:
+    return urllib.parse.parse_qsl(text, keep_blank_values=True)
 
 
 # ---- answers --------------------------------------------------------------
@@ -255,6 +388,7 @@ class StreamResponse:
         self.prepared = False
         self.sent = 0
         self._conn: Any = None
+        self._bodiless = False
 
     @property
     def content_length(self) -> Optional[int]:
@@ -286,7 +420,9 @@ class StreamResponse:
         if self.prepared:
             return
         self.prepared = True
+        request.answered = self
         self._conn = conn = request.conn
+        self._bodiless = request.method == "HEAD" or self.status in _NONE
         if self.status in _NONE:
             for k in ("Content-Length", "Content-Type"):
                 if k in self.headers:
@@ -297,12 +433,12 @@ class StreamResponse:
             time.time()))
         out = httputil.HTTPHeaders()
         for k, v in self.headers.get_all():
-            out.add(k, v.encode("utf-8", "surrogateescape").decode("latin-1"))
+            out.add(k, v.encode("utf-8", "replace").decode("latin-1"))
         try:
             reason = http.HTTPStatus(self.status).phrase
         except ValueError:
             reason = "Unknown"
-        if request.method == "HEAD" or self.status in _NONE:
+        if self._bodiless:
             body = b""
         self.sent += len(body)
         self._gone()
@@ -316,7 +452,10 @@ class StreamResponse:
 
     async def write(self, data: bytes) -> None:
         """More of the body. Returns once it is on its way: a slow reader
-        holds the sender up. ConnectionResetError: nobody reads any more."""
+        holds the sender up. ConnectionResetError: nobody reads any more, or
+        only the headers were asked for (HEAD)."""
+        if self._bodiless:
+            raise _OnlyHeaders("only the headers were asked for")
         self._gone()
         self.sent += len(data)
         await self._conn.write(bytes(data))
@@ -325,6 +464,10 @@ class StreamResponse:
     async def send(self, request: Request) -> None:
         """What is left to be sent of it, by the server."""
         await self.prepare(request)
+
+
+class _OnlyHeaders(ConnectionResetError):
+    pass
 
 
 class Response(StreamResponse):
@@ -338,7 +481,7 @@ class Response(StreamResponse):
         if text is not None:
             charset = charset or "utf-8"
             content_type = content_type or "text/plain"
-            self.body = text.encode(charset)
+            self.body = text.encode(charset, "replace")
         if content_type:
             self.headers.setdefault("Content-Type", content_type + (
                 f"; charset={charset}" if charset else ""))
@@ -470,6 +613,13 @@ class HTTPBadRequest(HTTPException):
         super().__init__(text=text)
 
 
+class NotJSON(HTTPBadRequest, ValueError):
+    def __init__(self) -> None:
+        super().__init__()
+        self.body = b'{"error": {"message": "Invalid request"}}'
+        self.headers["Content-Type"] = "application/json; charset=utf-8"
+
+
 class HTTPForbidden(HTTPException):
     code = 403
 
@@ -496,8 +646,9 @@ class HTTPRequestTimeout(HTTPException):
 class HTTPRequestEntityTooLarge(HTTPException):
     code = 413
 
-    def __init__(self, most: int) -> None:
-        super().__init__(text=f"Maximum request body size {most} exceeded")
+    def __init__(self, most: int = 0, text: str = "") -> None:
+        super().__init__(
+            text=text or f"Maximum request body size {most} exceeded")
 
 
 class HTTPServiceUnavailable(HTTPException):
@@ -595,9 +746,9 @@ class Application:
         self.on_cleanup: List[Any] = []
 
     async def answer(self, request: Request) -> Any:
-        if request.version == "HTTP/1.1" and "Host" not in request.headers:
-            # (what the page was opened by has to be known: door.py)
-            raise HTTPBadRequest("Missing 'Host' header in request.")
+        """BodyRefused, HTTPException: another answer."""
+        if request.odd:
+            raise HTTPBadRequest(request.odd)
         handler = self.router.find(request)
         for m in reversed(self.middlewares):
             handler = _through(m, handler)
@@ -621,6 +772,7 @@ class _Exchange(httputil.HTTPMessageDelegate):
         self.runner = runner
         self.conn = conn
         self.request: Optional[Request] = None
+        self.since = time.monotonic()
 
     def headers_received(self, start_line: Any, headers: Any) -> None:
         self.request = Request(self.runner.app, self.conn, start_line.method,
@@ -649,20 +801,37 @@ class _Exchange(httputil.HTTPMessageDelegate):
                 resp = await self.runner.app.answer(request)
                 if not isinstance(resp, StreamResponse):
                     raise TypeError(f"no answer to {request.path}: {resp!r}")
+            except BodyRefused as e:
+                resp = e.answer
+                if resp is None:
+                    self.conn.close()
             except HTTPException as e:
                 resp = e
-            except ConnectionError:
+            except _OnlyHeaders:
+                resp = request.answered
+            except asyncio.TimeoutError:
+                resp = HTTPException(504)
+            except Exception as e:
+                # (nobody there to answer: not an error of ours)
+                if not (isinstance(e, ConnectionError) and self._closed()):
+                    log.exception("Error handling request")
+                    resp = HTTPException(500, "500 Internal Server Error\n\n"
+                                         "Server got itself in trouble")
+            out = request.answered
+            if out is not None and resp is not out:
+                # Another answer after this one's headers went out: it would
+                # land inside the first. The reader sees it was cut off
                 if not self._closed():
-                    raise
-            except Exception:
-                log.exception("Error handling request")
-                resp = HTTPException(500, "500 Internal Server Error\n\n"
-                                     "Server got itself in trouble")
+                    log.info("%s: the answer was broken off", request.path)
+                resp = out
+                self.conn.close()
             if resp is not None and not self._closed():
                 try:
                     await resp.send(request)
-                except ConnectionError:
-                    pass
+                except ConnectionError as e:
+                    if not isinstance(e, _OnlyHeaders) and \
+                            not self._closed():
+                        self.conn.close()
                 except Exception:
                     log.exception("Error sending an answer")
                     self.conn.close()
@@ -711,13 +880,32 @@ class AppRunner(httputil.HTTPServerConnectionDelegate):
         # Each open connection, with the request it is at (or waits for)
         self._at: Dict[Any, _Exchange] = {}
         self._servers: List[httpserver.HTTPServer] = []
+        self.most = connections_max()
 
     def start_request(self, server_conn: Any, request_conn: Any) -> Any:
         ex = self._at[server_conn] = _Exchange(self, request_conn)
         return ex
 
     def on_close(self, server_conn: Any) -> None:
-        self._at.pop(server_conn, None)
+        ex = self._at.pop(server_conn, None)
+        if ex is not None:
+            # (a body whose unpacking failed at its end: told nobody else)
+            ex.on_connection_close()
+
+    def room(self, more: int = 0) -> bool:
+        """Whether one more connection can be taken (`more`: just taken, not
+        counted yet): where there are as many
+        as there may be, the one that has been without a request longest is
+        closed for it."""
+        if len(self._at) + more < self.most:
+            return True
+        idle = [(ex.since, i, conn) for i, (conn, ex) in enumerate(
+            self._at.items()) if ex.request is None
+            and not conn.stream.closed()]
+        if not idle:
+            return False
+        min(idle)[2].stream.close()
+        return True
 
     def server(self) -> httpserver.HTTPServer:
         s = _Server(self, decompress_request=True,
@@ -744,6 +932,8 @@ class AppRunner(httputil.HTTPServerConnectionDelegate):
             await asyncio.wait(set(self.tasks), timeout=self.stopping)
         for task in list(self.tasks):
             task.cancel()
+        if self.tasks:
+            await asyncio.wait(set(self.tasks), timeout=1.)
         for s in self._servers:
             await s.close_all_connections()
         for fn in self.app.on_cleanup:
@@ -756,10 +946,30 @@ class _Server(httpserver.HTTPServer):
         self.request_callback.on_close(server_conn)     # type: ignore
 
 
+def connections_max() -> int:
+    """How many connections there may be: half the descriptors this process
+    has at most, so that notifications, printers and files have theirs."""
+    try:
+        import resource
+        have = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+        if have == resource.RLIM_INFINITY:
+            have = 1024
+    except (ImportError, OSError, ValueError):      # (Windows)
+        have = 512
+    return max(16, min(512, have // 2))
+
+
 class _Site:
+    """A port. It takes its connections itself: Tornado's own way asks
+    again at once when there is no descriptor for one, for ever."""
+
+    _said = -NO_ROOM_SAID
+
     def __init__(self, runner: AppRunner) -> None:
         self.runner = runner
         self._server: Any = None
+        self._listening: List[socket.socket] = []
+        self._paused: Set[socket.socket] = set()
         self.port = 0
 
     def _sockets(self) -> List[socket.socket]:
@@ -767,15 +977,61 @@ class _Site:
 
     async def start(self) -> None:
         """OSError: it can't be had."""
-        sockets = self._sockets()
+        self._listening = self._sockets()
         self._server = self.runner.server()
-        self._server.add_sockets(sockets)
+        for s in self._listening:
+            IOLoop.current().add_handler(s, self._accept,
+                                         IOLoop.READ)   # type: ignore
         self.runner.sites.append(self)
+
+    def _accept(self, listening: Any, _events: int) -> None:
+        for n in range(64):         # (then the others' turn)
+            if listening not in self._listening:
+                return
+            if not self.runner.room(n):
+                self._pause(listening, "too many connections")
+                return
+            try:
+                conn, address = listening.accept()
+            except (BlockingIOError, InterruptedError):
+                return
+            except ConnectionAbortedError:
+                continue
+            except OSError as e:
+                self._pause(listening, e.strerror or str(e))
+                return
+            try:
+                conn.setblocking(False)
+                self._server.handle_stream(iostream.IOStream(
+                    conn, max_buffer_size=1 << 20), address)
+            except Exception:
+                log.exception("A connection couldn't be taken")
+                conn.close()
+
+    def _pause(self, listening: socket.socket, why: str) -> None:
+        now = time.monotonic()
+        if now - self._said >= NO_ROOM_SAID:
+            self._said = now
+            log.warning("No new connections for a moment: %s", why)
+        IOLoop.current().remove_handler(listening)
+        self._paused.add(listening)
+        asyncio.get_running_loop().call_later(NO_ROOM_WAIT, self._go_on,
+                                              listening)
+
+    def _go_on(self, listening: socket.socket) -> None:
+        if listening in self._paused:
+            self._paused.discard(listening)
+            IOLoop.current().add_handler(listening, self._accept,
+                                         IOLoop.READ)   # type: ignore
 
     async def stop(self) -> None:
         """Nobody new; who is connected stays."""
-        if self._server is not None:
-            self._server.stop()
+        listening, self._listening = self._listening, []
+        for s in listening:
+            if s not in self._paused:
+                IOLoop.current().remove_handler(s)
+            self._paused.discard(s)
+            s.close()
         if self in self.runner.sites:
             self.runner.sites.remove(self)
 
@@ -787,6 +1043,10 @@ class TCPSite(_Site):
 
     def _sockets(self) -> List[socket.socket]:
         out = netutil.bind_sockets(self.port, self.host)
+        if not out:
+            # (IPv6 asked for, on a computer without it)
+            raise OSError(errno.EADDRNOTAVAIL, os.strerror(
+                errno.EADDRNOTAVAIL))
         for s in out:
             # (its connections have it too: one whose other end was switched
             # off isn't kept for ever)

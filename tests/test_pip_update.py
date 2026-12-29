@@ -117,6 +117,12 @@ def pushraker(folder, version, kind="works"):
                  ["newly-needed"] if kind == "needs another package" else ())
 
 
+def tornado(folder, version):
+    return wheel(folder, "tornado", version, {
+        "tornado/__init__.py": f'version = "{version}"\n',
+        f"tornado/only_{version.replace('.', '_')}.py": ""})
+
+
 class Computer:
     """A virtual environment with Pushraker 1.0, and a folder of wheels
     that stands in for PyPI."""
@@ -135,7 +141,8 @@ class Computer:
         self.env.update(PIP_NO_INDEX="1", PIP_FIND_LINKS=self.wheels,
                         PUSHRAKER_INSTALLED_BY="pip", DATA=self.data)
         first = pushraker(self.wheels, "1.0")
-        subprocess.run([self.python, "-m", "pip", "install", "-q", first],
+        subprocess.run([self.python, "-m", "pip", "install", "-q", first,
+                        tornado(self.wheels, "6.6.2")],
                        check=True, env=self.env)
         self.site = subprocess.run(
             [self.python, "-c", "import pushraker, os; print(os.path.dirname("
@@ -156,6 +163,16 @@ class Computer:
             cwd=self.data, env=dict(self.env, **env), timeout=300)
         return [ln.split()[1] for ln in r.stdout.splitlines()
                 if ln.startswith("RUNS")], r.stdout, r.returncode
+
+    def tornado(self):
+        """Its version, as pip has it and as it is loaded, and its files'
+        names that say one."""
+        r = subprocess.run(
+            [self.python, "-c", "import tornado, importlib.metadata as m; "
+             "print(m.version('tornado'), tornado.version)"],
+            stdout=subprocess.PIPE, text=True, env=self.env).stdout.split()
+        return r + sorted(n for n in os.listdir(os.path.join(
+            self.site, "tornado")) if n.startswith("only_"))
 
     def there(self):
         """The version that starts next, what pip says is installed, and
@@ -193,6 +210,48 @@ def main():
         check("...with the folder first on Python's path that it had before",
               len({ln.rsplit("|", 1)[1].strip() for ln in said.splitlines()
                    if ln.startswith("RUNS")}) == 1, said)
+        # Its Tornado: the newest finished one, whatever Pushraker asks for
+        for v in ("6.6.4", "6.7.0b1"):
+            tornado(c.wheels, v)
+        ran, said, code = c.update("1.1.1")
+        new = ["6.6.4", "6.6.4", "only_6_6_4.py"]
+        check("an update brings the newest finished Tornado",
+              ran == ["1.1", "1.1.1"] and c.tornado() == new,
+              (said, c.tornado()))
+        tornado(c.wheels, "6.6.5")
+        ran, said, code = c.update("1.1.2", "can't be loaded")
+        check("a version that can't be loaded: the Tornado before is back "
+              "too", ran == ["1.1.1"] and "REFUSED" in said
+              and c.tornado() == new and c.there() == ("1.1.1", True, []),
+              (said, c.tornado(), c.there()))
+        ran, said, code = c.update("1.1.3", "raises when it starts")
+        check("...and with one that can't start", ran == [
+            "1.1.1", "1.1.3", "1.1.1"] and c.tornado() == new
+              and c.there() == ("1.1.1", True, []),
+              (said, c.tornado(), c.there()))
+        left = [n for n in os.listdir(c.site) if "ornado" in n]
+        check("...nothing of the newer one is left", len(left) == 2, left)
+        # On a printer it is Moonraker's
+        r = subprocess.run([c.python, "-c", (
+            "from pushraker import selfupdate as s\n"
+            "ran = []\n"
+            "def run(cmd, **k):\n"
+            "    ran.append(cmd)\n"
+            "    return type('R', (), {'returncode': 0, 'stdout': '', "
+            "'stderr': ''})\n"
+            "s.subprocess.run = run\n"
+            "kept = []\n"
+            "was = s.putback.keep\n"
+            "s.putback.keep = lambda *a: kept.append(a) or was(*a)\n"
+            "s._pip('9.9')\n"
+            "print('tornado' in str(ran), kept[0][2:], len(ran))")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            cwd=c.data, env=c.env, timeout=60)
+        check("on a printer: Tornado is not named to pip, nor kept",
+              r.stdout.splitlines()[-1].split()[:2] == ["False", "((),)"]
+              and c.tornado() == new, r.stdout)
+        ran, said, code = c.update("1.1")
+        check("(back to 1.1)", c.there()[0] == "1.1", (said, c.there()))
         ran, said, code = c.update("2.0", "can't be loaded")
         check("a version that can't be loaded: refused, with why; the one "
               "before stays", ran == ["1.1"]

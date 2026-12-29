@@ -77,7 +77,8 @@ def why(e: BaseException) -> str:
     if isinstance(e, (asyncio.TimeoutError, TimeoutError)) or \
             "timeout" in low or "timed out" in low:
         return T("moonraker.why.timeout", "No answer: timed out")
-    if isinstance(e, socket.gaierror) or "name or service not known" in low \
+    if isinstance(e, socket.gaierror) or isinstance(getattr(
+            e, "os_error", None), socket.gaierror) or "name or service not known" in low \
             or "nodename nor servname" in low:
         return T("moonraker.why.name",
                  "Unknown name: use the IP address")
