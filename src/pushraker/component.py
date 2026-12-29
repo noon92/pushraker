@@ -1067,6 +1067,9 @@ LINE_PICTURES = 5
 DOWN_MOST, DOWN_EACH, DOWN_ALL_MOST = 10, 3, 45
 # The cause a notification given up for a crowded line carries (_stale)
 OVERLOADED = "too many waiting"
+# Seconds until a notification that is still on its way is written down for
+# the next start (history.keep_open): most never are
+HIST_OPEN = 15.
 # How many were dropped is told at most this often for one destination (an
 # internet connection that comes and goes): the rest with the next
 DROPPED_EVERY = 600.
@@ -11917,6 +11920,8 @@ class PushNotifications:
                     # final, so one that arrived or failed otherwise is not
                     t.gate.shared.lost += 1
             finally:
+                if hist is not None:
+                    hist.waiting.pop(t.ticket, None)
                 report.extend(mine)
                 await self._leave_line(t)
                 pictures[0] -= pictured
@@ -11929,7 +11934,20 @@ class PushNotifications:
                 await self._hist_finish(hist, False)
             return ok
 
+        if hist is not None:
+            for d, t, msgs, _card in sends:
+                hist.waiting[t.ticket] = {
+                    "dest": d.name or d.channel, "name": d.name or "",
+                    "type": "email" if d.email else d.channel,
+                    "title": msgs[-1][0], "body": msgs[-1][1]}
+
         async def rest() -> bool:
+            # (still on its way then: known after a kill)
+            slow = None if hist is None else \
+                asyncio.get_running_loop().call_later(
+                    HIST_OPEN, lambda: self._spawn(
+                        self.eventloop.run_in_thread(
+                            self.history.keep_open, hist)))
             try:
                 if getattr(self, "_closed", False):
                     # A printer removed, or Pushraker stopping, while this
@@ -11951,9 +11969,13 @@ class PushNotifications:
             except asyncio.CancelledError:
                 # Pushraker stopping: what is known goes in the history
                 # (a few lines, written here: no thread outlives this)
+                if hist is not None:
+                    hist.stopped()
                 self.history.finish(hist, False)
                 raise
             finally:
+                if slow is not None:
+                    slow.cancel()
                 drop()
                 for x in sends:
                     await self._leave_line(x[1])
@@ -13107,6 +13129,11 @@ class PushNotifications:
                               or 1 + len(SEND_RETRY_DELAYS))
                 if report is not None:
                     report.append(result)
+                raise
+            except asyncio.CancelledError:
+                result.update(ok=False, cause=histmod.STOPPED)
+                result.setdefault("log", []).append(
+                    [time.time(), histmod.STOPPED])
                 raise
             finally:
                 if hist is not None:

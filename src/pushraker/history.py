@@ -27,6 +27,10 @@ entry.json:
      {"dest", "name", "type", "title", "body", "picture" (a file name or
       ""), "card" (the status card, or null), "ok", "tries", "cause",
       "at" (epoch s), "log": [[epoch s, text]]}]}
+
+open.json: the same, of one that has been on its way for a while, with the
+sends that aren't through yet ("waiting"). Pushraker was killed when it is
+there at the next start: those were cut off (recover).
 """
 
 from __future__ import annotations
@@ -243,6 +247,8 @@ def make_room(enough: Callable[[], bool]) -> int:
 RX_ID = re.compile(r"^\d{13}-\d{3}$")
 RX_RID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 PER_PAGE_MAX = 60
+# Why a send that Pushraker's end cut off didn't arrive
+STOPPED = "Pushraker was stopped"
 
 
 def shown(entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -319,6 +325,8 @@ class Entry:
             "id": self.id, "time": time.time(), "rid": rid, "key": key,
             "label": label, "test": test, "title": title, "body": body,
             "links": links, "pictures": [], "sends": []}
+        # Those that aren't through yet: each what add() would get
+        self.waiting: Dict[Any, Dict[str, Any]] = {}
         self._pics: Dict[str, str] = {}     # source path -> file name
         self._lock = threading.Lock()
         # Two destinations done at once each write the entry, on threads
@@ -356,6 +364,20 @@ class Entry:
         with self._lock:
             self.data["sends"].append(send)
 
+    def stopped(self) -> None:
+        """Those that aren't through never will be."""
+        with self._lock:
+            _cut_off(self.data, list(self.waiting.values()))
+            self.waiting.clear()
+
+
+def _cut_off(data: Dict[str, Any], waiting: List[Dict[str, Any]]) -> None:
+    now = time.time()
+    data["sends"] = list(data.get("sends") or []) + [dict(
+        {"picture": "", "card": None}, **dict(
+            x, ok=False, tries=x.get("tries") or 0, cause=STOPPED, at=now,
+            log=[[now, STOPPED]])) for x in waiting]
+
 
 class History:
     def __init__(self, folder: str, keep: Optional[int] = None) -> None:
@@ -376,6 +398,8 @@ class History:
         # Those still being sent (one waiting for the internet can become
         # the oldest: its pictures are there, its entry.json not yet)
         self._open: "weakref.WeakSet[Entry]" = weakref.WeakSet()
+        # The newest from before this start, until recover()
+        self._before = next(iter(self._ids()), "")
         INSTANCES.add(self)
 
     def new_id(self) -> str:
@@ -417,6 +441,8 @@ class History:
         if done:
             with self._lock:
                 self._open.discard(entry)
+        else:
+            self.keep_open(entry)
         if not self.on:
             return
         if diskroom.low(self.folder):
@@ -434,12 +460,66 @@ class History:
                     json.dump(data, f, default=str)
                 os.replace(tmp, os.path.join(entry.folder, "entry.json"))
                 self._mark(entry.folder, str(data.get("rid") or ""))
+                if done:
+                    self._closed(entry.folder)
             except OSError:
                 if done:        # (else it is written again, or was before)
                     shutil.rmtree(entry.folder, ignore_errors=True)
                 return
         if done:
             self.prune()
+
+    def keep_open(self, entry: Entry) -> None:
+        """One that isn't through yet, for the next start (see the top)."""
+        with self._lock:
+            going = entry in self._open
+        with entry._lock:
+            data = dict(entry.data, sends=list(entry.data["sends"]),
+                        waiting=list(entry.waiting.values()))
+        if not going or not self.on or diskroom.low(self.folder):
+            return
+        with entry.writing:
+            try:
+                if not data["waiting"]:
+                    self._closed(entry.folder)
+                    return
+                os.makedirs(entry.folder, exist_ok=True)
+                tmp = os.path.join(entry.folder, "open.json.part")
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, default=str)
+                os.replace(tmp, os.path.join(entry.folder, "open.json"))
+            except OSError:
+                pass
+
+    @staticmethod
+    def _closed(folder: str) -> None:
+        try:
+            os.unlink(os.path.join(folder, "open.json"))
+        except OSError:
+            pass
+
+    def recover(self) -> None:
+        """What was on its way when Pushraker was killed: said as that."""
+        with self._lock:
+            before, self._before = self._before, ""
+        for ident in self._ids() if before else []:
+            folder = os.path.join(self.folder, ident)
+            path = os.path.join(folder, "open.json")
+            if ident > before or not os.path.exists(path):
+                continue
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                _cut_off(data, data.pop("waiting"))
+                tmp = os.path.join(folder, "entry.json.part")
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, default=str)
+                os.replace(tmp, os.path.join(folder, "entry.json"))
+                self._mark(folder, str(data.get("rid") or ""))
+            except (OSError, ValueError, KeyError, TypeError,
+                    AttributeError):
+                pass
+            self._closed(folder)
 
     def _ids(self) -> List[str]:
         try:
@@ -558,6 +638,7 @@ class History:
     def index(self) -> List[Tuple[str, str]]:
         """(id, rid) of every entry kept, newest first; no entry.json
         read (but once for an entry from before rid files)."""
+        self.recover()
         ids = self._ids()[:max(self.keep, 0) or None]
         live = set(ids)
         # (another thread may be adding to it: a copy of its keys)

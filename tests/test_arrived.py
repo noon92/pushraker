@@ -1069,6 +1069,62 @@ async def test_wait_most():
         check(f"{said} s: {want:.0f}", got == want, got)
 
 
+async def test_history_stopped():
+    print("Pushraker is stopped while a notification is still tried")
+    from pushraker import history
+    scaled(K)
+    stopped = "Pushraker was stopped"
+
+    def sends(c, title="U1 complete"):
+        e = entry_of(c, title)
+        return e and [(s["name"], s["ok"], s["cause"]) for s in sorted(
+            e["sends"], key=lambda s: s["name"])]
+    for how in ("SIGTERM", "kill -9", "kill -9, one of them has it"):
+        s = socket.create_server(("127.0.0.1", 0))     # (says nothing)
+        there = {"A": Svc([], "ntfy"), "B": Svc([], "ntfy")}
+        _, c = mk(["complete"], there)
+        for n in "AB"[how.endswith("it"):]:
+            real(c, n, "ntfy", "ntfy://127.0.0.1:%d/topic"
+                 % s.getsockname()[1])
+        want = [("A", how.endswith("it"), stopped if not how.endswith("it")
+                 else ""), ("B", False, stopped)]
+        with mock.patch.object(pn, "HIST_OPEN", .1, create=True):
+            going = asyncio.ensure_future(c._send(
+                "complete", "U1 complete", "x", plain=True))
+            await asyncio.sleep(.5)
+        if how == "SIGTERM":
+            for t in list(c._tasks):
+                t.cancel()
+            await asyncio.sleep(.2)
+            check(f"{how}: History says so", sends(c) == want, sends(c))
+        folder = c.history.folder
+        # (a copy: what was on the disk at that moment)
+        copy = tempfile.mkdtemp(dir=tp.WORK)
+        shutil.rmtree(copy)
+        shutil.copytree(folder, copy)
+        c.history = history.History(copy)
+        c.history.index()
+        if how != "SIGTERM":
+            check(f"{how}: History says so after the next start",
+                  sends(c) == want, sends(c))
+        left = [x for _d, _s, f in os.walk(copy) for x in f if "open" in x]
+        check("...and nothing is left of it", not left, left)
+        c.history = history.History(copy)
+        c.history.index()
+        check("...once", sends(c) == want, sends(c))
+        for t in list(c._tasks):
+            t.cancel()
+        going.cancel()
+        s.close()
+    _, c = mk(["complete"], {"A": Svc([], "ntfy")})
+    with mock.patch.object(pn, "HIST_OPEN", .1, create=True):
+        await c._send("complete", "U1 complete", "x", plain=True)
+        await asyncio.sleep(.4)
+    names = os.listdir(os.path.join(c.history.folder, c.history._ids()[0]))
+    check("one that arrived: only its entry", sends(c) == [("A", True, "")]
+          and not any("open" in x for x in names), (sends(c), names))
+
+
 async def test_mail_endless():
     print("A mail server that never stops talking")
     from pushraker import mailsend
