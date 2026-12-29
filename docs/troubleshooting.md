@@ -68,11 +68,24 @@ wrong user name or password: Gmail needs an app password, and Brevo
 needs an SMTP key. For the error `525` from Brevo, see
 [Email](destinations.md#email).
 
-**The mail server's certificate isn't trusted.** With a mail server that
-you run yourself, see
-[A mail server of your own](destinations.md#own-mail-server). With an email
-provider, check **SMTP server and port**: the certificate is for another
-server name, or somebody on the network is in between.
+**A certificate is refused.** A certificate is a file that proves that a
+server is the one it says it is. Pushraker sends nothing to a server whose
+certificate it can't accept. The reason is in the message:
+
+- **It isn't trusted.** The server made its certificate itself, or it is
+  signed by somebody that the device Pushraker runs on doesn't know. With a
+  mail server that you run yourself, see
+  [A mail server of your own](destinations.md#own-mail-server). Any other
+  server of your own needs a certificate that is trusted, for example a free
+  one from Let's Encrypt. With a public service or an email provider, somebody
+  on the network may be in between: don't turn the check off.
+- **It isn't valid yet.** The date and time of the device Pushraker runs on
+  are probably wrong. A printer often has no clock of its own: it gets the
+  time from the internet a moment after it starts, and Pushraker tries again.
+- **It has expired.** Check the date and time of that device first. If they
+  are right, whoever runs the server has to renew its certificate.
+- **It is for another server.** Check the server's address. This also happens
+  on a network whose sign-in page answers for every address, as in a hotel.
 
 **Telegram answers "press Start".** Open your bot in Telegram, send it
 any message, and try again.
