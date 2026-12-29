@@ -199,7 +199,98 @@ def run():
     check("free memory is read (Linux)", bg.free_mb() > 0, bg.free_mb())
 
 
+AGAIN = """
+import collections, gc, logging, os, sys, threading, time, weakref
+top, tests = sys.argv[1:]
+sys.path.insert(0, tests)
+from test_bootguard import FakeConfig, FakeServer
+sys.path.insert(0, top)
+import pushraker.start as start
+sent = []
+tornado = logging.getLogger("tornado.application")
+begun = threading.Event()
+
+def names():
+    return dict(collections.Counter(
+        t.name.rstrip("0123456789").rstrip("-_") for t in
+        threading.enumerate() if t is not threading.main_thread()
+        and "bootguard" not in t.name.lower()))
+filters = []
+for n in range(4):
+    now = sys.modules["pushraker.start"]
+    # (a start of its own each time: too many in a row are paused)
+    now.load_component(FakeConfig(FakeServer(os.path.join(top, str(n)))))
+    webclient = sys.modules["pushraker.webclient"]
+    webclient._known(("127.0.0.1", 1, 0))
+    m = sys.modules
+    for pool in (m["pushraker.sending"]._pool, m["pushraker.lowprio"].POOL):
+        pool.submit(int)
+    def slow(n=n):
+        begun.set()
+        time.sleep(.5)
+        sent.append(n)
+    begun.clear()
+    m["pushraker.sending"]._pool.submit(slow)
+    begun.wait(5)
+    filters.append(len(tornado.filters))
+    if not n:
+        first = names()
+    del m, webclient, now
+    path = os.path.join(top, "pushraker", "lowprio.py")
+    later = time.time_ns() + (n + 1) * 10 ** 10
+    os.utime(path, ns=(later, later))
+time.sleep(1.2)
+print(repr((sent, first, names(), filters)))
+"""
+
+
+def updated():
+    print("Updated again and again inside a running Moonraker")
+    import shutil
+    import subprocess
+    with tempfile.TemporaryDirectory() as top:
+        shutil.copytree(os.path.join(HERE, "..", "src", "pushraker"),
+                        os.path.join(top, "pushraker"))
+        # (the threads and filters are those modules' own)
+        with open(os.path.join(top, "pushraker", "component.py"), "w") as f:
+            f.write("from . import lowprio, sending, webclient\n"
+                    "def _load(*_a):\n    return object()\n")
+        r = subprocess.run([sys.executable, "-c", AGAIN, top, HERE],
+                           capture_output=True, text=True, timeout=60)
+        try:
+            sent, first, last, filters = eval(r.stdout.strip())
+        except SyntaxError:
+            check("runs", False, r.stderr[-600:])
+            return
+    check("what is being sent isn't cut off", sent == [0, 1, 2, 3], sent)
+    check("no threads of the versions before stay", sum(last.values())
+          <= sum(first.values()), (first, last))
+    check("...nor their filters on Tornado's log", len(set(filters)) == 1,
+          filters)
+
+
+def notifier():
+    print("Moonraker's own [notifier] has its lines back")
+    import logging
+    from pushraker.component import SendLog
+    log = logging.getLogger("apprise")
+    was = log.propagate, log.handlers[:], log.level
+    try:
+        for handlers, back in (([], True), ([logging.NullHandler()], True),
+                               ([logging.StreamHandler()], False)):
+            log.propagate, log.handlers[:] = False, handlers
+            SendLog.give_back()
+            check(f"with {[type(h).__name__ for h in handlers]}: "
+                  + ("given back" if back else "somebody else's, left"),
+                  log.propagate is back)
+    finally:
+        log.propagate, log.handlers[:] = was[0], was[1]
+        log.setLevel(was[2])
+
+
 if __name__ == "__main__":
     run()
+    updated()
+    notifier()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

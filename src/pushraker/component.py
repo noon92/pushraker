@@ -1995,9 +1995,11 @@ class SendLog(logging.Handler):
         """The versions up to 0.5.0b4 sent with Apprise, and kept what it
         logs from Moonraker's log but for what they passed on. After an
         update within the same process (start.py, which takes their handler
-        off) Moonraker's own [notifier] has its lines there again."""
+        off) Moonraker's own [notifier] has its lines there again. (Apprise
+        itself puts a handler there that does nothing.)"""
         log = logging.getLogger("apprise")
-        if not log.propagate and not log.handlers:
+        if not log.propagate and all(
+                isinstance(h, logging.NullHandler) for h in log.handlers):
             log.propagate = True
             log.setLevel(logging.NOTSET)
 
