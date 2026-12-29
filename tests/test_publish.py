@@ -9,6 +9,7 @@ scripts, run here in a made-up repository, with a stand-in for gh.
   python3 tests/test_publish.py
 """
 
+import itertools
 import json
 import os
 import re
@@ -17,9 +18,13 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKFLOW = os.path.join(HERE, "..", ".github", "workflows", "publish.yml")
+WORKFLOWS = os.path.join(HERE, "..", ".github", "workflows")
+WORKFLOW = os.path.join(WORKFLOWS, "publish.yml")
+DAILY = os.path.join(WORKFLOWS, "docker.yml")
+RELEASE = os.path.join(WORKFLOWS, "docker_release.yml")
 
 _passes = 0
 _failures = 0
@@ -162,8 +167,7 @@ def test_image_names(folder):
 
     def names(tag, latest="", beta=""):
         write(calls, "")
-        r = run("Publish it", folder, os.path.join(
-            os.path.dirname(WORKFLOW), "docker.yml"),
+        r = run("Publish it", folder, RELEASE,
             PATH=os.path.join(folder, "bin") + ":" + os.environ["PATH"],
             CALLS=calls, LATEST=latest, BETA=beta, TAG=tag, TOKEN="x",
             GITHUB_ACTOR="someone", IMAGE="ghcr.io/noon92/pushraker")
@@ -199,7 +203,7 @@ case "$*" in
   "login "*) cat > /dev/null;;
   *"inspect ghcr.io/noon92/pushraker:latest "*) say=$LATEST;;
   *"inspect ghcr.io/noon92/pushraker:beta "*) say=$BETA;;
-  "run "*) echo 6.6.3; exit 0;;
+  "run "*) echo "tornado==6.6.3,pillow==12.1.0"; exit 0;;
   *" -") cat >> "$CALLS";;
 esac
 case "$say" in
@@ -210,10 +214,89 @@ for x in $say; do echo "$x"; done
 """
 
 
-def test_newer_tornado():
-    print("Is there a newer Tornado")
+def condition(job, workflow):
+    """A job's if:, as Python with ! && || in its words ("": none)."""
+    with open(workflow, encoding="utf-8") as f:
+        text = f.read().split(f"\n  {job}:\n", 1)[1]
+    lines = re.split(r"\n  \w", text)[0].splitlines()
+    for i, line in enumerate(lines):
+        if not line.startswith("    if: "):
+            continue
+        said = line[8:]
+        if said == ">-":
+            said = " ".join(x.strip() for x in itertools.takewhile(
+                lambda x: x.startswith("      "), lines[i + 1:]))
+        said = re.sub(r"^\$\{\{ (.*) \}\}$", r"\1", said)
+        return re.sub(r"!(?!=)", " not ", said).replace(
+            "&&", "and").replace("||", "or").strip()
+    return ""
+
+
+def goes(job, workflow, needs=(), cancelled=False, **inputs):
+    """Whether GitHub runs it. needs: {job before it: its result}."""
+    needs = dict(needs)
+    said = condition(job, workflow)
+    if not re.search(r"\b(cancelled|always|failure|success)\(\)", said):
+        # (as GitHub does where none of these is named)
+        if cancelled or any(x != "success" for x in needs.values()):
+            return False
+    return bool(eval(said or "True", {
+        "cancelled": lambda: cancelled, "always": lambda: True,
+        "failure": lambda: "failure" in needs.values(),
+        "success": lambda: not cancelled and all(
+            x == "success" for x in needs.values()),
+        "inputs": types.SimpleNamespace(**dict(
+            {"tag": "v0.5.0", "packages": ""}, **inputs)),
+        "needs": types.SimpleNamespace(**{
+            k: types.SimpleNamespace(result=v) for k, v in needs.items()})}))
+
+
+def test_published_when():
+    print("When a release's image is built, and when it gets its names")
+    new = "tornado==6.6.3"
+    results = ("success", "failure", "cancelled", "skipped")
+    check("the tests: only where there is something newer",
+          goes("tests", RELEASE, packages=new)
+          and not goes("tests", RELEASE))
+    got = [(p, x) for p in ("", new) for x in results
+           if goes("image", RELEASE, {"tests": x}, packages=p)]
+    check("the image: once the tests have passed, or where there are none to "
+          "run", got == [("", "success"), ("", "skipped"),
+                         (new, "success")], got)
+    got = [x for x in results if goes("together", RELEASE, {"image": x})]
+    check("its names: only once it was built and tried for every kind of "
+          "computer", got == ["success"], got)
+    check("...never for a push", not goes("together", RELEASE, {
+        "image": "success"}, tag=""))
+    check("a run that is stopped goes no further", not any(
+        goes(job, RELEASE, {before: "success"}, True) for job, before in (
+            ("image", "tests"), ("together", "image"))))
+    with open(RELEASE, encoding="utf-8") as f:
+        text = f.read()
+    check("each after the one before it", [
+        re.search(rf"\n  {job}:\n    needs: (.*)", text)[1]
+        for job in ("image", "together")] == ["tests", "image"])
+    check("latest and beta each by its own result, both kinds of computer to "
+          "the end", all("fail-fast: false\n      matrix:\n" in x
+                         for x in (text, open(DAILY).read())))
+    with open(DAILY, encoding="utf-8") as f:
+        text = f.read()
+    paths = re.search(r"paths:\n((?:      - .*\n)+)", text)[1].split()[1::2]
+    gone = [x for x in paths if not os.path.exists(
+        os.path.join(HERE, "..", x))]
+    check("a push that changes any part of it tries it", {
+        ".github/workflows/docker_release.yml", "tests/with_tornado.txt",
+        "tools/newer_packages.py", "Dockerfile"} <= set(paths) and not gone,
+        (paths, gone))
+    names = [re.search(r"\n  HAS: (.*)", open(x).read())[1]
+             for x in (DAILY, RELEASE)]
+    check("one label for what is in it", names[0] == names[1], names)
+
+
+def test_newer_packages():
+    print("Is there a newer Tornado, Pillow or certifi")
     sys.path.insert(0, os.path.join(HERE, "..", "tools"))
-    import newer_tornado as nt
+    import newer_packages as nt
 
     def there(**more):
         f = {"yanked": False, "requires_python": ">=3.11"}
@@ -241,13 +324,19 @@ def test_newer_tornado():
     check("what a Python has to be", nt.runs_on("!=3.0.*, >=3.6,<4", (3, 12))
           and not nt.runs_on("!=3.12.*", (3, 12))
           and not nt.runs_on("~=3.12", (3, 12)) and nt.runs_on(None, (3, 12)))
-    check("the images that have an older one, or don't say",
-          nt.old(["0.5.0=6.6.1", "0.5.0=6.6.2", "0.5.1b1=6.6.3",
-                  "0.4.9="], "6.6.2") == ["v0.5.0", "v0.4.9"])
+    new = "tornado==6.6.2,pillow==12.1.0,certifi==2026.11.12"
+    got = nt.old([
+        "0.5.0=" + new.replace("6.6.2", "6.6.1"), "0.5.1=" + new,
+        "0.5.1b1=" + new.replace("6.6.2", "6.6.3"), "0.4.9=",
+        "0.4.8=" + new.replace("12.1.0", "12.0.9"),
+        "0.4.7=" + new.replace("2026.11.12", "2026.6.30"),
+        "0.4.6=tornado==6.6.2"], new)
+    check("the images that have an older one of them, or don't say",
+          got == ["v0.5.0", "v0.4.9", "v0.4.8", "v0.4.7", "v0.4.6"], got)
     check("both names on one release: once", nt.old(
-        ["0.5.0=6.6.1", "0.5.0=6.6.1"], "6.6.2") == ["v0.5.0"])
+        ["0.5.0=tornado==6.6.1"] * 2, "tornado==6.6.2") == ["v0.5.0"])
     try:
-        nt.old(['0.5.0"];x=6'], "6.6.2")
+        nt.old(['0.5.0"];x=6'], "tornado==6.6.2")
         e = None
     except ValueError as x:
         e = x
@@ -256,69 +345,75 @@ def test_newer_tornado():
 
 def test_daily(folder):
     print("The Docker image, once a day")
-    flow = os.path.join(os.path.dirname(WORKFLOW), "docker.yml")
     write(os.path.join(folder, "bin", "docker"), INSPECT)
     os.chmod(os.path.join(folder, "bin", "docker"), 0o755)
     ok = [{"yanked": False, "requires_python": ">=3.11"}]
-    write(os.path.join(folder, "pypi.json"), json.dumps(
-        {"releases": {"6.6.2": ok, "6.6.3": ok}}))
-    with open(os.path.join(HERE, "..", "tools", "newer_tornado.py"),
+    for name, versions in (("tornado", ("6.6.2", "6.6.3")),
+                           ("pillow", ("12.0.0", "12.1.0")),
+                           ("certifi", ("2026.11.12",))):
+        write(os.path.join(folder, "pypi", name), json.dumps(
+            {"releases": dict.fromkeys(versions, ok)}))
+    with open(os.path.join(HERE, "..", "tools", "newer_packages.py"),
               encoding="utf-8") as f:
         text = f.read()
-    there = "https://pypi.org/pypi/tornado/json"
+    there = "https://pypi.org/pypi/{}/json"
     assert there in text
-    write(os.path.join(folder, ".now", "tools", "newer_tornado.py"),
-          text.replace(there, "file://" + os.path.join(folder,
-                                                       "pypi.json")))
+    write(os.path.join(folder, ".now", "tools", "newer_packages.py"),
+          text.replace(there, "file://" + os.path.join(
+              folder, "pypi", "{}")))
     shutil.copy(os.path.join(HERE, "..", "Dockerfile"),
                 os.path.join(folder, ".now", "Dockerfile"))
     calls, out = (os.path.join(folder, n) for n in ("calls", "out"))
 
-    def go(step, **env):
+    def go(step, flow=RELEASE, **env):
         write(calls, "")
         write(out, "")
         r = run(step, folder, flow, PATH=os.path.join(folder, "bin") + ":"
                 + os.environ["PATH"], CALLS=calls, GITHUB_OUTPUT=out,
                 TOKEN="x", GITHUB_ACTOR="someone", GITHUB_REPOSITORY="a/b",
-                IMAGE="ghcr.io/noon92/pushraker", HAS="tornado", **env)
+                IMAGE="ghcr.io/noon92/pushraker", HAS="has", **env)
         with open(out) as f, open(calls) as g:
             return r, f.read().strip(), g.read()
+    rest = ",pillow==12.1.0,certifi==2026.11.12"
+    new, was = "tornado==6.6.3" + rest, "tornado==6.6.2" + rest
     for what, latest, beta, want in (
-            ("both have it", "0.5.0=6.6.3", "0.5.1b1=6.6.3", "[]"),
-            ("one is older", "0.5.0=6.6.2", "0.5.1b1=6.6.3", '["v0.5.0"]'),
-            ("both are the same release", "0.5.0=6.6.2", "0.5.0=6.6.2",
+            ("both have it", f"0.5.0={new}", f"0.5.1b1={new}", "[]"),
+            ("one is older", f"0.5.0={was}", f"0.5.1b1={new}", '["v0.5.0"]'),
+            ("another Pillow", f"0.5.0={new}", "0.5.1b1=" + new.replace(
+                "12.1.0", "12.0.0"), '["v0.5.1b1"]'),
+            ("both are the same release", f"0.5.0={was}", f"0.5.0={was}",
              '["v0.5.0"]'),
-            ("two releases", "0.5.0=6.6.2", "0.5.1b1=6.6.2",
+            ("two releases", f"0.5.0={was}", f"0.5.1b1={was}",
              '["v0.5.0", "v0.5.1b1"]'),
-            ("one kind of computer is older", "0.5.0=6.6.3 0.5.0=6.6.2",
-             "0.5.0=6.6.3", '["v0.5.0"]'),
+            ("one kind of computer is older", f"0.5.0={new} 0.5.0={was}",
+             f"0.5.0={new}", '["v0.5.0"]'),
             ("no finished release yet, and it doesn't say", "none",
              "0.5.0b4=", '["v0.5.0b4"]')):
-        r, got, _c = go("Which releases", DAILY="true", TAG="",
+        r, got, _c = go("Which releases", DAILY, DAILY="true", TAG="",
                         LATEST=latest, BETA=beta)
         check(f"{what}: {want}", r.returncode == 0 and got.splitlines() == [
-            "tags=" + want, "tornado=6.6.3", "python=3.12"],
+            "tags=" + want, "packages=" + new, "python=3.12"],
               (r.stdout, got))
-    r, got, _c = go("Which releases", DAILY="true", TAG="", LATEST="broken",
-                    BETA="0.5.0=6.6.2")
+    r, got, _c = go("Which releases", DAILY, DAILY="true", TAG="", LATEST="broken",
+                    BETA=f"0.5.0={was}")
     check("the registry doesn't answer: red, nothing is built",
           r.returncode != 0 and not got, (r.stdout, got))
     for tag, good in (("v0.5.0", True), ("", True), ("v0.5.0b4", True),
                       ('x"]', False), ("main", False)):
-        r, got, c = go("Which releases", DAILY="false", TAG=tag)
+        r, got, c = go("Which releases", DAILY, DAILY="false", TAG=tag)
         check(f"asked for {tag or 'by a push'}: "
               f"{'that one' if good else 'refused'}", (
                   r.returncode == 0 and got == f'tags=["{tag}"]' if good
                   else r.returncode != 0 and not got) and not c,
               (r.stdout, got))
-    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64", TRIED="6.6.2")
-    check("another Tornado in it than the tests ran with: red",
+    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64", TRIED="tornado==6.6.2,pillow==12.1.0")
+    check("something else in it than the tests ran with: red",
           r.returncode != 0 and "6.6.2" in r.stdout, r.stdout)
-    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64", TRIED="6.6.3")
+    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64", TRIED="tornado==6.6.3,pillow==12.1.0")
     lines = c.splitlines()
-    check("built anew, and its Tornado is on its label", r.returncode == 0
+    check("built anew, and what it has is on its label", r.returncode == 0
           and "--no-cache" in lines[0] and any(
-              "--label tornado=6.6.3 -" in x and "0.5.0-amd64" in x
+              "--label has=tornado==6.6.3,pillow==12.1.0 -" in x and "0.5.0-amd64" in x
               for x in lines) and lines[-1]
           == "FROM ghcr.io/noon92/pushraker:0.5.0-amd64", (r.stdout, c))
     # The tests: those that the release has
@@ -328,12 +423,12 @@ def test_daily(folder):
     write(os.path.join(folder, "bin", "python"),
           '#!/bin/sh\necho "$*" >> "$CALLS"\n')
     os.chmod(os.path.join(folder, "bin", "python"), 0o755)
-    r, _g, c = go("Tests that use Tornado")
+    r, _g, c = go("Tests that use them")
     check("a release with none of them: red", r.returncode != 0 and not c,
           (r.stdout, c))
     for n in ("standalone", "elegoo", "other"):
         write(os.path.join(folder, "tests", f"test_{n}.py"), "")
-    r, _g, c = go("Tests that use Tornado")
+    r, _g, c = go("Tests that use them")
     check("the ones on the list that it has", r.returncode == 0
           and c.split()[-2:] == ["standalone", "elegoo"], (r.stdout, c))
     with open(os.path.join(HERE, "with_tornado.txt")) as f:
@@ -341,13 +436,15 @@ def test_daily(folder):
     gone = [n for n in names if not os.path.isfile(
         os.path.join(HERE, f"test_{n}.py"))]
     check("every one on the list is here", len(names) > 5 and not gone, gone)
-    with open(flow, encoding="utf-8") as f:
+    with open(DAILY, encoding="utf-8") as f:
         text = f.read()
+    with open(RELEASE, encoding="utf-8") as f:
+        more = f.read()
     check("only here, not in forks; every action by its commit",
           "github.event_name != 'schedule' || github.repository == "
           "'noon92/pushraker'" in text and all(
-              re.search(r"@[0-9a-f]{40} ", x) for x in text.splitlines()
-              if "uses:" in x))
+              re.search(r"@[0-9a-f]{40} ", x) for x in (text + more).splitlines()
+              if "uses:" in x and "uses: ./" not in x))
 
 
 if __name__ == "__main__":
@@ -359,7 +456,8 @@ if __name__ == "__main__":
     test_notes()
     with tempfile.TemporaryDirectory() as tmp:
         test_image_names(tmp)
-    test_newer_tornado()
+    test_newer_packages()
+    test_published_when()
     with tempfile.TemporaryDirectory() as tmp:
         test_daily(tmp)
     print(f"{_passes} passed, {_failures} failed")
