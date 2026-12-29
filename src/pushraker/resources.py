@@ -5,9 +5,11 @@ in between."""
 
 from __future__ import annotations
 
+import asyncio
 import gc
 import os
-from typing import Any, Dict, Optional
+import threading
+from typing import Any, Callable, Dict, Optional
 
 _libc = None
 
@@ -70,6 +72,51 @@ def trim(collect: bool = True) -> None:
             libc.malloc_trim(0)
         except (OSError, AttributeError):
             pass
+
+
+def trim_aside(collect: bool = False) -> None:
+    """trim() in a thread of its own, at the priority of the event loop that
+    calls this. Not in Pushraker's low-priority ones: while memory is handed
+    back, who asks for some waits (3 to 12 ms measured); with the processor
+    busy, a thread at nice 19 was held up in the middle of it, and the event
+    loop with it, for 190 ms."""
+    try:
+        threading.Thread(target=trim, args=(collect,), daemon=True,
+                         name="pushraker-trim").start()
+    except RuntimeError:
+        pass            # (no thread to be had: another time)
+
+
+# Nothing sent for this long (s): what the sends used is handed back; and
+# looked at again after this long while it can't be done
+QUIET = 20.
+AGAIN = 60.
+_soon: Optional[asyncio.TimerHandle] = None
+
+
+def trim_soon(busy: Callable[[], bool] = lambda: False) -> None:
+    """Something was sent: once QUIET has passed without another one, the
+    memory all of them used goes back to the system; not while `busy` (on a
+    printer: printing). Python's garbage isn't collected for it: that stops
+    every thread, for 25 to 55 ms on a computer. On the event loop."""
+    global _soon
+    trim_off()
+
+    def now() -> None:
+        global _soon
+        _soon = loop.call_later(AGAIN, now) if busy() else None
+        if _soon is None:
+            trim_aside()
+    loop = asyncio.get_running_loop()
+    _soon = loop.call_later(QUIET, now)
+
+
+def trim_off() -> None:
+    """Pushraker is closing: not any more."""
+    global _soon
+    if _soon is not None:
+        _soon.cancel()
+        _soon = None
 
 
 # mallopt's parameters (malloc.h)

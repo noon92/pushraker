@@ -16,6 +16,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import threading
 import tracemalloc
 from unittest import mock
 
@@ -386,7 +387,6 @@ async def test_page_on_printer():
 async def test_start_hands_back():
     print("A printer: what starting took is handed back")
     from pushraker import component, resources
-    ran = []
 
     class Client:
         def start(self):
@@ -402,8 +402,7 @@ async def test_start_hands_back():
             return lambda *_a, **_k: None
 
         def _spawn(self, coro):
-            if getattr(coro, "__qualname__", "") == "run":
-                ran.append(asyncio.ensure_future(coro))
+            pass
     took = []
     with mock.patch.object(resources, "trim",
                            lambda *a: took.append(a)), \
@@ -412,8 +411,9 @@ async def test_start_hands_back():
             mock.patch.object(component.obicomod.LINK, "attach",
                               lambda *_a: None):
         await component.PushNotifications.component_init(Printer())
-        for t in ran:
-            await t
+        for t in threading.enumerate():
+            if t.name == "pushraker-trim":
+                t.join()
     check("Moonraker keeps nothing of what compiling Pushraker took; "
           "nothing stops the rest meanwhile", took == [(False,)], took)
 

@@ -2720,6 +2720,8 @@ class PushNotifications:
         # removed, or Reset; its connection closing after this reads as
         # lost, which would send Connection lost 10 minutes on)
         self._closed = True
+        if self._on_printer:
+            resources.trim_off()
         if self._thumb_spare:
             shutil.rmtree(self._thumb_spare, ignore_errors=True)
         # (its folder deleted by uninstall --purge: not made again)
@@ -2782,7 +2784,7 @@ class PushNotifications:
             debuglog.start_memory_log("Moonraker, Pushraker in it")
             # A Pushraker that wasn't compiled when it was installed is
             # compiled by this start: 45 MB that Moonraker would keep
-            self._spawn(lowprio.run(resources.trim, False))
+            resources.trim_aside()
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
@@ -6431,10 +6433,16 @@ class PushNotifications:
                         "Kept 24 hours."),
             event=event)
 
+    def _printing_here(self) -> bool:
+        """On the printer Pushraker runs on, a print that nothing may hold
+        up."""
+        return self._on_printer and not self._closed and \
+            self._ps_state() in ("printing", "paused")
+
     def _trim_later(self) -> None:
         """On a printer, half a minute after diagnostics were sent: the
-        memory they took back to the system (resources.trim), at the
-        lowest priority, and not while printing. Standalone trims after
+        memory they took back to the system (resources.trim), and not while
+        printing. Standalone trims after
         its own download (host.h_diagnostics)."""
         if not self._on_printer:
             return
@@ -6442,8 +6450,7 @@ class PushNotifications:
         def go() -> None:
             if self._ps_state() in ("printing", "paused"):
                 return
-            from . import resources
-            asyncio.ensure_future(lowprio.run(resources.trim))
+            resources.trim_aside(True)
         try:
             asyncio.get_running_loop().call_later(30, go)
         except RuntimeError:
@@ -13153,6 +13160,8 @@ class PushNotifications:
                                          dest.channel == "mqtt" else body,
                                          path,
                                          email_card or card, result)
+                if not self._closed:
+                    resources.trim_soon(self._printing_here)
             if report is not None:
                 report.append(result)
         return ok
