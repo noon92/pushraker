@@ -134,6 +134,7 @@ class Net:
         self._stack = contextlib.ExitStack()
 
     def __enter__(self):
+        from pushraker import mailsend
         ports = {s: self._web(s) for s in ("http", "https")}
         post = self._post()
         net = self
@@ -181,7 +182,7 @@ class Net:
         for what, name, new in (
                 (pools.HTTPConnectionPool, "ConnectionCls", Http),
                 (pools.HTTPSConnectionPool, "ConnectionCls", Https),
-                (smtplib.SMTP, "_get_socket", mail_socket),
+                (mailsend, "_dial", mail_socket),
                 (smtplib.SMTP_SSL, "_get_socket", mail_socket),
                 (smtplib.SMTP, "starttls", starttls)):
             self._stack.enter_context(mock.patch.object(what, name, new))

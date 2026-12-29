@@ -18,11 +18,14 @@ import threading
 import time
 import urllib.request
 import weakref
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator, Optional, Tuple
 from urllib.parse import urlsplit
 
-# Those going on now (soon)
+# Those going on now (soon), and when they have to be over (0: no end is near)
 _going: "weakref.WeakSet[Limit]" = weakref.WeakSet()
+_over = 0.
+# This thread's send: its connection, from before it is made (whole)
+_here = threading.local()
 
 
 class TooLong(TimeoutError):
@@ -31,20 +34,25 @@ class TooLong(TimeoutError):
 
 class Limit:
     """with Limit(10.) as limit: limit.on(sock) and read from it: after
-    ten seconds the connection is shut, and `late` is true."""
+    ten seconds the connection is shut, and `late` is true. None: no limit
+    of its own (soon)."""
 
-    def __init__(self, seconds: float) -> None:
+    def __init__(self, seconds: Optional[float]) -> None:
         self.late = False
         self._sock: Any = None
         self._twin: Optional[socket.socket] = None
         self._lock = threading.Lock()
-        self._timer = threading.Timer(seconds, self._cut)
+        self._timer = threading.Timer(seconds or 0., self._cut)
         self._timer.daemon = True
-        self._end = time.monotonic() + seconds
+        self._end = float("inf") if seconds is None else \
+            time.monotonic() + seconds
 
     def __enter__(self) -> "Limit":
-        self._begin()
+        if self._end < float("inf"):
+            self._begin()
         _going.add(self)
+        if _over:
+            self.sooner(max(0., _over - time.monotonic()))
         return self
 
     def __exit__(self, *_a: Any) -> None:
@@ -108,8 +116,67 @@ def soon(seconds: float = 5.) -> None:
     """Pushraker (or Moonraker with it) is ending: what is still waited for
     has only this long. The process ends when its threads have, and a server
     that takes a message and says nothing would keep it for half a minute."""
+    global _over
+    _over = time.monotonic() + seconds
     for limit in list(_going):
         limit.sooner(seconds)
+
+
+def on_again() -> None:
+    """Moonraker has restarted within the same process."""
+    global _over
+    _over = 0.
+
+
+@contextlib.contextmanager
+def whole() -> Iterator[None]:
+    """One send, of this thread: soon() ends it wherever it is, also while
+    its connection is still being made, or greeted by TLS or a mail
+    server."""
+    if getattr(_here, "limit", None) is not None:
+        yield
+        return
+    with Limit(None) as limit:
+        _here.limit = limit
+        try:
+            yield
+        finally:
+            _here.limit = None
+
+
+def connection(address: Tuple[str, int], timeout: Any = None,
+               source: Any = None, options: Any = None,
+               family: Any = socket.AF_UNSPEC) -> socket.socket:
+    """socket.create_connection, for whole()."""
+    limit = getattr(_here, "limit", None)
+    last: Optional[OSError] = None
+    host = address[0].strip("[]")
+    for af, kind, proto, _name, at in socket.getaddrinfo(
+            host, address[1], family, socket.SOCK_STREAM):
+        sock = None
+        try:
+            sock = socket.socket(af, kind, proto)
+            for x in options or ():
+                sock.setsockopt(*x)
+            if isinstance(timeout, (int, float)) or timeout is None:
+                sock.settimeout(timeout)
+            if source:
+                sock.bind(source)
+            if limit is not None:
+                limit.on(sock)
+                if limit.late:
+                    raise socket.timeout("timed out")
+            sock.connect(at)
+            if limit is not None and limit.late:
+                raise socket.timeout("timed out")
+            return sock
+        except OSError as e:
+            last = e
+            if sock is not None:
+                sock.close()
+            if limit is not None and limit.late:
+                raise socket.timeout("timed out") from None
+    raise last or OSError("the name has no address")
 
 
 def _connection(base: Any, limit: Limit) -> Any:
