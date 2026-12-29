@@ -138,13 +138,15 @@ def stays(code: int, at: str, to: str, headers: Any) -> bool:
         return True
 
 
-def read(sock: Any, method: str, url: str) -> Any:
-    """The answer to what was sent over sock: its start, for WITHIN at most
-    (and its first lines as long): after that the send has failed. Not one
-    that has said 2xx: the message is there, whatever becomes of the rest."""
+def read(line: Any, method: str, url: str) -> Any:
+    """The answer to what was sent (line: web._Line): its start, for WITHIN
+    at most (and its first lines as long): after that the send has failed.
+    Not one that has said 2xx: the message is there, whatever becomes of the
+    rest."""
     from . import web
     most = LIMIT if getattr(_here, "on", False) else MOST
-    raw = http.client.HTTPResponse(sock, method=method)
+    sock = line.sock
+    raw = http.client.HTTPResponse(line, method=method)
     try:
         with within.Limit(WITHIN) as limit:
             limit.on(sock)
@@ -173,7 +175,9 @@ def read(sock: Any, method: str, url: str) -> Any:
 
 
 def _start(sock: Any, raw: Any, most: int, good: bool) -> Tuple[bytes, bool]:
-    """(The first bytes of an answer, whether they stopped too early.)"""
+    """(The first bytes of an answer, whether they stopped too early.) A
+    connection that ends there has said its number all the same: 413, and
+    hung up."""
     got = bytearray()
     until = time.monotonic() + WITHIN
     late = False
@@ -187,10 +191,8 @@ def _start(sock: Any, raw: Any, most: int, good: bool) -> Tuple[bytes, bool]:
                 if late or len(got) >= most:
                     break
         except (OSError, http.client.HTTPException, zlib.error):
-            if good:
+            if good or not limit.late:
                 return bytes(got), True
-            if not limit.late:
-                raise
         late = late or limit.late
     if late and not good:
         raise ConnectionError(f"no whole answer within {WITHIN:.0f} seconds")

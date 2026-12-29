@@ -6,10 +6,13 @@
 for the event loop, and for printers).
 
 On Python's own http.client: the requests library, with what it brings along,
-took 5 to 6 MB of a printer's memory. What the senders use of it is here,
-under the names it has there. Each request has a connection of its own.
+took 4 to 5 MB of a printer's memory. What the senders use of it is here,
+under the names it has there. Each request has a connection of its own: one
+that is used again can have been closed by the server meanwhile, and then
+nobody knows whether the message arrived.
 
-- A certificate is checked by certifi's list, or by the one that
+- A certificate is checked by certifi's list of who may sign one, and where
+  that one doesn't know who did, by this computer's; or only by the one that
   REQUESTS_CA_BUNDLE or CURL_CA_BUNDLE names.
 - A proxy is taken from the environment (http_proxy, https_proxy, all_proxy,
   no_proxy).
@@ -26,25 +29,41 @@ import importlib.util
 import io
 import ipaddress
 import json as jsonmod
+import logging
 import os
 import re
 import socket
 import ssl
 import threading
+import time
 import urllib.request
-import weakref
 from typing import (Any, Callable, Dict, Iterator, List, NamedTuple, Optional,
                     Tuple)
 from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
 from . import addresses, answers, within
 
+log = logging.getLogger("pushraker.send")   # (sending.LOG)
+
 PIECE = 16384
 REDIRECTS = 30
 AGAIN = (301, 302, 303, 307, 308)
 # A server that has seen enough (too large a picture, no such address) answers
 # and hangs up while the rest is still being sent: its answer counts
-HUNG_UP = (BrokenPipeError, ConnectionResetError)
+HUNG_UP = (BrokenPipeError, ConnectionResetError, ssl.SSLError)
+# How long a list of certificates is kept after a send: reading it is most of
+# what a send costs the processor, and keeping it costs memory
+KEEP = 60.
+# Certificates refused for what no other list changes: not valid yet (a clock
+# that is wrong), or another server's
+OWN_FAULT = (9, 62, 63, 64)
+# Where a computer has its own list, when its Python looks elsewhere
+LISTS = ("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem",
+         "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem")
+# What another server that a redirect leads to may know (a header of the
+# user's own can be a key)
+HARMLESS = ("user-agent", "accept", "accept-encoding", "connection",
+            "content-type")
 
 
 class RequestException(OSError):
@@ -101,7 +120,8 @@ class _Body(NamedTuple):
     size: int
     kind: str               # its Content-Type
 
-    def pieces(self) -> Iterator[bytes]:
+    def pieces(self, line: "_Line") -> Iterator[bytes]:
+        """...until it is all sent, or the server has refused it."""
         for part in self.parts:
             if isinstance(part, bytes):
                 yield part
@@ -114,6 +134,8 @@ class _Body(NamedTuple):
                     raise OSError("the file became shorter")
                 left -= len(piece)
                 yield piece
+                if line.refused():
+                    return
 
 
 def _file(f: Any) -> Tuple[Any, int, int]:
@@ -123,8 +145,8 @@ def _file(f: Any) -> Tuple[Any, int, int]:
 
 def _quoted(name: Any) -> str:
     """As browsers write a name in a form."""
-    return str(name).replace('"', "%22").replace("\r", "%0D").replace(
-        "\n", "%0A")
+    return str(name).encode("utf-8", "replace").decode("utf-8").replace(
+        '"', "%22").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _body(data: Any, json: Any, files: Any) -> Optional[_Body]:
@@ -138,7 +160,7 @@ def _body(data: Any, json: Any, files: Any) -> Optional[_Body]:
             parts.extend((value, b"\r\n"))
         for k, v in (data or {}).items():
             if v is not None:
-                part(k, str(v).encode())
+                part(k, str(v).encode("utf-8", "replace"))
         for k, (name, f, *kind) in files.items():
             part(k, _file(f), f'; filename="{_quoted(name)}"' + "".join(
                 f"\r\nContent-Type: {x}" for x in kind))
@@ -152,12 +174,13 @@ def _body(data: Any, json: Any, files: Any) -> Optional[_Body]:
         kind_ = "application/json"
     elif data and isinstance(data, dict):
         parts = [urlencode({k: v for k, v in data.items()
-                            if v is not None}).encode()]
+                            if v is not None},
+                           errors="replace").encode()]
         kind_ = "application/x-www-form-urlencoded"
     elif hasattr(data, "read"):
         parts, kind_ = [_file(data)], ""
     elif data:
-        parts = [data.encode() if isinstance(data, str) else data]
+        parts = [data.encode("utf-8", "replace") if isinstance(data, str) else data]
         kind_ = ""
     else:
         return None
@@ -228,7 +251,8 @@ def _at(url: str, params: Any = None) -> _At:
         if not host:
             raise InvalidURL("not an address")
     query = "&".join(x for x in (_safe(at.query).replace("%3F", "?"),
-                                 urlencode(params or {})) if x)
+                                 urlencode(params or {}, errors="replace")
+                                 ) if x)
     usual = {"http": 80, "https": 443}[at.scheme]
     netloc = (f"[{host}]" if ":" in host else host) + (
         f":{port}" if port not in (None, usual) else "")
@@ -265,9 +289,14 @@ def _direct(at: _At, no: str) -> bool:
 
 # ---- connecting ------------------------------------------------------------
 
-_contexts: "weakref.WeakValueDictionary[Any, ssl.SSLContext]" = \
-    weakref.WeakValueDictionary()
+# {(checked, its list): what is made of it}, let go once nothing was sent for
+# KEEP
+_kept: Dict[Tuple[bool, str], ssl.SSLContext] = {}
+_until = 0.
+_timer: Optional[threading.Timer] = None
 _lock = threading.Lock()
+# {server: the list that knew who signed its certificate}, not the first one
+_knew: Dict[str, str] = {}
 
 
 def chosen() -> Optional[str]:
@@ -277,8 +306,8 @@ def chosen() -> Optional[str]:
 
 
 def certificates() -> Optional[str]:
-    """Certifi's list of who may sign a server's certificate: a printer's
-    own is often old, or not there. None: there is only this computer's."""
+    """Certifi's list, where there is one: a printer's own is often old, or
+    not there."""
     try:
         # (without loading it, and all of importlib.resources with it: some
         # 300 kB for the name of a file)
@@ -288,34 +317,83 @@ def certificates() -> Optional[str]:
         if os.path.isabs(path) and os.path.isfile(path):
             return path
         import certifi
-        return certifi.where()
-    except (ImportError, OSError, ValueError):
+        return str(certifi.where())
+    except Exception:           # (whatever is wrong with it)
         return None
 
 
-def _context(verify: bool) -> ssl.SSLContext:
-    """(Not kept: a list of certificates takes up to 1 MB. Those who send at
-    the same moment share it)"""
-    path = chosen() or certificates() if verify else None
+def _lists(host: str) -> List[str]:
+    """The lists to check a server's certificate by, one after the other;
+    "" is this computer's."""
+    mine = chosen()
+    if mine:
+        return [mine]
+    first = certificates()
+    both = [first, ""] if first else [""]
+    return both[::-1] if _knew.get(host) == "" else both
+
+
+def _context(verify: bool, path: str = "") -> ssl.SSLContext:
+    """What TLS goes by, made in the thread that sends."""
+    key = (verify, path if verify else "")
     with _lock:
-        made = _contexts.get((verify, path))
-        if made is not None:
-            return made
-        made = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        made.minimum_version = ssl.TLSVersion.TLSv1_2
-        made.options |= ssl.OP_NO_COMPRESSION | ssl.OP_NO_TICKET
-        made.post_handshake_auth = True
-        made.set_alpn_protocols(["http/1.1"])
-        if not verify:
-            made.check_hostname, made.verify_mode = False, ssl.CERT_NONE
-        elif path is None:
-            made.load_default_certs()
-        elif os.path.isdir(path):
-            made.load_verify_locations(capath=path)
-        else:
-            made.load_verify_locations(path)
-        _contexts[(verify, path)] = made
+        made = _kept.get(key)
+        if made is None:
+            made = _made(*key)
+        if _keep():
+            _kept[key] = made
         return made
+
+
+def _made(verify: bool, path: str) -> ssl.SSLContext:
+    made = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    made.minimum_version = ssl.TLSVersion.TLSv1_2
+    made.options |= ssl.OP_NO_COMPRESSION | ssl.OP_NO_TICKET
+    made.post_handshake_auth = True
+    made.set_alpn_protocols(["http/1.1"])
+    if not verify:
+        made.check_hostname, made.verify_mode = False, ssl.CERT_NONE
+    elif not path:
+        made.load_default_certs()
+        if not made.cert_store_stats()["x509"]:
+            # (what is in a folder isn't counted: one list more does no harm)
+            for x in LISTS:
+                if os.path.isfile(x):
+                    made.load_verify_locations(x)
+                    break
+    elif os.path.isdir(path):
+        made.load_verify_locations(capath=path)
+    else:
+        made.load_verify_locations(path)
+    return made
+
+
+def _keep() -> bool:
+    """Whether what is kept will be let go again: a computer can be out of
+    threads."""
+    global _until, _timer
+    _until = time.monotonic() + KEEP
+    if _timer is None:
+        timer = threading.Timer(KEEP, _let_go)
+        timer.daemon, timer.name = True, "pushraker-certificates"
+        try:
+            timer.start()
+        except RuntimeError:
+            return False
+        _timer = timer
+    return True
+
+
+def _let_go() -> None:
+    global _timer
+    while True:
+        with _lock:
+            left = _until - time.monotonic()
+            if left <= 0:
+                _kept.clear()
+                _timer = None
+                return
+        time.sleep(left)
 
 
 def _ipv6() -> bool:
@@ -340,22 +418,43 @@ def _connect(at: _At, proxy: Optional[_At], timeout: float,
              verify: bool) -> socket.socket:
     """A connection to the server, or to the proxy that asks it."""
     first = proxy or at
-    if proxy and proxy.scheme == at.scheme == "https":
-        raise ConnectionError("a proxy that is itself reached by https")
-    sock = _dial(first.host, first.port, timeout)
-    try:
-        if proxy and proxy.scheme == "https":
-            sock = _context(True).wrap_socket(sock,
-                                              server_hostname=proxy.host)
-        if at.scheme == "http":
-            return sock
-        if proxy:
-            _through(sock, at, proxy)
-        return _context(verify).wrap_socket(
-            sock, server_hostname=at.host.rstrip("."))
-    except BaseException:
-        sock.close()
-        raise
+    if first.scheme == "http" and at.scheme == "http":
+        return _dial(first.host, first.port, timeout)
+    if proxy and proxy.scheme == at.scheme:
+        log.warning("The proxy in https_proxy has an address with https://, "
+                    "which Pushraker can't use: one with http:// is needed")
+        raise ConnectionError("could not connect: a proxy with https")
+    lists = _lists(first.host if proxy and proxy.scheme == "https"
+                   else at.host) if verify or at.scheme == "http" else [""]
+    # (nothing was sent yet: another connection does no harm)
+    for path in lists:
+        last = path is lists[-1]
+        try:
+            context = _context(verify or at.scheme == "http", path)
+        except (OSError, ValueError):
+            if last:
+                raise SSLError("SSL error: the list of certificates can't be "
+                               "read") from None
+            continue
+        sock = _dial(first.host, first.port, timeout)
+        try:
+            if proxy and at.scheme == "https":
+                _through(sock, at, proxy)
+            name = (at if at.scheme == "https" else first).host.rstrip(".")
+            done = context.wrap_socket(sock, server_hostname=name)
+            if len(lists) > 1 and path is not lists[0]:
+                if len(_knew) > 50:
+                    _knew.clear()
+                _knew[name] = path
+            return done
+        except ssl.SSLCertVerificationError as e:
+            sock.close()
+            if last or e.verify_code in OWN_FAULT:
+                raise
+        except BaseException:
+            sock.close()
+            raise
+    raise SSLError("SSL error")
 
 
 def _through(sock: Any, at: _At, proxy: _At) -> None:
@@ -399,7 +498,9 @@ def request(method: str, url: str, params: Any = None, data: Any = None,
     _drop(said, *(headers or {}))
     for k, v in (headers or {}).items():
         v = v.strip(" \t")
-        if re.search(r"[\r\n\0]", v) or not re.fullmatch(r"[^:\s]+", k):
+        if re.search(r"[\r\n\0]", v) or not re.fullmatch(
+                r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", k) or \
+                any(ord(c) > 255 for c in v):
             raise InvalidHeader("a header that can't be sent")
         said[k] = v
     body = _body(data, json, files)
@@ -427,10 +528,21 @@ def request(method: str, url: str, params: Any = None, data: Any = None,
                 if method != "HEAD" and answer.status_code != 301 or \
                         method == "POST":
                     method = "GET"
-            if not within.same_server(at.url, new.url):
+            if not _login_stays(at, new):
                 _drop(said, "Authorization")
+            if (at.host, at.port) != (new.host, new.port) \
+                    and at.host != new.host:
+                _drop(said, *(k for k in said if k.lower() not in HARMLESS))
             at = new
     raise RequestException("sent on too many times")
+
+
+def _login_stays(old: _At, new: _At) -> bool:
+    """To the same server only, and from http to https on their usual ports."""
+    return old.host == new.host and (
+        (old.scheme, old.port) == (new.scheme, new.port)
+        or (old.scheme, old.port, new.scheme, new.port)
+        == ("http", 80, "https", 443))
 
 
 def get(url: str, **kw: Any) -> Response:
@@ -480,14 +592,57 @@ def _once(method: str, at: _At, headers: Dict[str, str],
                   else {"Host": at.netloc}), **headers}
     if body or method not in ("GET", "HEAD"):
         headers["Content-Length"] = str(body.size if body else 0)
+    line = _Line(sock, timeout[0])
     try:
         try:
-            conn.request(method, where, body.pieces() if body else None,
+            conn.request(method, where, body.pieces(line) if body else None,
                          headers)
         except HUNG_UP:
             pass
+        except (socket.timeout, TimeoutError):
+            # (it takes no more: it may have said why)
+            line.refused()
+            if not line.early:
+                raise
         sock.settimeout(timeout[1])
-        return answers.read(sock, method, at.url)
+        return answers.read(line, method, at.url)
     finally:
         conn.close()
 
+
+class _Line(io.RawIOBase):
+    """What a server says, for HTTPResponse, with what it said while it was
+    still being sent to: one that hangs up then (413, too large) can take its
+    answer along if that is only read afterwards."""
+
+    def __init__(self, sock: Any, timeout: float) -> None:
+        self.sock, self._timeout = sock, timeout
+        self.early = b""
+        self._over = False
+
+    def refused(self) -> bool:
+        """Whether it has said no already: the rest needn't be sent."""
+        while not self._over and len(self.early) < PIECE:
+            try:
+                self.sock.settimeout(0)
+                piece = self.sock.recv(PIECE)
+            except OSError:     # (nothing yet; or what sending will run into)
+                break
+            finally:
+                self.sock.settimeout(self._timeout)
+            self.early += piece
+            self._over = not piece
+        return bool(re.match(rb"HTTP/1\.\d [45]\d\d", self.early))
+
+    def makefile(self, _mode: str) -> Any:
+        return io.BufferedReader(self)
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, into: Any) -> int:
+        if self.early:
+            n = min(len(into), len(self.early))
+            into[:n], self.early = self.early[:n], self.early[n:]
+            return n
+        return 0 if self._over else self.sock.recv_into(into)

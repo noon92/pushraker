@@ -281,8 +281,11 @@ def _sender(kind: str) -> Optional[Sender]:
 
 def _note(title: str = "", body: str = "", notify_type: str = "info",
           attach: Any = None) -> Dict[str, Any]:
-    return {"title": str(title or "").strip(),
-            "body": str(body or "").rstrip(), "notify_type": notify_type,
+    # (half a character, from a file's name that isn't UTF-8, can't be sent)
+    title, body = (str(x or "").encode("utf-8", "replace").decode("utf-8")
+                   for x in (title, body))
+    return {"title": title.strip(), "body": body.rstrip(),
+            "notify_type": notify_type,
             "attach": [str(attach)] if attach else None}
 
 

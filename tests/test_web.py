@@ -8,8 +8,11 @@ servers that hang up early, packed and endless answers, stopping.
 
   python3 tests/test_web.py"""
 
+import contextlib
 import gzip
+import logging
 import os
+import random
 import re
 import socket
 import ssl
@@ -133,11 +136,113 @@ def test_certificates():
     check("certifi's list is found without loading certifi",
           where and os.path.isfile(where) and "certifi" not in sys.modules,
           where)
-    with mock.patch.object(web.importlib.util, "find_spec", lambda _n: None), \
-            mock.patch.dict(sys.modules, certifi=None):
+    with no_certifi(), own_list(cert):
+        port, _ = server(plain(OK), tls=ctx)
         check("without certifi: this computer's own list",
-              web.certificates() is None and web._context(True).verify_mode
-              == ssl.CERT_REQUIRED)
+              web.certificates() is None and web.post(
+                  f"https://localhost:{port}/").text == "ok")
+
+
+@contextlib.contextmanager
+def no_certifi():
+    with mock.patch.object(web.importlib.util, "find_spec",
+                           lambda _n: None), \
+            mock.patch.dict(sys.modules, certifi=None):
+        yield
+
+
+@contextlib.contextmanager
+def own_list(cert):
+    """This computer's list of certificates is this one."""
+    web._kept.clear()
+    with mock.patch.dict(os.environ, SSL_CERT_FILE=cert,
+                         SSL_CERT_DIR=os.path.join(TMP, "none")):
+        yield
+    web._kept.clear()
+    web._knew.clear()
+
+
+def test_two_lists():
+    print("Certifi's list is old, or this computer's is")
+    cert, ctx = certificate("new", "DNS:localhost")
+    other, far = certificate("second", "DNS:elsewhere.example")
+    port, seen = server(plain(OK), tls=ctx)
+    at = f"https://localhost:{port}/"
+    damaged = os.path.join(TMP, "damaged.pem")
+    with open(damaged, "wb") as f:
+        f.write(bytes(4096))
+    dials = []
+
+    def dial(*a, real=web._dial):
+        dials.append(a[0])
+        return real(*a)
+    with mock.patch.object(web, "_dial", dial):
+        with own_list(cert), mock.patch.object(web, "certificates",
+                                               lambda: other):
+            check("certifi doesn't know it, this computer does: sent",
+                  web.post(at, data=b"x").text == "ok" and len(dials) == 2,
+                  dials)
+            check("...once", [x[1] for x in seen] == [b"x"], seen)
+            dials.clear()
+            check("...the next time at once", web.post(at).text == "ok"
+                  and len(dials) == 1, dials)
+        with own_list(other), mock.patch.object(web, "certificates",
+                                                lambda: cert):
+            dials.clear()
+            check("this computer doesn't, certifi does", web.post(
+                at).text == "ok" and len(dials) == 1, dials)
+        with own_list(cert), mock.patch.object(web, "certificates",
+                                               lambda: damaged):
+            check("certifi's file is damaged: this computer's",
+                  web.post(at).text == "ok")
+        with own_list(other), mock.patch.object(web, "certificates",
+                                                lambda: other):
+            ok, said, _ = fails(web.SSLError, url=at)
+            check("neither: refused", ok, said)
+            port, _ = server(plain(OK), tls=far)
+            dials.clear()
+            ok, said, _ = fails(web.SSLError, url=f"https://localhost:{port}/")
+            check("another server's certificate: refused at once", ok
+                  and len(dials) == 1, (said, dials))
+        with own_list(cert), mock.patch.dict(os.environ,
+                                             REQUESTS_CA_BUNDLE=other):
+            ok, said, _ = fails(web.SSLError, url=at)
+            check("the list somebody chose is the only one", ok, said)
+        with own_list(cert), mock.patch.dict(os.environ,
+                                             REQUESTS_CA_BUNDLE=damaged):
+            ok, said, _ = fails(web.SSLError, url=at)
+            check("...also when it can't be read", ok, said)
+
+
+def test_kept():
+    print("The list is kept for a while, and let go")
+    cert, ctx = certificate("kept", "DNS:localhost")
+    port, _ = server(plain(OK), tls=ctx)
+    made, real = [], web._made
+
+    def make(*a):
+        made.append(a)
+        return real(*a)
+    with own_list(cert), no_certifi(), mock.patch.object(web, "_made", make), \
+            mock.patch.object(web, "KEEP", .5):
+        before = threading.enumerate()
+        web._timer = None       # (the earlier tests')
+        ts = [threading.Thread(target=web.post, args=(
+            f"https://localhost:{port}/",)) for _ in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        check("eight at once: made once", len(made) == 1 and web._kept, made)
+        time.sleep(1.2)
+        check("...let go when nothing is sent, and no thread is left",
+              not web._kept and web._timer is None and not [
+                  t for t in threading.enumerate() if t not in before
+                  and t.name == "pushraker-certificates"])
+        with mock.patch.object(threading.Timer, "start", side_effect=[
+                RuntimeError("can't start new thread")] * 9):
+            check("out of threads: sent, nothing kept", web.post(
+                f"https://localhost:{port}/").text == "ok" and not web._kept)
 
 
 def test_proxies():
@@ -206,29 +311,211 @@ def test_proxies():
         check("SOCKS isn't one it can use (as before)", ok, said)
 
 
+def test_https_proxy():
+    said = []
+    h = logging.Handler()
+    h.emit = lambda r: said.append(r.getMessage())
+    web.log.addHandler(h)
+    with mock.patch.dict(os.environ,
+                         https_proxy="https://me:SECRET@127.0.0.1:1"):
+        ok, _, _ = fails(web.ConnectionError, url="https://far.example/")
+    web.log.removeHandler(h)
+    check("a proxy with https: why it isn't sent is said, without its login",
+          ok and len(said) == 1 and "http:// is needed" in said[0]
+          and "SECRET" not in said[0], said)
+
+
+def test_redirects():
+    print("Sent on to another address")
+    end, seen = server(plain(OK))
+
+    def to(where, code=307):
+        port, _ = server(plain(f"HTTP/1.1 {code} x\r\nLocation: {where}\r\n"
+                               "Content-Length: 0\r\n\r\n".encode()))
+        return f"http://127.0.0.1:{port}/"
+    keys = {"Authorization": "Bearer SECRET", "X-Api-Key": "SECRET",
+            "Content-Type": "text/x"}
+    r = web.post(to(f"http://localhost:{end}/x"), data=b"b", headers=keys)
+    check("another server is told no login and no key", r.text == "ok"
+          and b"SECRET" not in seen[-1][0] and seen[-1][1] == b"b"
+          and b"Content-Type: text/x" in seen[-1][0], seen[-1])
+    web.post(to(f"http://127.0.0.1:{end}/x"), data=b"b", headers=keys)
+    check("the same name, another port: no login",
+          b"Bearer" not in seen[-1][0], seen[-1])
+    at = web._at
+    for a, b, stays in (
+            ("http://a/x", "https://a/y", True),
+            ("http://a:80/x", "https://a:443/y", True),
+            ("http://a:8080/x", "https://a/y", False),
+            ("http://a:8080/x", "https://a:8080/y", False),
+            ("https://a/x", "http://a/y", False),
+            ("https://a/x", "https://a/y", True),
+            ("https://a/x", "https://b/y", False)):
+        check(f"{a} to {b}: the login {'stays' if stays else 'goes'}",
+              web._login_stays(at(a), at(b)) is stays)
+
+
 def test_hung_up():
-    print("A server that answers before it has everything")
+    print("A server that says no before it has everything, and hangs up")
+    _, ctx = certificate("early", "DNS:localhost")
 
     def serve(c, f, seen):
+        # (part of it is never read: hanging up is a reset then. Its answer has
+        # to leave it first: held back for the greeting to be confirmed, it
+        # is thrown away there, and no client ever gets it)
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         f.readline()
         c.sendall(b"HTTP/1.1 413 Large\r\nContent-Length: 2\r\n\r\nno")
-        c.shutdown(socket.SHUT_WR)
-        time.sleep(.3)
     path = os.path.join(TMP, "big")
-    with open(path, "wb") as f:
-        f.truncate(30 << 20)
-    port, _ = server(serve)
-    got = []
-    for _ in range(5):
-        with open(path, "rb") as f:
+    for tls in (None, ctx):
+        port, _ = server(serve, tls=tls)
+        got = {}
+        for size in (100, 20000, 70000, 300000, 3 << 20, 30 << 20):
+            with open(path, "wb") as f:
+                f.truncate(size)
+            for form in (False, True) * 6:
+                with open(path, "rb") as f:
+                    kw = dict(files={"p": ("a.jpg", f)}) if form \
+                        else dict(data=f)
+                    try:
+                        r = web.post(f"http{'s' * bool(tls)}://localhost:"
+                                     f"{port}/", verify=False, **kw)
+                        r = r.status_code
+                    except web.RequestException as e:
+                        r = repr(e)
+                got[size, r] = got.get((size, r), 0) + 1
+        check(f"{'https' if tls else 'http'}: 413 is what is said, every time",
+              {r for _, r in got} == {413}, got)
+
+
+def test_hostile():
+    print("Servers that break off, lie and never end")
+    whole_ = b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n{\"id\":1}"
+    no = whole_.replace(b"200 OK", b"500 No")
+    for name, text, want in (("200", whole_, 200), ("500", no, 500)):
+        head = text.index(b"\r\n\r\n") + 4
+        bad = []
+        for at in range(len(text) + 1):
+            for reset in (False, True):
+                def cut(c, f, seen, n=at, rst=reset):
+                    whole(f)
+                    c.sendall(text[:n])
+                    if rst:
+                        time.sleep(.01)
+                        c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                                     b"\1\0\0\0\0\0\0\0")
+                port, _ = server(cut)
+                try:
+                    r = web.post(f"http://127.0.0.1:{port}/", data=b"x",
+                                 timeout=(3, 3))
+                    got = r.status_code
+                    part = r.pushraker_part
+                except web.RequestException as e:
+                    got, part = type(e).__name__, None
+                if at >= head and (got != want or part is not (
+                        at < len(text))) or at < 12 and got == want:
+                    bad.append((at, reset, got, part))
+        check(f"{name}, cut off or reset after each byte", not bad, bad)
+
+    def forever(first, more, wait=0.):
+        def serve(c, f, seen):
+            whole(f)
+            c.sendall(first)
+            while True:
+                c.sendall(more)
+                time.sleep(wait)
+        return serve
+    ok = b"HTTP/1.1 200 OK\r\n"
+    chunks = ok + b"Transfer-Encoding: chunked\r\n\r\n"
+    for name, serve in (
+            ("a million small headers", forever(ok, b"a: b\r\n" * 999)),
+            ("one header without an end", forever(ok + b"a: ", b"x" * 9999)),
+            ("a first line without an end", forever(b"HTTP/1.1 ", b"2" * 999)),
+            ("100 Continue again and again", forever(
+                b"", b"HTTP/1.1 100 Continue\r\n\r\n")),
+            ("chunks of a byte", forever(chunks, b"1\r\nx\r\n" * 99)),
+            ("a chunk's size without an end", forever(chunks, b"0" * 999)),
+            ("a trailer without an end", forever(chunks + b"0\r\n",
+                                                 b"a: b\r\n" * 99)),
+            ("a body without an end", forever(ok + b"\r\n", bytes(9999))),
+            ("slow bytes", forever(ok + b"\r\n", b"x", .05)),
+            ("slow headers", forever(ok, b"a: b\r\n", .05))):
+        port, _ = server(serve)
+        t = time.monotonic()
+        with mock.patch.object(answers, "WITHIN", 1.), answers.limited():
             try:
-                got.append(web.post(f"http://127.0.0.1:{port}/",
-                                    data=f).status_code)
+                r = web.post(f"http://127.0.0.1:{port}/", timeout=(3, 3))
+                got = r.status_code, len(r.content)
+                fine = got[0] == 200 and got[1] <= answers.LIMIT
             except web.RequestException as e:
-                got.append(repr(e))
-    check("413 is what is said", 413 in got and set(got) <= {
-        413, "ConnectionError('could not connect: ConnectionResetError')"},
-          got)
+                got, fine = repr(e), True
+        t = time.monotonic() - t
+        check(f"{name}: over soon", fine and t < 3.5, (got, t))
+    rnd, odd = random.Random(5), []
+    seeds = [whole_, no, chunks + b"8\r\n{\"id\":1}\r\n0\r\n\r\n",
+             ok + b"Content-Encoding: gzip\r\n\r\n" + gzip.compress(b"{}")]
+    text = [b""]
+
+    def damaged(c, f, seen):
+        whole(f)
+        c.sendall(text[0])
+    port, _ = server(damaged)
+    for _ in range(1500):
+        x = bytearray(rnd.choice(seeds))
+        for _ in range(rnd.randint(1, 5)):
+            i = rnd.randrange(len(x))
+            x[i:i + rnd.randint(0, 2)] = rnd.choice(
+                (b"", b"\r\n", b"\0", b"-1", b"\xff", b":", b"99999999999",
+                 bytes([rnd.randrange(256)])))
+        text[0] = bytes(x)
+        try:
+            r = web.post(f"http://127.0.0.1:{port}/", timeout=(2, 2))
+            answers.what(r), r.text
+        except web.RequestException:
+            pass
+        except Exception as e:
+            odd.append((repr(e), text[0]))
+    check("1500 damaged answers: nothing but RequestException", not odd,
+          odd[:3])
+
+
+def test_injection():
+    print("Line ends in what is sent")
+    from pushraker import ntfy, pushsend, sending, webhooksend  # noqa: F401
+    port, seen = server(plain(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n"
+                              b"\r\n{\"id\":\"1\"}"))
+    evil = "a\r\nX-Evil: 1\r\n\r\nGET /evil HTTP/1.1\r\n\ud800"
+    pic = os.path.join(TMP, 'p"\r\nX-Evil: 1.jpg')
+    with open(pic, "wb") as f:
+        f.write(b"\xff\xd8\xff\xd9")
+    ap = sending.Services()
+    from urllib.parse import quote
+    q = quote(evil.replace("\ud800", ""), safe="")
+    for url in (f"pntfy://127.0.0.1:{port}/t{q}?secure=no&token=k",
+                f"pntfy://127.0.0.1:{port}/t?secure=no&priority={q}",
+                f"gotify://127.0.0.1:{port}/tokentoken",
+                f"json://127.0.0.1:{port}/x{q}"):
+        ap.add(url)
+    ap.notify(title=evil, body=evil)
+    ap.notify(title=evil, body=evil, attach=pic)
+    check("a title, a text, a topic and a file's name add no header and no "
+          "request", len(seen) == 8 and not [
+              h for h, _ in seen if b"\nx-evil" in h.lower()
+              or b"\nget /evil" in h.lower()], [h for h, _ in seen])
+    with open(pic, "rb") as f:
+        web.post(f"http://127.0.0.1:{port}/", data={evil: evil},
+                 files={evil: (evil, f, "image/jpeg")})
+    lines = seen[-1][1].split(b"\r\n")
+    check("...nor a part's in a form", len([
+        x for x in lines if x.startswith(b"Content-Disposition")]) == 2
+        and not lines[2].startswith(b"X-Evil"), lines[:9])
+    for name, value in (("X", "a\r\nb: c"), ("X\r\nY", "a"), ("X", "a\0"),
+                        ("X", "\u2713"), ("", "a")):
+        n = len(seen)
+        ok, said, _ = fails(web.InvalidHeader, headers={name: value},
+                            url=f"http://127.0.0.1:{port}/")
+        check(f"a header {name!r}: {value!r} is refused, nothing sent",
+              ok and len(seen) == n, said)
 
 
 def test_answers():
@@ -293,8 +580,9 @@ def test_addresses():
 
 
 if __name__ == "__main__":
-    for t in (test_certificates, test_proxies, test_hung_up, test_answers,
-              test_addresses):
+    for t in (test_certificates, test_two_lists, test_kept, test_proxies,
+              test_https_proxy, test_redirects, test_hung_up, test_hostile,
+              test_injection, test_answers, test_addresses):
         t()
     print(f"{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)
