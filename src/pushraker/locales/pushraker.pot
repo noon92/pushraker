@@ -20767,6 +20767,21 @@ msgid "the mail server's certificate isn't trusted. If the server is your own, t
 msgstr ""
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.cert_early"
+msgid "the server's certificate isn't valid yet. Check the printer's date and time"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.cert_expired"
+msgid "the server's certificate has expired. Check the printer's date and time"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.cert_name"
+msgid "the server's certificate is for another server. Check the server's address"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.mail_login"
 msgid "the mail server doesn't accept a user name and password this way. Choose another encryption at this destination, or leave both empty"
 msgstr ""

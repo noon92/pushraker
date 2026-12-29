@@ -457,8 +457,11 @@ def _mqtt(job: Job) -> None:
                   + [(job.to, text)], **getattr(_unchecked, "tls", {}))
     except mqtt.Refused as e:
         raise Fail(e.why, again=e.why == "busy")
-    except ssl.SSLCertVerificationError:
-        raise Fail("certificate")
+    except ssl.SSLCertVerificationError as e:
+        why_ = services.cert_cause(e, "certificate")
+        if not why_:
+            raise           # ("SSL error")
+        raise Fail(why_, again=why_ != "certificate")
 
 
 SENDERS: Dict[str, Callable[[Job], None]] = {

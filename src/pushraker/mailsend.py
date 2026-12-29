@@ -471,8 +471,11 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
             smtp = _connect(a)
         except ssl.SSLCertVerificationError as e:
             log.debug("email: %s", e)
-            log.warning("email: %s", services.cause("mail_certificate"))
-            sending.UNTRUSTED.now(meta, True)
+            why = services.cert_cause(e, "mail_certificate")
+            log.warning("email: %s", services.cause(why) if why
+                        else "SSL error")
+            if why == "mail_certificate":
+                sending.UNTRUSTED.now(meta, True)
             return False
         except _Cant as e:
             log.warning("email: %s", services.cause(str(e)))

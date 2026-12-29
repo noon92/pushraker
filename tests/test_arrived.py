@@ -461,17 +461,23 @@ class TlsMail(Mail):
     """A mail server with a certificate it made itself: ssl from the start,
     or once it is asked for (STARTTLS)."""
 
-    def __init__(self, at_once):
+    def __init__(self, at_once, pair=()):
         work = tempfile.mkdtemp(dir=tp.WORK)
         key, cert = os.path.join(work, "k"), os.path.join(work, "c")
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-days", "2", "-subj", "/CN=somewhere.example", "-keyout", key,
-             "-out", cert], capture_output=True, check=True)
-        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.context.load_cert_chain(cert, key)
+        if not pair:
+            subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                 "-days", "2", "-subj", "/CN=somewhere.example", "-keyout",
+                 key, "-out", cert], capture_output=True, check=True)
+        self.use(pair or (cert, key))
         self.at_once, self.logins, self.plain = at_once, [], []
+        self.tried = 0      # (connections that are over)
         super().__init__()
+
+    def use(self, pair):
+        """(certificate, key): shown from now on."""
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(*pair)
 
     def one(self, k):
         with contextlib.suppress(OSError, ValueError):
@@ -491,6 +497,7 @@ class TlsMail(Mail):
                     k.sendall(b"250-x\r\n250 STARTTLS\r\n")
                 k = self.context.wrap_socket(k, server_side=True)
             self.talk(k)
+        self.tried += 1
 
     def talk(self, k):
         f = k.makefile("rb")
@@ -559,6 +566,98 @@ async def test_mail_certificate():
                 "<!doctype html>x", None, [])
             check("...by Send Test too", "Don't check the server's" in got[3],
                   got)
+
+
+def signed(work):
+    """An authority of its own, and what it has signed: {name:
+    (certificate, key)}; its own file under ""."""
+    def run(*a):
+        subprocess.run(["openssl", *a], cwd=work, capture_output=True,
+                       check=True)
+    with open(os.path.join(work, "ca.cnf"), "w") as f:
+        f.write("[ca]\ndefault_ca=d\n[d]\ndatabase=index\nserial=serial\n"
+                "new_certs_dir=.\ncertificate=ca.pem\nprivate_key=ca.key\n"
+                "default_md=sha256\npolicy=p\nunique_subject=no\n"
+                "[p]\ncommonName=supplied\n")
+    open(os.path.join(work, "index"), "w").close()
+    with open(os.path.join(work, "serial"), "w") as f:
+        f.write("1000\n")
+    run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "9",
+        "-subj", "/CN=Authority", "-keyout", "ca.key", "-out", "ca.pem",
+        "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    run("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=x",
+        "-keyout", "k", "-out", "csr")
+    out = {"": os.path.join(work, "ca.pem")}
+    for name, begin, end, who in (
+            ("good", "20200101", "20490101", "IP:127.0.0.1"),
+            ("early", "20480101", "20490101", "IP:127.0.0.1"),
+            ("expired", "20200101", "20210101", "IP:127.0.0.1"),
+            ("elsewhere", "20200101", "20490101", "DNS:login.hotspot")):
+        with open(os.path.join(work, "ext"), "w") as f:
+            f.write(f"subjectAltName={who}\n"
+                    "authorityKeyIdentifier=keyid\n")
+        run("ca", "-batch", "-config", "ca.cnf", "-in", "csr", "-out", name,
+            "-extfile", "ext", "-startdate", begin + "000000Z", "-enddate",
+            end + "000000Z", "-notext")
+        out[name] = os.path.join(work, name), os.path.join(work, "k")
+    return out
+
+
+async def test_certificate_dates():
+    print("A certificate that is refused, and may be fine in a moment")
+    import mqtt_broker
+    scaled(K)
+    certs = signed(tempfile.mkdtemp(dir=tp.WORK))
+    trusts = ssl.create_default_context
+
+    def context(*a, **k):
+        c = trusts(*a, **k)
+        c.load_verify_locations(certs[""])
+        return c
+    want = {"early": "isn't valid yet. Check the printer's date",
+            "expired": "has expired. Check the printer's date",
+            "elsewhere": "is for another server"}
+    pn.sending.UNTRUSTED.__init__()
+    with mock.patch.object(ssl, "create_default_context", context):
+        for name, words in want.items():
+            m = TlsMail(True, certs[name])
+            _, c = mk(["complete"], {"Mail": Svc([], "email")})
+            s = dict(st.defaults("U1"), email_host="127.0.0.1",
+                     email_port=m.port, email_security="ssl",
+                     email_username="me", email_password="pw",
+                     email_from="a@example.org", email_to="b@example.org")
+            real(c, "Mail", "email", st.email_url(s))
+            going = asyncio.ensure_future(c._send(
+                "complete", "U1 complete", "x", plain=True))
+            while not m.tried:
+                await asyncio.sleep(.002)
+            before = len(m.logins)
+            m.use(certs["good"])
+            sent = await going
+            e = entry_of(c, "U1 complete")["sends"][0]
+            check(f"{name}: tried again, and sent once it is right",
+                  sent is True and not before and len(m.got) == 1
+                  and len(e["log"]) >= 2 and words in e["log"][0][1], e)
+            m.use(certs[name])
+            sent = await c._send("complete", "U1 complete", "y", plain=True)
+            e = entry_of(c, "U1 complete")["sends"][0]
+            check("...one that stays so: which it is, and no advice not to "
+                  "check it", sent is False and words in e["cause"]
+                  and "Don't check" not in str(e) and len(e["log"]) > 2
+                  and not pn.sending.UNTRUSTED._marks, e)
+            b = mqtt_broker.Broker(cert=certs[name])
+            d = dict(st.new_destination("mqtt", "q"), service_server=
+                     f"mqtts://127.0.0.1:{b.port}", service_channel="p/x")
+            ap = pn.sending.Services()
+            s = dict(st.defaults("U1"), enabled=True, destinations=[d])
+            assert ap.add(st.row_url(st.view(s, d), "complete", "default",
+                                     st.Env()))
+            mine = pn.SendLog.tag(ap)
+            pn.SendLog.install()
+            ok = await ap.async_notify(title="t", body="b")
+            why = pn.short_cause(mine)
+            check("...a broker's too", not ok and words in why
+                  and not pn.services.is_final(why), why)
 
 
 async def test_mail_untrusted_page():
@@ -737,6 +836,7 @@ async def test_mail_reasons():
         e = kind(*made.get(kind, (550, b"no") if issubclass(
             kind, smtplib.SMTPResponseException) else (1, "x")
             if issubclass(kind, ssl.SSLError) else ("x",)))
+        e.verify_code = 18
         got = ask(e)
         want = ("isn't trusted" if kind is ssl.SSLCertVerificationError
                 else "SSL error" if issubclass(kind, ssl.SSLError)

@@ -106,6 +106,9 @@ CAUSES = {
     "login": "srv.svc.why.login",
     "certificate": "srv.svc.why.certificate",
     "mail_certificate": "srv.svc.why.mail_certificate",
+    "cert_early": "srv.svc.why.cert_early",
+    "cert_expired": "srv.svc.why.cert_expired",
+    "cert_name": "srv.svc.why.cert_name",
     "mail_login": "srv.svc.why.mail_login",
     "mail_letters": "srv.svc.why.mail_letters",
     "mail_starttls": "srv.svc.why.mail_starttls",
@@ -126,6 +129,23 @@ FINAL = frozenset(("token", "expired", "address", "thread", "login",
                    "certificate", "mail_certificate", "mail_login",
                    "mail_letters", "mail_starttls", "scope", "channel",
                    "join", "invite", "number", "recipient", "action", "device", "moved"))
+
+
+# What OpenSSL says of a certificate that may be fine a moment later: not
+# valid yet or no more (a printer without a battery for its clock starts in
+# 1970, until it has the time from the internet), or for another name or
+# address (a hotspot's page that wants a login answers in the server's place)
+CERT_CODES = {9: "cert_early", 10: "cert_expired", 62: "cert_name",
+              64: "cert_name"}
+# Made by the server itself, or signed by nobody known here
+CERT_OWN = (18, 19, 20, 21)
+
+
+def cert_cause(e: Any, own: str) -> str:
+    """The reason for a certificate that was refused; own: that of one
+    nobody known here has signed. "": another ("SSL error")."""
+    code = getattr(e, "verify_code", 0)
+    return own if code in CERT_OWN else CERT_CODES.get(code, "")
 
 
 def is_action(cause: str) -> bool:

@@ -29012,6 +29012,27 @@ msgstr "QIn jan chaw' voqlaHbe'lu'. janlIj 'oHchugh, naDev \"jabbI'ID jan chaw' 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 # Machine translated.
 #, fuzzy
+msgctxt "srv.svc.why.cert_early"
+msgid "the server's certificate isn't valid yet. Check the printer's date and time"
+msgstr "jan chaw' wa'leS neH lI'. Qoylu'meH jan poH je DaH jaj yI'ol"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.cert_expired"
+msgid "the server's certificate has expired. Check the printer's date and time"
+msgstr "rIntaH jan chaw' poH. jan poH je DaH jaj yI'ol"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.cert_name"
+msgid "the server's certificate is for another server. Check the server's address"
+msgstr "latlh jan 'oS jan chaw'. jan Daq yI'ol"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.svc.why.mail_login"
 msgid "the mail server doesn't accept a user name and password this way. Choose another encryption at this destination, or leave both empty"
 msgstr "jabbI'ID jan pongna' mu'mey pegh je lajbe'. latlh So'wI' yIwIv, pagh cha' yIteq"
