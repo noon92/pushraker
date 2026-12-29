@@ -137,9 +137,12 @@ def test_notes():
               and 90000 < len(text) < 125000 and "**Big 0**" in text
               and "The rest is in the list of commits." in text
               and "release create v0.5.0 " in asked, (len(text), asked))
-        check("...with how to install it", text.rstrip().endswith(
-            "`pip install --upgrade pushraker`, then "
-            "`python -m pushraker install`."), text[-200:])
+        check("...with how to install it, on a printer and standalone",
+              "`pip install --upgrade pushraker`, then "
+              "`python -m pushraker install`." in text
+              and text.rstrip().endswith(
+                  '`pip install --upgrade "pushraker[standalone]"`.'),
+              text[-300:])
 
 
 DOCKER = """#!/bin/sh
