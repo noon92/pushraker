@@ -261,11 +261,11 @@ def _put(bg: Image.Image, cx: float, y: int, sp: Image.Image) -> Image.Image:
 
 
 def _background(height: int, width: int = WIDTH) -> Image.Image:
-    bg = Image.new("RGBA", (width, height))
+    bg = Image.new("RGB", (width, height))
     d = ImageDraw.Draw(bg)
     for y in range(height):
         g = int(238 - 18 * y / max(1, height - 1))
-        d.line([(0, y), (width, y)], fill=(g, g + 1, g + 5, 255))
+        d.line([(0, y), (width, y)], fill=(g, g + 1, g + 5))
     return bg
 
 
@@ -358,9 +358,17 @@ def render(rows: List[Dict[str, Any]], words: Dict[str, str]) -> bytes:
     height = sum(heights) + 12
     cols = max((_columns(r) for r in rows), default=1)
     used = COLUMN * cols
-    # Drawn on a clear canvas at the full layout, then placed on a
-    # background shaped to what it holds
-    bg = Image.new("RGBA", (WIDTH, height), (0, 0, 0, 0))
+    # (no toolhead's name over the first row: no room kept for it)
+    top = 0 if any(sp["toolhead"] for r in rows[:1]
+                   for sp in [r] + (r.get("refills") or [])) else 30
+    height -= top
+    # The background is shaped to what it holds. Each row is drawn on a clear
+    # canvas of its own, a little higher than it is, and placed on it: one
+    # for all of them took 80 MB more with 8 toolheads
+    w, h = _shape(cols, used, height)
+    out = _background(h, w)
+    more = 16
+    bg: Any = None
 
     def stack(d: ImageDraw.ImageDraw, cx: float, y0: int, sp: Dict[str, Any],
               col: RGB, needs: str = "") -> None:
@@ -397,8 +405,10 @@ def render(rows: List[Dict[str, Any]], words: Dict[str, str]) -> bytes:
             else level(sp["remaining"], sp.get("full")),
             sp.get("colour") or (200, 200, 200)))
 
-    y0 = 6
+    at = (h - height) // 2 + 6 - top - more
+    y0 = more
     for i, row in enumerate(rows):
+        bg = Image.new("RGBA", (used, heights[i] + 2 * more), (0, 0, 0, 0))
         col = STATUS_COLOURS.get(row["status"], INK)
         refills = row.get("refills") or []
         places = _layout(row)
@@ -441,16 +451,9 @@ def render(rows: List[Dict[str, Any]], words: Dict[str, str]) -> bytes:
             _text(d, (WIDTH / 2, y0 + heights[i] - NOTE_H + 2),
                   words["order"],
                   False, 16, GREY, center=True)
-        y0 += heights[i]
-    # (no toolhead's name over the first row: no room kept for it)
-    top = 0 if any(sp["toolhead"] for r in rows[:1]
-                   for sp in [r] + (r.get("refills") or [])) else 30
-    height -= top
-    w, h = _shape(cols, used, height)
-    out = _background(h, w)
-    out.alpha_composite(bg.crop((0, top, used, top + height)),
-                        ((w - used) // 2, (h - height) // 2))
-    return _jpeg(out.convert("RGB"), quality=88)
+        out.paste(bg, ((w - used) // 2, at), bg)
+        at += heights[i]
+    return _jpeg(out, quality=88)
 
 
 def problem(title: str, reason: str) -> bytes:
@@ -539,8 +542,14 @@ def _made(job: Dict[str, Any], data: bytes) -> bytes:
 
 def _modest(seconds: int) -> None:
     """The lowest priority for the processor; the first to go when the
-    computer runs out of memory (never Klipper or Moonraker for a picture);
-    and over in time even when nobody is left to end it."""
+    computer runs out of memory; and over in time even when nobody is left
+    to end it.
+
+    (The first to go: where systemd runs Moonraker, its OOMPolicy may end
+    Moonraker with it, and start it again. Were it not the first, the system
+    would take the biggest instead, which can be Klipper, and with it the
+    print. That something else uses the memory up while a picture is made is
+    all that is left of it: for what it takes itself, _fence.)"""
     try:
         os.setpriority(os.PRIO_PROCESS, 0, 19)
     except (AttributeError, OSError):
@@ -557,13 +566,38 @@ def _modest(seconds: int) -> None:
         pass
 
 
+def _fence(room: int) -> None:
+    """No more than `room` MB from now on: what is over ends in a
+    MemoryError here, never in the system looking for whom to end."""
+    try:
+        import resource
+        now = {}
+        with open("/proc/self/status", encoding="ascii") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k in ("VmSize", "VmData"):
+                    now[k] = int(v.split()[0]) * 1024
+        # (what it writes to. A kernel before 4.7 counts only a part of that:
+        # so its addresses too, with room for the libraries' files, which
+        # take addresses and hardly any memory)
+        for kind, had, more in (
+                (resource.RLIMIT_DATA, now["VmData"], 0),
+                (resource.RLIMIT_AS, now["VmSize"], 96)):
+            resource.setrlimit(kind, (had + (room + more) * 1024 * 1024,
+                                      resource.getrlimit(kind)[1]))
+    except (ImportError, AttributeError, OSError, ValueError, KeyError):
+        pass
+
+
 def main() -> None:
     _modest(60)
     given = sys.stdin.buffer
     asked = json.loads(given.readline())
     _modest(int(asked["seconds"]) + 1)
-    data = given.read()
+    if int(asked.get("room", -1)) >= 0:
+        _fence(int(asked["room"]))
     try:
+        data = given.read()
         made = [_made(job, data) for job in asked["do"]]
         said: Dict[str, Any] = {"sizes": [len(x) for x in made]}
     except Exception as e:

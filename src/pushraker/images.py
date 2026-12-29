@@ -9,9 +9,10 @@ stays in its memory.
 
 The program is the Python that runs this one, with as little as it takes: no
 site-packages but Pillow's folder, nothing of the user's surroundings. It
-inherits the lowest CPU priority from the thread that starts it, is the first
-to go when the computer runs out of memory, and has a time limit. One at a
-time: several notifications at once need the memory of one.
+inherits the lowest CPU priority from the thread that starts it, is only
+started when there is memory for it and can't take more than there is, and has
+a time limit. One at a time: several notifications at once need the memory of
+one.
 
 work() raises Failed with the reason when there is no picture; whoever asked
 sends the notification without it, or with the picture as it was."""
@@ -28,7 +29,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from . import i18n, within
+from . import bootguard, i18n, within
 
 # (Pillow missing altogether: this module fails to import, and the component
 # then has no pictures drawn)
@@ -40,6 +41,15 @@ RGB = Tuple[int, int, int]
 # computer and about 1 s on the slowest printer
 WAIT = 30.
 _ONE = threading.Lock()
+# In MB: what is left to everybody else; what the program takes with Pillow
+# loaded (24 measured); and for each million pixels of a picture that it draws
+SPARE = 16
+BASE = 26
+DRAWN_MB = 5
+# One that didn't end when it was told to (it waits for a disk): no other is
+# started until it has
+_stuck: "List[subprocess.Popen[bytes]]" = []
+GONE_IN = 3.
 _CODE = ("import sys; sys.path.append(sys.argv[1]); import drawing; "
          "sys.path[-1] = sys.argv[2]; drawing.main()")
 
@@ -97,6 +107,19 @@ def _command() -> List[str]:
             os.path.dirname(folders[0])]
 
 
+def need(job: Dict[str, Any]) -> int:
+    """The memory it takes to make this one, in MB. (A picture to change: its
+    size isn't known here. Whoever asks knows what there is for it, and the
+    program ends itself where that isn't enough.)"""
+    if job["what"] != "rows":
+        return BASE
+    high = 12
+    for r in job["rows"]:
+        lines = 1 + max(0, len(r.get("refills") or []) - 1) // 2
+        high += 374 * lines + 30        # (drawing.ROW, LINE_GAP, NOTE_H)
+    return BASE + round(max(900, min(high, 1400)) * high * DRAWN_MB / 1e6)
+
+
 def work(jobs: Sequence[Dict[str, Any]], data: bytes = b"") -> List[bytes]:
     """The JPEGs of these jobs (drawing._made), `data`: the picture to
     change. All of a notification's in one go. Blocking."""
@@ -111,7 +134,14 @@ def work(jobs: Sequence[Dict[str, Any]], data: bytes = b"") -> List[bytes]:
 
 def _run(jobs: Sequence[Dict[str, Any]], data: bytes,
          seconds: float) -> List[bytes]:
-    asked = json.dumps({"seconds": int(seconds) + 1, "do": list(jobs)})
+    _stuck[:] = [p for p in _stuck if p.poll() is None]
+    if _stuck:
+        raise Failed("the last one hasn't ended yet")
+    free, takes = bootguard.free_mb(), max(map(need, jobs), default=0)
+    if 0 <= free < takes + SPARE:
+        raise Failed(f"{free} MB of memory free, {takes + SPARE} needed")
+    asked = json.dumps({"seconds": int(seconds) + 1, "do": list(jobs),
+                        "room": free - SPARE if free >= 0 else -1})
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     try:
         # (no preexec_fn: with one, all of Moonraker is copied to start it)
@@ -121,7 +151,7 @@ def _run(jobs: Sequence[Dict[str, Any]], data: bytes,
                 {"creationflags": 0x40} if os.name == "nt" else {}))
     except (OSError, MemoryError, subprocess.SubprocessError) as e:
         raise Failed(f"not started ({getattr(e, 'strerror', '') or e})")
-    with proc, within.Limit(None) as limit:
+    with within.Limit(None) as limit:
         limit.on(_Program(proc))
         try:
             out, err = proc.communicate(
@@ -129,8 +159,7 @@ def _run(jobs: Sequence[Dict[str, Any]], data: bytes,
         except subprocess.TimeoutExpired:
             raise Failed(f"not done in {seconds:.0f} s")
         finally:
-            if proc.poll() is None:
-                proc.kill()
+            _end(proc)
         if limit.late:
             raise Failed("Pushraker is stopping")
     head, _, rest = out.partition(b"\n")
@@ -155,6 +184,24 @@ def _run(jobs: Sequence[Dict[str, Any]], data: bytes,
     if at != len(rest):
         raise Failed("the picture was cut short")
     return made
+
+
+def _end(proc: "subprocess.Popen[bytes]") -> None:
+    """It is over, or is ended. (Not Popen's own way at the end of a `with`,
+    which waits for it however long that takes: the next picture, and with it
+    the next notification, would wait too)"""
+    if proc.poll() is None:
+        proc.kill()
+        try:
+            proc.wait(GONE_IN)
+        except subprocess.TimeoutExpired:
+            _stuck.append(proc)
+    for pipe in (proc.stdin, proc.stdout, proc.stderr):
+        try:
+            if pipe:
+                pipe.close()
+        except OSError:
+            pass
 
 
 def parse_hex(value: Any) -> Optional[RGB]:

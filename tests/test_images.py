@@ -274,6 +274,86 @@ def test_trouble(tp, images):
     check("the next picture is made", failure(images)[0] is None)
 
 
+def test_memory(tp, images):
+    pn, check = tp.pn, tp.check
+    print("Memory: enough for it, or it isn't started; and never more")
+    big = [dict(rows()[0], refills=rows()[0]["refills"] * 8)] * 16
+    jobs = {"why there is no picture": {"what": "problem", "title": "T",
+                                        "reason": "r"},
+            "one spool": images.rows_job([dict(rows()[0], refills=[])]),
+            "8 toolheads with 3 refills each": images.rows_job(
+                [dict(rows()[0], refills=rows()[0]["refills"] * 3)] * 8),
+            "16 with 8": images.rows_job(big)}
+    real = images.bootguard.free_mb
+    try:
+        for name, job in jobs.items():
+            takes = images.need(job) + images.SPARE
+            with With(images, subprocess=Counted()) as n:
+                images.bootguard.free_mb = lambda: takes - 1
+                kind, why, _s = failure(images, [job])
+                check(f"{name}, 1 MB too little: not started, and why",
+                      kind == "Failed" and "MB of memory free" in why
+                      and not n.made, why)
+                images.bootguard.free_mb = lambda: takes
+                kind, why, _s = failure(images, [job])
+                check(f"...with {takes} MB: made", kind is None, why)
+        if sys.platform.startswith("linux"):
+            images.bootguard.free_mb = lambda: 60
+            with With(images, need=lambda _j: 0):
+                kind, why, _s = failure(images, [jobs["16 with 8"]])
+            check("one that takes more than there is ends by itself",
+                  kind == "Failed" and "signal" not in why, (kind, why))
+            with With(images, need=lambda _j: 0):
+                kind, why, _s = failure(images, [
+                    {"what": "convert", "kinds": ["PNG"], "most": 1e9,
+                     "room": 1e9}], bytes(200 << 20))
+            check("...also for what it is given", kind == "Failed"
+                  and "signal" not in why, (kind, why))
+        images.bootguard.free_mb = lambda: 5
+        with With(images, subprocess=Counted()) as n:
+            got = (pn.PushNotifications._problem_picture("no answer"),
+                   failure(images, [{"what": "convert", "kinds": ["PNG"],
+                                     "most": 1e9, "room": 1e9}],
+                           png_jpeg()[0])[0])
+            check("a camera without a picture, or with a PNG, while 5 MB are "
+                  "free: no program", got == (None, "Failed")
+                  and not n.made, got)
+    finally:
+        images.bootguard.free_mb = real
+
+
+def test_stuck(tp, images):
+    check = tp.check
+    print("One that waits for a disk and can't be ended")
+
+    class Stuck(subprocess.Popen):
+        gone = False
+
+        def wait(self, timeout=None):
+            if self.gone:
+                return super().wait(timeout)
+            if timeout is None:
+                raise AssertionError("waited for without an end")
+            raise subprocess.TimeoutExpired("x", timeout)
+
+        def poll(self):
+            return super().poll() if self.gone else None
+    counted = Counted()
+    made = counted.made
+    counted.Popen = lambda *a, **kw: made.append(Stuck(*a, **kw)) or made[-1]
+    with With(images, _CODE="import time; time.sleep(60)", WAIT=1.,
+              subprocess=counted):
+        kind, why, took = failure(images)
+        check("given up all the same", kind == "Failed" and "1 s" in why
+              and took < 5, (why, took))
+        kind, why, took = failure(images)
+        check("...no other beside it", kind == "Failed" and "last one" in why
+              and len(made) == 1 and took < 1, (why, took, len(made)))
+        Stuck.gone = True
+        made[0].wait(5)
+    check("...until it has ended", failure(images)[0] is None)
+
+
 def test_python(tp, images):
     check = tp.check
     print("Which Python runs it")
@@ -357,6 +437,8 @@ if __name__ == "__main__":
     import test_pushraker as tp
     test_program(tp, tp.pn.images)
     test_trouble(tp, tp.pn.images)
+    test_memory(tp, tp.pn.images)
+    test_stuck(tp, tp.pn.images)
     test_python(tp, tp.pn.images)
     asyncio.run(test_nothing_to_draw(tp, tp.pn.images))
     print(f"\n{tp._passes} passed, {tp._failures + len(failed)} failed")
