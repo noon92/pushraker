@@ -7,14 +7,12 @@ one's own documentation says: one sender, psvc:// (services.py has the
 address).
 
 What a service answers never reaches the log with an address or a token
-in it: requests puts both in its exceptions, so only the kind of failure
-is logged.
+in it: only the kind of a failure is logged.
 
 This file may be distributed under the terms of the GNU GPLv3 license."""
 
 from __future__ import annotations
 
-import base64
 import datetime
 import hashlib
 import html
@@ -313,9 +311,10 @@ def _signal(job: Job) -> None:
         "message": "\n".join(x for x in (job.title, job.body) if x)}
     if job.picture:
         with open(job.picture, "rb") as f:
-            msg["base64_attachments"] = [
-                base64.b64encode(f.read()).decode("ascii")]
-    r = _call("POST", f"{job.at}/v2/send", json=msg)
+            msg["base64_attachments"] = [web.Base64(f)]
+            r = _call("POST", f"{job.at}/v2/send", json=msg)
+    else:
+        r = _call("POST", f"{job.at}/v2/send", json=msg)
     if r.status_code in (200, 201):
         # (older versions of the API answer null)
         no = answers.refused(r, "empty")

@@ -133,9 +133,10 @@ def test_certificates():
                         verify=False)
     check("TLS 1.1 is refused", ok, said)
     where = web.certificates()
-    check("certifi's list is found without loading certifi",
-          where and os.path.isfile(where) and "certifi" not in sys.modules,
-          where)
+    if where or web.importlib.util.find_spec("certifi"):
+        check("certifi's list is found without loading certifi",
+              where and os.path.isfile(where)
+              and "certifi" not in sys.modules, where)
     with no_certifi(), own_list(cert):
         port, _ = server(plain(OK), tls=ctx)
         check("without certifi: this computer's own list",
@@ -479,6 +480,27 @@ def test_hostile():
           odd[:3])
 
 
+def test_encoded():
+    print("A picture inside JSON, encoded as it is sent")
+    import base64
+    import json
+    port, seen = server(plain(OK))
+    path = os.path.join(TMP, "enc")
+    bad = []
+    for size in (0, 1, 2, 3, 12287, 12288, 12289, 50001):
+        data = os.urandom(size)
+        with open(path, "wb") as f:
+            f.write(data)
+        with open(path, "rb") as f, open(path, "rb") as g:
+            what = {"a": [{"x": web.Base64(f)}, web.Base64(g)], "b": "\u2713"}
+            web.post(f"http://127.0.0.1:{port}/", json=what)
+        text = base64.b64encode(data).decode()
+        if seen[-1][1] != json.dumps({"a": [{"x": text}, text],
+                                      "b": "\u2713"}).encode():
+            bad.append(size)
+    check("the same as if it had been in memory", not bad, bad)
+
+
 def test_injection():
     print("Line ends in what is sent")
     from pushraker import ntfy, pushsend, sending, webhooksend  # noqa: F401
@@ -545,6 +567,22 @@ def test_answers():
     def silent(c, f, seen):
         time.sleep(9)
     port, _ = server(silent)
+    path = os.path.join(TMP, "stuck")
+    with open(path, "wb") as f:
+        f.truncate(30 << 20)
+    try:
+        for tls in (None, certificate("stuck", "DNS:localhost")[1]):
+            within.on_again()
+            at, _ = server(silent, tls=tls)
+            threading.Timer(.5, within.soon, (.2,)).start()
+            with open(path, "rb") as f:
+                _, said, t = fails(web.Timeout, data=f, timeout=(8, 8),
+                                   verify=False, url=f"http{'s' * bool(tls)}"
+                                   f"://localhost:{at}/")
+            check("stopping while a picture is stuck halfway: over at once",
+                  t < 2 and not isinstance(said, int), (said, t))
+    finally:
+        within.on_again()
     ok, said, t = fails(web.Timeout, url=f"http://127.0.0.1:{port}/",
                         timeout=(5, .4))
     check("one that says nothing", ok and t < 2, (said, t))
@@ -582,7 +620,7 @@ def test_addresses():
 if __name__ == "__main__":
     for t in (test_certificates, test_two_lists, test_kept, test_proxies,
               test_https_proxy, test_redirects, test_hung_up, test_hostile,
-              test_injection, test_answers, test_addresses):
+              test_encoded, test_injection, test_answers, test_addresses):
         t()
     print(f"{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)

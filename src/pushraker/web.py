@@ -115,8 +115,29 @@ class Response:
 
 # ---- what is sent ----------------------------------------------------------
 
+class Base64(NamedTuple):
+    """In a JSON body, for a text: this open file's, encoded as it is sent. In
+    memory a picture would be there three times."""
+    file: Any
+
+
+# How much of a file is encoded at a time: 3 bytes are 4 characters
+THREES = PIECE // 4 * 3
+
+
+class _Part(NamedTuple):
+    file: Any
+    at: int                 # from here
+    left: int               # so much of it
+    encoded: bool = False
+
+    @property
+    def size(self) -> int:
+        return (self.left + 2) // 3 * 4 if self.encoded else self.left
+
+
 class _Body(NamedTuple):
-    parts: List[Any]        # bytes, and (open file, from, how much)
+    parts: List[Any]        # bytes, and _Part
     size: int
     kind: str               # its Content-Type
 
@@ -126,21 +147,52 @@ class _Body(NamedTuple):
             if isinstance(part, bytes):
                 yield part
                 continue
-            f, at, left = part
-            f.seek(at)
+            left = part.left
+            part.file.seek(part.at)
             while left:
-                piece = f.read(min(PIECE, left))
-                if not piece:
-                    raise OSError("the file became shorter")
+                # (a buffered file gives all that is asked for, or it ends)
+                piece = part.file.read(min(
+                    THREES if part.encoded else PIECE, left))
                 left -= len(piece)
-                yield piece
+                if not piece or left and part.encoded and len(piece) % 3:
+                    raise OSError("the file became shorter")
+                yield base64.b64encode(piece) if part.encoded else piece
                 if line.refused():
                     return
 
 
-def _file(f: Any) -> Tuple[Any, int, int]:
+def _file(f: Any, encoded: bool = False) -> _Part:
     at = f.tell()
-    return f, at, f.seek(0, io.SEEK_END) - at
+    return _Part(f, at, f.seek(0, io.SEEK_END) - at, encoded)
+
+
+def _json(what: Any) -> List[Any]:
+    """Its text, and the files in it."""
+    files: List[Any] = []
+    mark = os.urandom(12).hex()
+
+    def file(x: Any) -> str:
+        files.append(x)
+        return mark
+    try:
+        text = jsonmod.dumps(_marked(what, file), allow_nan=False).encode()
+    except ValueError:
+        raise RequestException("a number JSON has no word for") from None
+    parts: List[Any] = [text]
+    for f in files:
+        before, _, after = parts.pop().partition(mark.encode())
+        parts += [before, _file(f, True), after]
+    return parts
+
+
+def _marked(x: Any, file: Callable[[Any], str]) -> Any:
+    # (a Base64 is a tuple, which json would write as a list)
+    if isinstance(x, Base64):
+        return file(x.file)
+    if isinstance(x, dict):
+        return {k: _marked(v, file) for k, v in x.items()}
+    return [_marked(v, file) for v in x] if isinstance(x, (list, tuple)) \
+        else x
 
 
 def _quoted(name: Any) -> str:
@@ -167,10 +219,7 @@ def _body(data: Any, json: Any, files: Any) -> Optional[_Body]:
         parts.append(f"--{edge}--\r\n".encode())
         kind_ = f"multipart/form-data; boundary={edge}"
     elif data is None and json is not None:
-        try:
-            parts = [jsonmod.dumps(json, allow_nan=False).encode()]
-        except ValueError:
-            raise RequestException("a number JSON has no word for") from None
+        parts = _json(json)
         kind_ = "application/json"
     elif data and isinstance(data, dict):
         parts = [urlencode({k: v for k, v in data.items()
@@ -184,7 +233,7 @@ def _body(data: Any, json: Any, files: Any) -> Optional[_Body]:
         kind_ = ""
     else:
         return None
-    return _Body(parts, sum(x[2] if isinstance(x, tuple) else len(x)
+    return _Body(parts, sum(x.size if isinstance(x, _Part) else len(x)
                             for x in parts), kind_)
 
 

@@ -106,9 +106,8 @@ def with_links(text: str, links: str) -> str:
 
 
 def _why(e: Exception) -> str:
-    """A failed request, without its URL: requests puts the URL (which
-    holds the webhook token) in the exception's text, so only the kind of
-    failure is logged."""
+    """A failed request, without its URL (which holds the webhook token):
+    only the kind of failure."""
     if isinstance(e, web.Timeout):
         return "timed out"
     if isinstance(e, web.ConnectionError):

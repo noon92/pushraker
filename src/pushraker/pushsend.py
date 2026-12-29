@@ -10,8 +10,8 @@ says (settings.row_url makes the addresses):
   gotify://<server[:port]>[/<path>]/<app token>?priority=high
       &format=markdown                                      (gotifys: https)
 
-Nothing logged holds an address: a token can be in it (requests puts the
-address in its exceptions, so only the kind of failure is logged)."""
+Nothing logged holds an address: a token can be in it (only the kind of a
+failure is)."""
 
 from __future__ import annotations
 
