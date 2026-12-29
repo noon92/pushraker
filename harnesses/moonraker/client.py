@@ -420,7 +420,7 @@ class MoonrakerClient:
                         self.connected.set()
                         delays = iter(RECONNECT)
                         if self.on_connect:
-                            await self.on_connect()
+                            await self._begin(reader)
                         await reader
                         if self.refused:
                             raise RpcError(self.refused)
@@ -462,6 +462,22 @@ class MoonrakerClient:
             if wait is None:
                 wait = delay = next(delays, delay)
             await asyncio.sleep(wait)
+
+    async def _begin(self, reader: "asyncio.Task[None]") -> None:
+        """What a new connection starts with, for as long as it is there: one
+        that ends meanwhile (Moonraker restarted) ends it too. Its calls and
+        tries again would else wait for a minute, with nothing connected."""
+        assert self.on_connect is not None
+        first = asyncio.ensure_future(self.on_connect())
+        try:
+            await asyncio.wait({first, reader},
+                               return_when=asyncio.FIRST_COMPLETED)
+            if first.done():
+                first.result()
+        finally:
+            if not first.done():
+                first.cancel()
+                await asyncio.wait({first}, timeout=5)
 
     async def _read(self, ws: web_client.ClientWebSocketResponse) -> None:
         async for msg in ws:

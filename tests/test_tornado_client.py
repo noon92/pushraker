@@ -15,6 +15,7 @@ import logging
 import os
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -34,6 +35,57 @@ def check(name, ok, detail=""):
     else:
         _failures += 1
         print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
+
+
+async def moonraker_gone_at_once():
+    """Moonraker restarts just after Pushraker connected: what a connection
+    starts with ends with it, and the next one is there within seconds"""
+    from fakeweb import TestServer
+    from test_standalone import FakeMoonraker
+    from moonraker import client as cl
+    srv = TestServer(FakeMoonraker().app())
+    await srv.start_server()
+    c = cl.MoonrakerClient(f"http://127.0.0.1:{srv.port}")
+    begun, ended, lost = [], [], []
+
+    async def first():
+        begun.append(time.monotonic())
+        try:
+            if len(begun) == 1:
+                await c._ws.close()
+                await asyncio.sleep(60)     # (tries again, as an uptime does)
+        except asyncio.CancelledError:
+            ended.append("stopped")
+            raise
+
+    async def gone():
+        lost.append(c.connected.is_set())
+    c.on_connect, c.on_disconnect = first, gone
+    try:
+        c.start()
+        t0 = time.monotonic()
+        while len(begun) < 2 and time.monotonic() - t0 < 15:
+            await asyncio.sleep(0.05)
+        check("a connection that ends while Pushraker starts with it: the "
+              "next one within seconds", len(begun) == 2
+              and begun[1] - begun[0] < 10, begun)
+        check("...what the first one started with is stopped",
+              ended == ["stopped"], ended)
+        check("...and it was said to be gone, once", lost == [False], lost)
+
+        async def fails():
+            raise ValueError("no")
+        await asyncio.wait_for(c.connected.wait(), 5)
+        c.on_connect = fails
+        await c._ws.close()
+        t0 = time.monotonic()
+        while "ValueError: no" != c.last_error and time.monotonic() - t0 < 10:
+            await asyncio.sleep(0.02)
+        check("an error in it is still said", "ValueError: no" == c.last_error,
+              c.last_error)
+    finally:
+        await c.close()
+        await srv.close()
 
 
 async def run():
@@ -520,6 +572,7 @@ def run_tornado_client_tests():
     except ImportError:         # (no Tornado)
         return _failures
     asyncio.run(older(cl))
+    asyncio.run(moonraker_gone_at_once())
     return _failures
 
 
