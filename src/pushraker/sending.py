@@ -317,7 +317,7 @@ def _one(service: Service, note: Dict[str, Any], until: float,
          each: Optional[float]) -> bool:
     left = until - time.monotonic()
     if left <= 0:
-        log.warning("%s: timed out", service.kind)
+        _tell(service, "%s: timed out", service.kind)
         return False
     try:
         _part.each = each
@@ -327,13 +327,13 @@ def _one(service: Service, note: Dict[str, Any], until: float,
         if ok and note["attach"] and not picture(note["attach"]):
             # (its file is gone: the text is there. Notification history
             # says it, services.no_picture)
-            log.warning("%s: %s", service.kind, services.NO_PICTURE)
+            _tell(service, "%s: %s", service.kind, services.NO_PICTURE)
         return ok
     except Exception as e:
         # A mistake of ours, or an answer nobody expected. (What it says can
         # hold the address, and so a token: where it was, and what kind)
         at = traceback.extract_tb(e.__traceback__)[-1:]
-        log.warning("%s: %s%s", service.kind, type(e).__name__, "".join(
+        _tell(service, "%s: %s%s", service.kind, type(e).__name__, "".join(
             f" ({os.path.basename(x.filename)}:{x.lineno})" for x in at))
         return False
 

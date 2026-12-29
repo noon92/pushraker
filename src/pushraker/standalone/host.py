@@ -3173,7 +3173,10 @@ class Host:
         prog: Dict[str, int] = {"done": 0, "total": 0}
 
         async def run(_say: Any) -> Any:
-            found = await scan.scan(self.session, network, progress=prog)
+            try:
+                found = await scan.scan(self.session, network, progress=prog)
+            finally:
+                resources.trim_aside(collect=True)
             for f in found:
                 f["added"] = any(scan.same_printer(f, p.conf)
                                  for p in self.printers.values())

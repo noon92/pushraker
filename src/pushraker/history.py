@@ -471,14 +471,17 @@ class History:
 
     def keep_open(self, entry: Entry) -> None:
         """One that isn't through yet, for the next start (see the top)."""
-        with self._lock:
-            going = entry in self._open
-        with entry._lock:
-            data = dict(entry.data, sends=list(entry.data["sends"]),
-                        waiting=list(entry.waiting.values()))
-        if not going or not self.on or diskroom.low(self.folder):
+        if not self.on or diskroom.low(self.folder):
             return
         with entry.writing:
+            # (asked here: one that ends meanwhile stays ended)
+            with self._lock:
+                going = entry in self._open
+            with entry._lock:
+                data = dict(entry.data, sends=list(entry.data["sends"]),
+                            waiting=list(entry.waiting.values()))
+            if not going:
+                return
             try:
                 if not data["waiting"]:
                     self._closed(entry.folder)

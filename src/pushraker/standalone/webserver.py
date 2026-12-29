@@ -74,8 +74,9 @@ BODY_QUIET = 60.
 # broken connection in place of the answer
 LINGER = 10.
 # Stopping: how long the requests under way may take to end (Docker kills
-# Pushraker after 10 seconds, and the printers are let go after this)
-STOPPING = 7.
+# Pushraker after 10 seconds, and the printers are let go after this: what
+# they still send, and a light that was switched on, need 5 of them)
+STOPPING = 2.
 FIELDS_MAX = 1000
 # No descriptor left for another connection: so long none is taken, and how
 # often that is said

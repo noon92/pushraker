@@ -684,12 +684,32 @@ def _once(method: str, at: _At, headers: Dict[str, str],
                 raise
         sock.settimeout(timeout[1])
         return answers.read(line, method, at.url)
-    except (OSError, http.client.HTTPException):
-        if there and not harmless:
+    except (OSError, http.client.HTTPException) as e:
+        if there and not harmless and (within.late() or not _unread(sock, e)):
             arrived.no_answer()
         raise
     finally:
         conn.close()
+
+
+def _unread(sock: Any, e: Exception) -> bool:
+    """Whether who hung up had not read the message: then the connection is
+    reset, else it ends. (Docker takes connections for a server that is
+    still starting, and drops each.) The reset can come after the end, by
+    the time the message takes to get there."""
+    if isinstance(e, (BrokenPipeError, ConnectionResetError)) and \
+            not isinstance(e, http.client.RemoteDisconnected):
+        return True
+    if isinstance(e, (socket.timeout, TimeoutError)):
+        return False
+    for _n in range(10):
+        try:
+            if sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
+                return True
+        except OSError:
+            return False
+        time.sleep(.05)
+    return False
 
 
 class _Line(io.RawIOBase):

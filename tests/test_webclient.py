@@ -13,6 +13,7 @@ are never made; and what older harnesses find in aiohttp's place
 import asyncio
 import concurrent.futures
 import contextlib
+import gc
 import logging
 import os
 import socket
@@ -94,7 +95,7 @@ async def tried(session, url, wait=6., **kw):
 
 
 def free(session):
-    return session._places is None or session._places._value == wc.PLACES
+    return session._places is None or session._places.free == wc.PLACES
 
 
 def closed_port():
@@ -551,6 +552,77 @@ def test_both():
         sys.modules.pop("aiohttp")
         if was is not None:
             sys.modules["aiohttp"] = was
+
+
+async def test_given_up_together():
+    print("Many requests given up at the same moment")
+    s = wc.ClientSession()
+    silent, port, _here = await silent_port()
+    try:
+        async with server(says("HTTP/1.1 200 OK\nContent-Length: 2\n\nok")) \
+                as (good, _asked):
+            for n in (wc.PLACES + 1, wc.PLACES + 30, 2 * wc.PLACES + 50):
+                await asyncio.gather(*(tried(
+                    s, f"http://127.0.0.1:{port}/", timeout=LIMIT(total=.4))
+                    for _ in range(n)))
+                got, _took = await tried(s, good, timeout=LIMIT(total=3))
+                check(f"{n}: the next one still gets its turn",
+                      got == (200, b"ok") and free(s), (got, s._places.free))
+    finally:
+        silent.close()
+        await s.close()
+
+
+async def test_refused_is_gone():
+    print("What a refused request leaves behind")
+    s = wc.ClientSession()
+    port = closed_port()
+    gc.collect()
+    gc.disable()
+    try:
+        await asyncio.gather(*(tried(s, f"http://127.0.0.1:{port}/", 20.,
+                                     timeout=LIMIT(total=15))
+                               for _ in range(300)))
+        await asyncio.sleep(.2)
+        gc.collect()        # (without waiting for the time limit)
+        left = sum(isinstance(o, (wc._Client, wc._Paced))
+                   for o in gc.get_objects())
+        check("nothing: it doesn't wait for its time limit", left < 5, left)
+    finally:
+        gc.enable()
+        await s.close()
+
+
+async def test_left_while_connecting():
+    print("Given up while its server's name is looked up")
+    s = wc.ClientSession()
+    was = socket.getaddrinfo
+
+    def slow(host, *a, **k):
+        if host == "slow.example":
+            if socket.AI_NUMERICHOST in a:
+                raise socket.gaierror(socket.EAI_NONAME, "a name")
+            time.sleep(.6)
+            host = "127.0.0.1"
+        return was(host, *a, **k)
+    socket.getaddrinfo = slow
+    try:
+        async with server(says("HTTP/1.1 200 OK\nContent-Length: 0\n\n")) \
+                as (url, asked):
+            url = url.replace("127.0.0.1", "slow.example")
+
+            async def ask():
+                async with s.post(url, timeout=LIMIT(total=5)):
+                    pass
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(ask(), .2)
+            await asyncio.sleep(1.)
+            check("it isn't sent afterwards", asked == [], asked)
+            await ask()
+            check("...and the next one is", len(asked) == 1, asked)
+    finally:
+        socket.getaddrinfo = was
+        await s.close()
 
 
 def main():

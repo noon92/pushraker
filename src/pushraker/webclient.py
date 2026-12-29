@@ -32,9 +32,10 @@ import ssl
 import threading
 import time
 import urllib.parse
+from collections import deque
 from concurrent.futures import Future as ConcurrentFuture
 from concurrent.futures import ThreadPoolExecutor
-from typing import (Any, AsyncIterator, Callable, Dict, List, Optional,
+from typing import (Any, AsyncIterator, Callable, Deque, Dict, List, Optional,
                     Tuple, Union)
 
 import tornado
@@ -329,6 +330,40 @@ def _address(url: str, headers: Dict[str, str]) -> str:
     return f"{p.scheme}://{p.netloc.rpartition('@')[2]}{path}"
 
 
+class _Places:
+    """So many requests at a time, the others in turn. (Not asyncio's
+    Semaphore: with Python 3.9 one whose waiters were given up just as their
+    turn came never let anybody in again.)"""
+
+    def __init__(self, most: int) -> None:
+        self.free = most
+        self._waiting: "Deque[asyncio.Future[None]]" = deque()
+
+    async def acquire(self) -> None:
+        if self.free > 0 and not self._waiting:
+            self.free -= 1
+            return
+        turn = asyncio.get_event_loop().create_future()
+        self._waiting.append(turn)
+        try:
+            await turn
+        except asyncio.CancelledError:
+            if turn.done() and not turn.cancelled():
+                self.release()      # (its place, already given to it)
+            else:
+                with contextlib.suppress(ValueError):
+                    self._waiting.remove(turn)
+            raise
+
+    def release(self) -> None:
+        while self._waiting:
+            turn = self._waiting.popleft()
+            if not turn.done():
+                turn.set_result(None)
+                return
+        self.free += 1
+
+
 class _Request:
     """`async with session.get(...) as r`: the request runs on entering,
     which returns once the headers are in; the body streams after. (Or
@@ -549,10 +584,12 @@ class _Request:
             self._client.room.set()
         if self._task is not None and not self._task.done() \
                 and self._client is not None:
-            self._client.abort()
+            if not self._client.abort():
+                self._client.tcp_client.left = True
 
     def _finished(self, client: "_Client") -> None:
         client.close()
+        client.over()
         if client is not self._client:
             return                  # (the one before a redirect)
         if self._watcher is not None:
@@ -709,6 +746,8 @@ class _TCP(tcpclient.TCPClient):
         self.limit = limit
         self._tls: Any = None
         self._host = ""
+        self._trying: List[Any] = []
+        self.left = False       # nobody waits for this request any more
 
     async def connect(self, host: str, port: int,           # type: ignore
                       ssl_options: Any = None, **kw: Any) -> Any:
@@ -716,22 +755,42 @@ class _TCP(tcpclient.TCPClient):
         # Tornado's own way puts that on one that is there already, and
         # before 6.6.2 left it open when the time was over in between
         self._tls, self._host = ssl_options, host
-        kw["timeout"] = self.limit
+        # The time is counted here: Tornado's own timer keeps a request that
+        # was refused, and all that belongs to it, until it runs out (a scan
+        # asks two thousand addresses)
+        kw["timeout"] = None
         try:
-            return await super().connect(host, port, **kw)
+            stream = await asyncio.wait_for(
+                super().connect(host, port, **kw), self.limit)
         except Exception as e:
+            for s in self._trying:
+                s.close()
+            if isinstance(e, asyncio.TimeoutError):
+                e = asyncio.TimeoutError("Timeout while connecting")
             # (in this wrapping Tornado says nothing of one that comes after
             # the request was over: it logged each as an error)
             raise iostream.StreamClosedError(real_error=e) from None
+        finally:
+            self._trying = []
+        if self.left:
+            # (given up meanwhile: it isn't sent any more)
+            stream.close()
+            raise iostream.StreamClosedError(
+                real_error=ConnectionResetError("given up"))
+        return stream
 
     def _create_stream(self, max_buffer_size: Any,          # type: ignore
                        af: Any, addr: Any, **kw: Any) -> Any:
         if self._tls is None:
-            return super()._create_stream(max_buffer_size, af, addr, **kw)
-        stream = iostream.SSLIOStream(
-            socket.socket(af), ssl_options=self._tls,
-            max_buffer_size=max_buffer_size)
-        return stream, stream.connect(addr, server_hostname=self._host)
+            stream, there = super()._create_stream(
+                max_buffer_size, af, addr, **kw)
+        else:
+            stream = iostream.SSLIOStream(
+                socket.socket(af), ssl_options=self._tls,
+                max_buffer_size=max_buffer_size)
+            there = stream.connect(addr, server_hostname=self._host)
+        self._trying.append(stream)
+        return stream, there
 
 
 class _Connection(http1connection.HTTP1Connection):
@@ -774,6 +833,30 @@ class _Connection(http1connection.HTTP1Connection):
                 await ret
 
 
+class _Paced(simple_httpclient._HTTPConnection):
+    """One request. (self.client: its _Client)"""
+
+    # Tornado waits for what this returns before it reads on, so the sender
+    # is held up while the reader is behind
+    def data_received(self, chunk: bytes) -> Any:
+        super().data_received(chunk)
+        room = self.client.room
+        return None if room is None or room.is_set() else room.wait()
+
+    def _create_connection(self, stream: Any) -> Any:
+        c = super()._create_connection(stream)
+        return _Connection(stream, True, c.params, c.context)
+
+    def on_connection_close(self) -> None:
+        # Reset partway: told now. (Tornado before 6.6.2 logged it and went
+        # on waiting until the request's time was over)
+        error = getattr(self.stream, "error", None)
+        if error is not None and self.final_callback is not None:
+            self._handle_exception(type(error), error, error.__traceback__)
+        else:
+            super().on_connection_close()
+
+
 class _Client(simple_httpclient.SimpleAsyncHTTPClient):
     """Tornado's client for one request, whose connection can be closed."""
 
@@ -782,41 +865,20 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
     url = ""
     room: Any = None    # (an asyncio.Event; _Request sets it)
 
-    @property
-    def connected(self) -> bool:
-        return getattr(self._conn, "stream", None) is not None
+    connected = False   # there was a connection (told once it's over)
+
+    def over(self) -> None:
+        """Its parts let go of each other: gone at once, not when Python
+        next looks for such circles."""
+        self.connected = getattr(self._conn, "stream", None) is not None
+        self._conn = None
 
     def _connection_class(self) -> Any:
-        cls = super()._connection_class()
-        client = self
+        return self._connect
 
-        class Paced(cls):       # type: ignore[valid-type, misc]
-            # Tornado waits for what this returns before it reads on, so
-            # the sender is held up while the reader is behind
-            def data_received(self, chunk: bytes) -> Any:
-                super().data_received(chunk)
-                room = client.room
-                return None if room is None or room.is_set() \
-                    else room.wait()
-
-            def _create_connection(self, stream: Any) -> Any:
-                c = super()._create_connection(stream)
-                return _Connection(stream, True, c.params, c.context)
-
-            def on_connection_close(self) -> None:
-                # Reset partway: told now. (Tornado before 6.6.2 logged it
-                # and went on waiting until the request's time was over)
-                error = getattr(self.stream, "error", None)
-                if error is not None and self.final_callback is not None:
-                    self._handle_exception(type(error), error,
-                                           error.__traceback__)
-                else:
-                    super().on_connection_close()
-
-        def connect(*a: Any, **kw: Any) -> Any:
-            self._conn = Paced(*a, **kw)
-            return self._conn
-        return connect
+    def _connect(self, *a: Any, **kw: Any) -> Any:
+        self._conn = _Paced(*a, **kw)
+        return self._conn
 
     def outcome(self, task: "asyncio.Future[Any]") -> Any:
         """The request's end: Tornado's response, or why it has none (what
@@ -1001,9 +1063,8 @@ class ClientSession:
         if self.closed:
             raise ClientError("the session is closed")
         if self._places is None:
-            # (here, not above: before Python 3.10 it belongs to the loop
-            # that runs when it is made)
-            self._places = asyncio.Semaphore(PLACES)
+            # (only for a session that asks anything)
+            self._places = _Places(PLACES)
         return _Request(method, url, places=self._places, unix=self.unix,
                         **kw)
 

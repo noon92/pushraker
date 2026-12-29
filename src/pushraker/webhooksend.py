@@ -21,6 +21,7 @@ import logging
 import mimetypes
 import os
 import re
+import threading
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
@@ -58,6 +59,11 @@ def _at(meta: Dict[str, Any]) -> Optional[str]:
         return None
 
 
+# Google Apps Script has run (this thread's request): it was sent on to read
+# the result
+_here = threading.local()
+
+
 def _google(old: Any, new: Any) -> bool:
     return old.hostname == "script.google.com" and \
         new.hostname == "script.googleusercontent.com"
@@ -73,7 +79,8 @@ def _moved(method: str, code: int, old: str, new: str) -> bool:
     a, b = urlsplit(old), urlsplit(new)
     if a.hostname == "script.google.com":
         # (its other one: a login)
-        return not _google(a, b)
+        _here.taken = _google(a, b)
+        return not _here.taken
     if code != 301 and a[:3] == b[:3]:
         # (the same page, to be read now: a form's usual thanks)
         return False
@@ -114,6 +121,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         name = f"[{name}]"
     where = f"{at.scheme}://{name}" + (f":{at.port}" if at.port else "") + (
         at.path or "/") + (f"?{at.query}" if at.query else "")
+    _here.taken = False
     try:
         with open(path, "rb") if path else contextlib.nullcontext() as f:
             for x in files:
@@ -125,8 +133,12 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
                 headers=dict(sending.AGENT, **dict(
                     {"Content-Type": "application/json"}, **headers)))
     except (web.RequestException, UnicodeError) as e:
+        if _here.taken:
+            return True
         log.warning("json webhook: %s", sending.why(e))
         return False
+    if _here.taken:
+        return True
     if 200 <= r.status_code < 300 and not (
             getattr(r, "sent_on", False) and _LOGIN.search(r.content)):
         return True
