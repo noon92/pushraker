@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import statistics
 from typing import Any, Dict, List, NamedTuple, Optional
 
 KEEP = 80               # measurements a printer, the newest
@@ -64,6 +63,18 @@ def alike(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     return _near(to_heat(a), to_heat(b), BED_NEAR)
 
 
+# (not Python's statistics: it brings fractions and decimal along, 0.3 MB of
+# a small printer's memory for this)
+def _middle(times: List[float]) -> float:
+    """The one in the middle; the lower of two."""
+    return sorted(times)[(len(times) - 1) // 2]
+
+
+def _median(times: List[float]) -> float:
+    """...or their average."""
+    return (_middle(times) + sorted(times)[len(times) // 2]) / 2
+
+
 def _off(times: List[float], told: List[float], without: int = -1) -> float:
     return sum(abs(a - b) for i, (a, b) in enumerate(zip(times, told))
                if i != without)
@@ -71,14 +82,14 @@ def _off(times: List[float], told: List[float], without: int = -1) -> float:
 
 def _others(times: List[float]) -> List[float]:
     """What each one would have been told as, going by the others."""
-    return [statistics.median_low(times[:i] + times[i + 1:])
+    return [_middle(times[:i] + times[i + 1:])
             for i in range(len(times))]
 
 
 def clearly_better(times: List[float], usual: float) -> bool:
     """Whether going by the others would have been clearly closer than the
     usual: else they vary by something not known here, or it is right."""
-    mid = statistics.median(times)
+    mid = _median(times)
     # (one odd one out, where that can be told, says nothing)
     odd = max(range(len(times)), key=lambda i: abs(times[i] - mid)) \
         if len(times) > ENOUGH else -1
@@ -148,7 +159,7 @@ class PrepTimes:
         """How long the prints like this one usually took, whatever the
         harness says; None: there was none yet."""
         times = [t["secs"] for t in self.took if alike(t, like)][-USE:]
-        return statistics.median(times) if times else None
+        return _median(times) if times else None
 
     def expect(self, like: Dict[str, Any],
                usual: float) -> Optional[Expected]:
@@ -162,7 +173,7 @@ class PrepTimes:
         times = [t["secs"] for t in near]
         if not times:
             return None
-        secs = statistics.median(times)     # (of two: their average)
+        secs = _median(times)     # (of two: their average)
         close = max(AGREE, secs * AGREE_PART)
         agree = sum(abs(t - secs) <= close for t in times)
         sure = agree >= ENOUGH
@@ -172,6 +183,6 @@ class PrepTimes:
                 or not clearly_better(times, usual)):
             return None
         rests = [t["rest"] for t in near if t["rest"] is not None]
-        return Expected(secs, statistics.median(rests)
+        return Expected(secs, _median(rests)
                         if len(rests) >= min(ENOUGH, len(times)) else None,
                         sure)

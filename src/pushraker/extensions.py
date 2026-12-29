@@ -40,7 +40,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import time
@@ -2162,6 +2161,7 @@ def _safe_extract(blob: bytes, dest: str) -> None:
     """A repository's tarball, files and folders only, nothing outside
     `dest` (no links, no absolute or ../ paths)."""
     total = count = 0
+    import tarfile      # (its first use: a printer is short on memory)
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
         # One at a time: the whole list first would be read (and held)
         # before any limit was checked

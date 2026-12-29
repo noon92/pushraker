@@ -10,6 +10,8 @@ soon after, without holding a print up (resources.trim_soon).
 
 import asyncio
 import os
+import statistics
+import subprocess
 import sys
 import threading
 
@@ -98,7 +100,56 @@ async def test_sent():
     c._on_printer = False
 
 
+UNUSED = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import importlib.metadata, tornado.web, jinja2, requests
+had = set(sys.modules)
+import pushraker.component
+print(" ".join(sorted(set(sys.modules) - had)))
+"""
+
+
+def test_start():
+    print("What is only needed now and then isn't loaded at a start")
+    r = subprocess.run([sys.executable, "-c", UNUSED,
+                        os.path.join(HERE, "..", "src")],
+                       capture_output=True, text=True)
+    got = set(r.stdout.split())
+    check("the program itself is", "pushraker.component" in got, r.stderr)
+    rare = {"tarfile", "statistics", "fractions", "pushraker.value_texts",
+            "pushraker.scrub", "pushraker.drawing", "pushraker.mailsend",
+            "PIL"}
+    check("not these", not got & rare, got & rare)
+    mid = pn.preptimes._median, pn.preptimes._middle
+    lists = [[3.], [4., 1.], [5., 1., 3.], [1., 9., 2., 4.]]
+    check("the middle of some times, as Python's statistics has it",
+          [(mid[0](x), mid[1](x)) for x in lists] == [
+              (statistics.median(x), statistics.median_low(x))
+              for x in lists])
+
+
+async def test_page_let_go():
+    print("The settings page is let go of a while after it was opened")
+    tp.reset_world()
+    _server, c = tp.make({}, {})
+    kept, pn.PAGE_KEPT = pn.PAGE_KEPT, .6
+    try:
+        for _ in range(3):
+            await c._ep_page(tp.WebRequest("GET", {}))
+            await asyncio.sleep(.3)
+        check("opened again and again: kept", bool(pn._PAGES))
+        await until(lambda: not pn._PAGES, 5.)
+        check("...then gone", not pn._PAGES, list(pn._PAGES))
+        check("...and made again when it is opened",
+              len(await c._ep_page(tp.WebRequest("GET", {}))) > 100000)
+    finally:
+        pn.PAGE_KEPT = kept
+
+
 async def main():
+    test_start()
+    await test_page_let_go()
     res.QUIET, res.AGAIN, real, res.trim = .3, .2, res.trim, trim
     try:
         await test_once()

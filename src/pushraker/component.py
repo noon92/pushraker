@@ -179,7 +179,7 @@ from . import selfupdate
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
-from . import conditions, value_texts
+from . import conditions
 from . import bootguard, extensions, lowprio, maintenance, printers
 # (load_component: Moonraker's file for Pushraker imports it from here)
 from .start import (  # noqa: F401
@@ -219,6 +219,9 @@ NO_PICTURE_SERVICES = ("iframe",)
 # four bytes (600 KB of page: 2.4 MB, and standalone once per printer)
 _PAGES: Dict[str, Tuple[Tuple[Any, ...], bytes]] = {}
 _PAGE_TURN = threading.Lock()
+# ...and let go of this long (s) after it was last opened: 4 MB
+PAGE_KEPT = 600.
+_page_drop: Optional[asyncio.TimerHandle] = None
 # The 0.1 name, still answered (a Klipper macro file from 0.1 calls it)
 OLD_REMOTE_METHOD = "push_notification"
 MILESTONES = (25, 50, 75)
@@ -2685,6 +2688,11 @@ class PushNotifications:
                         # (standalone: several whole copies went into it)
                         resources.trim()
             return had[1] if raw else had[1].decode("utf-8")
+        global _page_drop
+        if _page_drop is not None:
+            _page_drop.cancel()
+        _page_drop = asyncio.get_running_loop().call_later(
+            PAGE_KEPT, _PAGES.clear)
         try:
             return await lowprio.run(page)
         except OSError as e:
@@ -2722,6 +2730,7 @@ class PushNotifications:
         self._closed = True
         if self._on_printer:
             resources.trim_off()
+            _PAGES.clear()
         if self._thumb_spare:
             shutil.rmtree(self._thumb_spare, ignore_errors=True)
         # (its folder deleted by uninstall --purge: not made again)
@@ -9580,12 +9589,18 @@ class PushNotifications:
         """What each value in the picker's tree is (value_texts.py). note:
         the notification whose event.* it is; method: _method_name(), asked
         once (it reads every method's texts)."""
+        from . import value_texts       # (only the editor needs them)
         for n in entries:
             said = value_texts.about(n["expr"], note, method) \
                 if n.get("expr") else ""
             if said:
                 n["info"] = said
             self._explain(n.get("children") or [], note, method)
+
+    @staticmethod
+    def _about(path: str, key: str, method: str) -> str:
+        from . import value_texts
+        return value_texts.about(path, key, method)
 
     def _method_name(self) -> str:
         """The time-left method in use, as the page calls it."""
@@ -9956,8 +9971,8 @@ class PushNotifications:
             out["values"] = conditions.listed(rows, what, ctx, [
                 (str(self._ext_name(ch)), self._toolhead(ch))
                 for ch in range(len(self.printer.extruders))],
-                lambda path: value_texts.about(path, key,
-                                               self._method_name()))
+                lambda path: self._about(path, key,
+                                         self._method_name()))
         if when.strip():
             # The condition with the printer's values now (the print job's
             # values: the sample's when none is running)
