@@ -30,7 +30,7 @@ from __future__ import annotations
 import os
 from typing import Optional, Tuple
 
-# (tailscale.SOCKET, not imported: that brings aiohttp in before the change)
+# (tailscale.SOCKET, not imported: that brings Tornado in before the change)
 TAILSCALE = os.environ.get("PUSHRAKER_TAILSCALE_SOCKET",
                            "/var/run/tailscale/tailscaled.sock")
 # A folder with more in it than this isn't walked to the end: as root

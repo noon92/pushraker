@@ -865,7 +865,7 @@ def cmd_extensions(argv: List[str]) -> int:
 def cmd_standalone(argv: List[str]) -> int:
     """python -m pushraker standalone: pushraker off the printer (Docker,
     an SBC, a computer that's always on), for one printer or several,
-    through each one's Moonraker API. Needs aiohttp
+    through each one's Moonraker API. Needs Tornado
     (pip install "pushraker[standalone]")."""
     p = argparse.ArgumentParser(prog="python -m pushraker standalone")
     p.add_argument("--data", default=os.environ.get(
@@ -887,7 +887,7 @@ def cmd_standalone(argv: List[str]) -> int:
     try:
         from .standalone import host
     except ImportError as e:
-        print(f"Standalone needs aiohttp: {sys.executable} -m pip install "
+        print(f"Standalone needs Tornado: {sys.executable} -m pip install "
               f"\"pushraker[standalone]\" ({e})", file=sys.stderr)
         return 1
     if a.remove_password:

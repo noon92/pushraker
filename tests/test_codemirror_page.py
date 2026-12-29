@@ -275,7 +275,7 @@ def serve_standalone():
     """Two printers; a file named by CM_PRINTING: Alpha prints."""
     import codemirror_files
     import test_standalone as S
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host
     codemirror_files.apart(host.extensions.REGISTRY,
                            codemirror_files.github())

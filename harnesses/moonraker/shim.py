@@ -20,7 +20,7 @@ What it stands in for, and how:
   file_manager    G-code files and their thumbnails copied here when a
                   print job starts (metadata first, then the file), so
                   the component reads them as on the printer
-  http_client     Tornado (tornado_http.py)
+  http_client     Tornado (pushraker.webclient)
   the printer's uptime and boot: machine.proc_stats, machine.system_info
 
 What doesn't work from another machine (it reads the printer's own disk):
@@ -43,11 +43,8 @@ import time
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Set
 
-# Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
-# on every printer; standalone installs it). One client, one code path.
-from . import tornado_http as web_client
-
-from pushraker import compat, debuglog, discover
+# (webclient: the one web client Pushraker has, on Tornado)
+from pushraker import compat, debuglog, discover, webclient as web_client
 from .client import MoonrakerClient, NotConnected, RpcError
 
 # The macros' remote method (pushraker.cfg here, _PUSHRAKER_SEND)

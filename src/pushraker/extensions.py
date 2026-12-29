@@ -1192,8 +1192,9 @@ class Registry:
         for req in man.get("standalone_requires") or []:
             spec, name = str(req.get("pip") or ""), \
                 str(req.get("import") or "")
-            if not spec or not name or \
-                    importlib.util.find_spec(name) is not None:
+            here = importlib.util.find_spec(name) if name else None
+            if not spec or not name or here is not None and not getattr(
+                    here.loader, "stand_in", False):
                 continue
             if not force and time.time() < self._req_retry.get(spec, 0):
                 continue

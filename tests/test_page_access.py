@@ -391,7 +391,7 @@ def test_long_names(b, url):
 def serve_standalone():
     """Standalone with three printers, one with a very long name."""
     import test_standalone as SA
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host
 
     async def run():

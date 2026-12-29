@@ -30,7 +30,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 # Libraries that make a process big when loaded
 HEAVY = ("aiortc", "av", "numpy", "PIL", "apprise", "requests", "cryptography",
-         "aiohttp", "jinja2", "yaml", "lxml", "cv2")
+         "tornado", "jinja2", "yaml", "lxml", "cv2")
 
 
 def _status_mb() -> Dict[str, Any]:

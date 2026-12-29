@@ -33,6 +33,8 @@ import urllib.parse
 import uuid
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from pushraker import webclient
+
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, HungUp,
                    Job, RAW_MAX, Refused, RpcError, Seen, answer, dropped,
@@ -171,7 +173,6 @@ class SdcpClient(ElegooBase):
     # ---- the connection --------------------------------------------------
 
     async def _connect(self) -> None:
-        import aiohttp
         self._loop = asyncio.get_running_loop()
         where = f"[{self.host}]" if ":" in self.host else self.host
         self._looks.clear()
@@ -183,7 +184,7 @@ class SdcpClient(ElegooBase):
             self._ws = await asyncio.wait_for(self.session.ws_connect(
                 f"ws://{where}:{PORT}/websocket", autoping=True,
                 max_msg_size=MESSAGE_MAX), CONNECT_TIMEOUT)
-        except aiohttp.WSServerHandshakeError as e:
+        except webclient.WSServerHandshakeError as e:
             if e.status == 500:
                 raise Refused(T(
                     "elegoo.connect.too_many", "too many programs are "
@@ -192,7 +193,7 @@ class SdcpClient(ElegooBase):
             raise RpcError(T("elegoo.connect.not_elegoo",
                              "what answers there isn't an Elegoo printer "
                              "(HTTP {status})", status=e.status))
-        except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
+        except (webclient.ClientError, OSError, asyncio.TimeoutError):
             raise RpcError(no_answer())
         self._reader = asyncio.ensure_future(self._read(self._ws))
         await self._learn_board()
@@ -288,10 +289,9 @@ class SdcpClient(ElegooBase):
         self._answers.clear()
 
     async def _read(self, ws: Any) -> None:
-        import aiohttp
         try:
             async for msg in ws:
-                if msg.type == aiohttp.WSMsgType.TEXT:
+                if msg.type == webclient.WSMsgType.TEXT:
                     try:
                         self._message(msg.data)
                     except Exception:
@@ -582,7 +582,6 @@ class SdcpClient(ElegooBase):
     async def _picture(self, url: str) -> Optional[bytes]:
         """The print's picture, from this printer only: whatever address
         its record gives, only the path is used."""
-        import aiohttp
         try:
             u = urllib.parse.urlsplit(url)
             port = u.port
@@ -598,7 +597,7 @@ class SdcpClient(ElegooBase):
                     + urllib.parse.quote(urllib.parse.unquote(
                         u.path.lstrip("/"))),
                     allow_redirects=False,
-                    timeout=aiohttp.ClientTimeout(total=8)) as r:
+                    timeout=webclient.ClientTimeout(total=8)) as r:
                 if r.status != 200:
                     return None
                 data = b""
@@ -606,7 +605,7 @@ class SdcpClient(ElegooBase):
                     data += part_
                     if len(data) > THUMB_MAX:
                         return None
-        except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
+        except (webclient.ClientError, OSError, asyncio.TimeoutError):
             return None
         return data if self.picture_kind(data) else None
 

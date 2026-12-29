@@ -543,7 +543,7 @@ async def test_the_computer():
     import test_gaps_standalone as gs
     import test_standalone as ts
     if ts.web is None:
-        raise Skip("aiohttp isn't installed")
+        raise Skip("tornado isn't installed")
     work = tempfile.mkdtemp(dir=tp.WORK)
     was, tempfile.tempdir = tempfile.tempdir, os.path.join(work, "d")
     try:
@@ -621,7 +621,7 @@ async def test_a_big_file():
     """A printed file that would fill the computer's disk isn't fetched"""
     import test_standalone as ts
     if ts.web is None:
-        raise Skip("aiohttp isn't installed")
+        raise Skip("tornado isn't installed")
     from pushraker.standalone import host as hostmod
     import types
     with disk(os.path.join(tp.WORK, "small"), 100) as d:

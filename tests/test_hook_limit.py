@@ -6,7 +6,7 @@
 """An incoming webhook with a very long title or message: cut at the
 endpoint (250 and 20000 characters), with an ellipsis.
 
-  python3 tests/test_hook_limit.py     (needs aiohttp)
+  python3 tests/test_hook_limit.py     (needs tornado)
 """
 
 import asyncio
@@ -84,7 +84,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

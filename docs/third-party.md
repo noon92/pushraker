@@ -17,8 +17,7 @@ packages when Pushraker is installed, unless the printer already has them.
 | [Jinja2 ↗](https://github.com/pallets/jinja) | The text of notifications | BSD-3-Clause |
 | [Pillow ↗](https://github.com/python-pillow/Pillow) | Pictures | MIT-CMU |
 | [Requests ↗](https://github.com/psf/requests) | Sending notifications and reaching web services | Apache-2.0 |
-| [aiohttp ↗](https://github.com/aio-libs/aiohttp) (standalone only) | The settings page and connections to printers | Apache-2.0 and MIT |
-| [Tornado ↗](https://github.com/tornadoweb/tornado) (standalone only) | Connections to printers | Apache-2.0 |
+| [Tornado ↗](https://github.com/tornadoweb/tornado) (standalone only) | The settings page and connections to printers | Apache-2.0 |
 
 ## Installed with some printers
 

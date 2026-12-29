@@ -42,6 +42,8 @@ import urllib.parse
 from typing import (Any, Awaitable, Callable, Deque, Dict, List, Optional,
                     Sequence, Tuple)
 
+from pushraker import webclient
+
 from . import camera, codes
 from .moonraker import moonraker
 from .words import T, in_english, words
@@ -398,8 +400,7 @@ class ElegooBase:
         if self._session is not None:
             return self._session
         if self._own_session is None:
-            import aiohttp
-            self._own_session = aiohttp.ClientSession()
+            self._own_session = webclient.ClientSession()
         return self._own_session
 
     def start(self) -> None:

@@ -6,7 +6,7 @@
 """What the review of 26 Dec 2026 found around many printers, starts and
 stops, clocks and files left behind, each with the case that went wrong.
 
-  python3 tests/test_host_fixes.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_host_fixes.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -159,7 +159,7 @@ async def test_thumbnails_go():
 
 async def test_port_of_links():
     print("The port in notifications' links")
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host as hm
 
     async def opened(docker, *at, conf=None, bind=None):
@@ -205,8 +205,7 @@ async def test_port_of_links():
 
 async def test_stop_with_camera():
     print("Pushraker stopped with a camera page open")
-    import aiohttp
-    from aiohttp import web
+    from fakeweb import ClientSession, web
     from pushraker.standalone import host as hm
     ended = []
 
@@ -235,8 +234,8 @@ async def test_stop_with_camera():
         await runner.setup()
         site = web.TCPSite(runner, "127.0.0.1", 0)
         await site.start()
-        port = site._server.sockets[0].getsockname()[1]
-        async with aiohttp.ClientSession() as s:
+        port = site.port
+        async with ClientSession() as s:
             open_ = [await s.get(f"http://127.0.0.1:{port}/p/a/{x}")
                      for x in ("live.mjpeg", "live.mp4")]
             for r in open_:

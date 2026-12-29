@@ -47,18 +47,18 @@ import unicodedata
 import zlib
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-from aiohttp import web
-
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import addresses, diskroom, door, sending, wholefile, within
+from .. import addresses, diskroom, door, sending, webclient, wholefile
+from .. import within
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
 from ..discover import netloc
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
-from . import hostlog, scan
+from . import earlier, hostlog, scan
+from . import webserver as web
 from .identity import Identity
 
 # How pushraker reaches a printer from here is a harness of its own (a
@@ -1360,8 +1360,8 @@ class Host:
         return app
 
     async def _startup(self, _app: web.Application) -> None:
-        import aiohttp
-        self.session = aiohttp.ClientSession()
+        self.session = webclient.ClientSession()
+        earlier.ready()
         sending.threads(SENDING_THREADS)
         # (its own computer, as the printers' pages and a phone reach it)
         obicomod.LINK.own = lambda: str(self.conf.get("address") or "")
@@ -1604,7 +1604,6 @@ class Host:
         if self.session is not None:
             await self.session.close()
 
-    @web.middleware
     async def _framing(self, request: web.Request, handler: Any) -> Any:
         """Every answer says that only Pushraker's own pages may show it
         in a frame (another site's page with the settings in a frame,
@@ -1630,7 +1629,6 @@ class Host:
             resp.headers.setdefault("Content-Security-Policy",
                                     "frame-ancestors 'self'")
 
-    @web.middleware
     async def _auth(self, request: web.Request, handler: Any) -> Any:
         hook = bool(HOOK.match(request.path))
         if not ANY_NAME.match(request.path) and not door.known_name(

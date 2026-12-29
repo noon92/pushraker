@@ -8,7 +8,7 @@ printer: Print started when it is back, with how long ago; never for one
 that was told, nor on a printer Pushraker meets for the first time. On
 test_restarts.py's stand-ins.
 
-  python3 tests/test_started_late.py     (needs aiohttp)
+  python3 tests/test_started_late.py     (needs tornado)
 """
 
 import asyncio
@@ -126,7 +126,7 @@ async def main():
 
 if __name__ == "__main__":
     if tr.ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

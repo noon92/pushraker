@@ -7,7 +7,7 @@
 and that nothing done while one is switched off loses its settings. On
 test_standalone.py's stand-in Moonraker.
 
-  python3 tests/test_printers.py      (needs aiohttp)
+  python3 tests/test_printers.py      (needs tornado)
 """
 
 import argparse
@@ -32,7 +32,7 @@ import parts  # noqa: E402
 import test_standalone as T  # noqa: E402
 
 try:
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host as hostmod, scan
     from pushraker import __main__ as cli, discover, extensions as ex, \
         settings as st
@@ -1187,7 +1187,7 @@ TESTS = [test_rows_without_klipper, test_moonraker_login, test_name_kept, test_n
 
 if __name__ == "__main__":
     if TestClient is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     for t in TESTS:
         if not parts.wanted(t.__name__):

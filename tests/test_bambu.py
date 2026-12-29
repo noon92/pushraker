@@ -284,7 +284,7 @@ def broker(port, cert, key):
 
 async def test_host(bp, tmp):
     print("standalone: a Bambu printer added, its job reported")
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker import extensions as exmod
     from pushraker.standalone import host as hostmod
     cert, key = os.path.join(tmp, "c.pem"), os.path.join(tmp, "k.pem")

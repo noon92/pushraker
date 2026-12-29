@@ -1756,7 +1756,7 @@ def serve_standalone():
     sys.path.insert(0, HERE)
     import codemirror_files
     import test_standalone as S
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host
     codemirror_files.apart(host.extensions.REGISTRY,
                            codemirror_files.github())

@@ -799,17 +799,17 @@ class Hi:
         self.slow = 0.          # seconds before it answers the greeting
 
     async def start(self):
-        from aiohttp import web
+        from fakeweb import web
         app = web.Application()
         app.router.add_get("/", self._ws)
         self.runner = web.AppRunner(app)
         await self.runner.setup()
         site = web.TCPSite(self.runner, "127.0.0.1", 0)
         await site.start()
-        return site._server.sockets[0].getsockname()[1]
+        return site.port
 
     async def _ws(self, request):
-        from aiohttp import web
+        from fakeweb import web
         self.opened += 1
         if self.does == "refuse":
             raise web.HTTPForbidden()

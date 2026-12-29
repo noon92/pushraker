@@ -7,7 +7,7 @@
 and with an older connector: what the second review of 25 Dec 2026 found.
 On test_standalone.py's stand-in Moonraker.
 
-  python3 tests/test_setup_standalone.py      (needs aiohttp)
+  python3 tests/test_setup_standalone.py      (needs tornado)
 """
 
 import asyncio
@@ -451,7 +451,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

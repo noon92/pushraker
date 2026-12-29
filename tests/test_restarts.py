@@ -11,7 +11,7 @@ test_standalone.py's stand-in Moonraker; a restart is the host closed and
 a new one on the same folder. Only the last step of a send is replaced
 (SENT), with a gate to stop Pushraker while a notification is on its way.
 
-  python3 tests/test_restarts.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_restarts.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -1044,7 +1044,7 @@ async def test_lost_over_a_restart():
         try:
             await w.start()
             for site in list(w.srv.runner.sites):
-                site._server.close()
+                site._server.stop()
             await w.fake.drop()
             await parts.pause(.8)
             # (restart() waits for the printer, which doesn't answer)
@@ -1621,7 +1621,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

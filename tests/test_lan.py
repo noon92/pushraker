@@ -469,17 +469,17 @@ def server(answer, status=200, headers=(), seen=None):
 
 
 def connector():
-    from pushraker import extensions
+    from pushraker import extensions, webclient
     mod = extensions.REGISTRY.module("moonraker")
     return tuple(sys.modules[f"{mod.__name__}.{n}"] for n in (
-        "client", "shim", "tornado_http"))
+        "client", "shim")) + (webclient,)
 
 
 async def test_packed_answers():
     print("A small answer that unpacks into a huge one")
     client, _shim, _web = connector()
     from pushraker.standalone import scan
-    import aiohttp
+    from pushraker import webclient
     bomb = gzip.compress(b"0" * (300 << 20), 6)
     packed = [("Content-Encoding", "gzip"),
               ("Content-Type", "application/json")]
@@ -494,7 +494,7 @@ async def test_packed_answers():
             check("...as JSON too", False)
         except Exception as e:
             check("...as JSON too", type(e).__name__ == "AnswerTooBig", e)
-        async with aiohttp.ClientSession() as s:
+        async with webclient.ClientSession() as s:
             got = await scan.probe_moonraker(s, url)
             check("the scan too", got["found"] is False, got)
         await c.close()

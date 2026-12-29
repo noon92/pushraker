@@ -9,7 +9,7 @@ Pushraker standalone as it runs, whole prints, checked at a notification
 service on localhost (a webhook). A restart is the host closed and a new
 one on the same folder.
 
-  python3 tests/test_elegoo.py [test_name ...]     (needs aiohttp, paho)
+  python3 tests/test_elegoo.py [test_name ...]     (needs tornado, paho)
 """
 
 import asyncio
@@ -102,7 +102,7 @@ class World:
         self.cc2 = isinstance(fake, fe.Centauri2)
 
     async def open(self):
-        from aiohttp import web
+        from fakeweb import web
         await self.fake.start()
         app = web.Application(client_max_size=1 << 26)
         app.router.add_post("/hook", self._hook)
@@ -110,7 +110,7 @@ class World:
         await self.hook.setup()
         site = web.TCPSite(self.hook, "127.0.0.1", 0)
         await site.start()
-        self.hook_port = site._server.sockets[0].getsockname()[1]
+        self.hook_port = site.port
         way = self.m["cc2" if self.cc2 else "sdcp"]
         way.PORT = self.fake.port
         cls = way.Cc2Client if self.cc2 else way.SdcpClient
@@ -127,7 +127,7 @@ class World:
         await self.start()
 
     async def _hook(self, request):
-        from aiohttp import web
+        from fakeweb import web
         d = await request.json()
         if re.match("progress|status_report|first_layer",
                     str(d.get("event"))):
@@ -139,7 +139,7 @@ class World:
         return web.json_response({"ok": True})
 
     async def start(self):
-        from aiohttp.test_utils import TestClient, TestServer
+        from fakeweb import TestClient, TestServer
         from pushraker import extensions as exmod
         from pushraker.standalone import host as hostmod
         exmod.REGISTRY.install_dir = None
@@ -648,8 +648,8 @@ async def test_cc_connection(w):
     check("...back when it is this printer again",
           await wait_for(cl.connected.is_set, 15), cl.last_error)
     # -- too many --
-    import aiohttp
-    async with aiohttp.ClientSession() as s:
+    from pushraker import webclient
+    async with webclient.ClientSession() as s:
         await f.drop()
         others = [await s.ws_connect(f"ws://127.0.0.1:{f.port}/websocket")
                   for _ in range(5 - len(f.sockets))]
@@ -921,7 +921,7 @@ async def test_scan_asks_nothing():
     """A scan and Test ask a Centauri Carbon only what it is, and only one
     that doesn't say so by itself"""
     print((test_scan_asks_nothing.__doc__ or "").strip())
-    import aiohttp
+    from pushraker import webclient
     from pushraker.standalone import scan
     wait = scan.ELEGOO_ANSWER
     old = scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
@@ -935,7 +935,7 @@ async def test_scan_asks_nothing():
         scan.ELEGOO_ASK = ((9, b"M99999"),)
         scan.ANNOUNCE_WAIT = 0.
         scan.PROBERS = [("elegoo", scan.probe_elegoo)]
-        async with aiohttp.ClientSession() as s:
+        async with webclient.ClientSession() as s:
             r = await scan.probe_elegoo(s, "127.0.9.1")
             check("Test: found by what it says by itself", r.get("found")
                   and r["serial"] == fe.BOARD and f.asked == [], (r, f.asked))

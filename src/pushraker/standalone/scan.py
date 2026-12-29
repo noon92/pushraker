@@ -26,9 +26,7 @@ import urllib.parse
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-import aiohttp
-
-from .. import discover, extensions, i18n
+from .. import discover, extensions, i18n, webclient
 
 # Moonraker's own port, then the web UIs' (their nginx passes /server/ on
 # to it): 80, and Creality's Fluidd and Mainsail on 4408 and 4409
@@ -129,8 +127,8 @@ def _why(e: BaseException) -> Dict[str, str]:
     if isinstance(e, asyncio.TimeoutError):
         return {"error_kind": "timeout",
                 "error": i18n.t("srv.host.probe.timeout")}
-    if isinstance(e, aiohttp.ClientConnectorError):
-        if isinstance(getattr(e, "os_error", None), socket.gaierror):
+    if isinstance(e, webclient.ClientConnectorError):
+        if isinstance(e.os_error, socket.gaierror):
             return {"error_kind": "not_found",
                     "error": i18n.t("srv.host.probe.name")}
         return {"error_kind": "refused",
@@ -153,7 +151,7 @@ def why_text(e: BaseException) -> str:
     return _why(e)["error"]
 
 
-async def _all_of(r: aiohttp.ClientResponse, most: int) -> bytes:
+async def _all_of(r: webclient.ClientResponse, most: int) -> bytes:
     """An answer's whole body, in however many pieces it comes."""
     out = bytearray()
     async for piece in r.content.iter_chunked(16384):
@@ -163,12 +161,12 @@ async def _all_of(r: aiohttp.ClientResponse, most: int) -> bytes:
     return bytes(out)
 
 
-async def _json(r: aiohttp.ClientResponse, most: int = ANSWER_MAX) -> Any:
+async def _json(r: webclient.ClientResponse, most: int = ANSWER_MAX) -> Any:
     text = (await _all_of(r, most)).decode("utf-8", "replace").strip()
     return json.loads(text) if text else None
 
 
-async def probe_moonraker(session: aiohttp.ClientSession, address: str,
+async def probe_moonraker(session: webclient.ClientSession, address: str,
                           headers: Optional[Dict[str, str]] = None,
                           timeout: float = PROBE_TIMEOUT,
                           ) -> Dict[str, Any]:
@@ -178,7 +176,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
     "login": Moonraker wants an API key or a user's login. A redirect isn't
     followed with either: it would go with it."""
     first: Dict[str, Any] = {}
-    to = aiohttp.ClientTimeout(total=timeout)
+    to = webclient.ClientTimeout(total=timeout)
     for base in base_urls(address):
         try:
             async with session.get(base + "/server/info", headers=headers,
@@ -358,7 +356,7 @@ def _cert_names(der: bytes) -> List[str]:
         i = j
 
 
-async def has_folder(session: aiohttp.ClientSession, base: str,
+async def has_folder(session: webclient.ClientSession, base: str,
                      path: str, headers: Optional[Dict[str, str]] = None,
                      timeout: float = PROBE_TIMEOUT) -> bool:
     """Whether Moonraker at base has this folder (config/helixscreen:
@@ -367,13 +365,13 @@ async def has_folder(session: aiohttp.ClientSession, base: str,
         async with session.get(
                 base + "/server/files/directory?path=" + path,
                 headers=headers, allow_redirects=not headers,
-                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+                timeout=webclient.ClientTimeout(total=timeout)) as r:
             return r.status == 200
     except Exception:
         return False
 
 
-async def macros_present(session: aiohttp.ClientSession, base: str,
+async def macros_present(session: webclient.ClientSession, base: str,
                          headers: Optional[Dict[str, str]] = None,
                          timeout: float = PROBE_TIMEOUT) -> bool:
     """Whether Klipper at base already has Pushraker's macros (paxx's U1
@@ -385,7 +383,7 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
         async with session.get(
                 base + "/printer/objects/list", headers=headers,
                 allow_redirects=not headers,
-                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+                timeout=webclient.ClientTimeout(total=timeout)) as r:
             if r.status != 200:
                 return False
             objs = ((await _json(r, LONG_MAX)).get("result") or {}
@@ -395,7 +393,7 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
         async with session.get(
                 base + "/server/files/config/" + macros.MACRO_FILE,
                 headers=headers, allow_redirects=not headers,
-                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+                timeout=webclient.ClientTimeout(total=timeout)) as r:
             if r.status == 200 and macros.STUB_OBJECT not in objs \
                     and macros.is_stub((await _all_of(r, ANSWER_MAX)
                                         ).decode("utf-8", "replace")):
@@ -621,7 +619,7 @@ async def ask_elegoo(hosts: List[str], heard: Dict[str, Dict[str, Any]],
         t.close()
 
 
-async def probe_elegoo(session: aiohttp.ClientSession, address: str,
+async def probe_elegoo(session: webclient.ClientSession, address: str,
                        headers: Optional[Dict[str, str]] = None,
                        timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
     """An Elegoo Centauri printer at an IP address, by what it says of
@@ -642,7 +640,7 @@ async def probe_elegoo(session: aiohttp.ClientSession, address: str,
 
     async def listen(ws: Any) -> Dict[str, Any]:
         async for msg in ws:
-            if msg.type != aiohttp.WSMsgType.TEXT:
+            if msg.type != webclient.WSMsgType.TEXT:
                 break
             try:
                 d = json.loads(re.sub(r"^\d+(?=\{)", "", msg.data))
@@ -655,7 +653,8 @@ async def probe_elegoo(session: aiohttp.ClientSession, address: str,
     try:
         ws = await asyncio.wait_for(session.ws_connect(
             f"ws://{discover.netloc(ip)}:{ELEGOO_PORT}/websocket",
-            max_msg_size=1 << 20), min(timeout, ELEGOO_LISTEN))
+            max_msg_size=1 << 20, timeout=min(timeout, ELEGOO_LISTEN)),
+            min(timeout, ELEGOO_LISTEN))
         says = asyncio.ensure_future(listen(ws))
         if not (await asyncio.wait({says}, timeout=ELEGOO_LISTEN))[0]:
             await ws.send_str(json.dumps({
@@ -688,7 +687,7 @@ ANYCUBIC_MODELS = {"20024": ("kobra3", "Anycubic Kobra 3"),
                    "20030": ("kobra_x", "Anycubic Kobra X")}
 
 
-async def probe_anycubic(session: aiohttp.ClientSession, address: str,
+async def probe_anycubic(session: webclient.ClientSession, address: str,
                          headers: Optional[Dict[str, str]] = None,
                          timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
     """An Anycubic printer at an IP address: its model and serial number,
@@ -700,7 +699,7 @@ async def probe_anycubic(session: aiohttp.ClientSession, address: str,
     try:
         async with session.get(
                 f"http://{discover.netloc(split[0])}:{ANYCUBIC_PORT}/info",
-                timeout=aiohttp.ClientTimeout(total=timeout),
+                timeout=webclient.ClientTimeout(total=timeout),
                 allow_redirects=False) as r:
             d = json.loads(await _all_of(r, 65536)) \
                 if r.status == 200 else None
@@ -736,7 +735,7 @@ OCTOPRINT_PORTS = (5000, 80)
 MARLIN_HARNESS = "marlin_generic"
 
 
-async def probe_octoprint(session: aiohttp.ClientSession, address: str,
+async def probe_octoprint(session: webclient.ClientSession, address: str,
                           headers: Optional[Dict[str, str]] = None,
                           timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
     """OctoPrint at an IP address, by what it answers without a login: the
@@ -747,7 +746,7 @@ async def probe_octoprint(session: aiohttp.ClientSession, address: str,
     split = split_address(address.split("://", 1)[-1])
     if split is None or split[1] in SERIAL_PORTS:
         return {"found": False}
-    to = aiohttp.ClientTimeout(total=timeout)
+    to = webclient.ClientTimeout(total=timeout)
     for port in ([split[1]] if split[1] else OCTOPRINT_PORTS):
         base = f"http://{discover.netloc(split[0])}" + (
             "" if port == 80 else f":{port}")
@@ -822,7 +821,7 @@ def prusa_login(password: str, nonce: str, path: str) -> str:
             f'nonce="{nonce}", uri="{path}", response="{answer}"')
 
 
-async def probe_prusa(session: aiohttp.ClientSession, address: str,
+async def probe_prusa(session: webclient.ClientSession, address: str,
                       headers: Optional[Dict[str, str]] = None,
                       timeout: float = PROBE_TIMEOUT,
                       password: str = "") -> Dict[str, Any]:
@@ -840,7 +839,7 @@ async def probe_prusa(session: aiohttp.ClientSession, address: str,
         async with session.get(
                 f"http://{host}{path}", allow_redirects=False,
                 headers={"Authorization": login} if login else {},
-                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+                timeout=webclient.ClientTimeout(total=timeout)) as r:
             nonce = next((m.group(1) for m in (
                 PRUSA_CHALLENGE.fullmatch(h.strip()) for h in
                 r.headers.getall("WWW-Authenticate", [])[:8]) if m), "")
@@ -890,7 +889,7 @@ PROBERS: List[Any] = [("moonraker", probe_moonraker),
                       ("octoprint", probe_octoprint)]
 
 
-async def probe(session: aiohttp.ClientSession, address: str,
+async def probe(session: webclient.ClientSession, address: str,
                 headers: Optional[Dict[str, str]] = None,
                 kind: str = "") -> Dict[str, Any]:
     """What's at an address, by each prober in turn. kind "marlin": by
@@ -994,7 +993,7 @@ def check_network(network: str) -> "ipaddress.IPv4Network":
     return net
 
 
-async def scan(session: aiohttp.ClientSession, network: str,
+async def scan(session: webclient.ClientSession, network: str,
                timeout: float = SCAN_TIMEOUT,
                progress: Optional[Dict[str, int]] = None
                ) -> List[Dict[str, Any]]:
@@ -1015,7 +1014,7 @@ async def scan(session: aiohttp.ClientSession, network: str,
     elegoos: Dict[str, Dict[str, Any]] = {}
     asking = asyncio.ensure_future(ask_elegoo(hosts, elegoos, 4.))
 
-    async def elegoo_here(session: aiohttp.ClientSession, ip: str,
+    async def elegoo_here(session: webclient.ClientSession, ip: str,
                           headers: Any, timeout: float) -> Dict[str, Any]:
         # (what answered over UDP needs no connection)
         await asyncio.wait([asking])

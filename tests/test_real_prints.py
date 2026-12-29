@@ -11,7 +11,7 @@ simulated. Each recording is played to Pushraker standalone (test_restarts
 its pauses shortened. Only the fields of print_stats that were subscribed
 are sent, as Moonraker does.
 
-  python3 tests/test_real_prints.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_real_prints.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -793,7 +793,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

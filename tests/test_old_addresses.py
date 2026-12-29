@@ -40,7 +40,11 @@ WHERE = ("README.md", "CONTRIBUTING.md", "Dockerfile", "install.py", "docs",
 NOT_KEPT = {"docs/review-0.5.md", "bespok3d",
             "docs/screenshots/notifications.png",
             # The BMCU-Klipper plugin (26 Dec 2026: AFC runs the BMCU)
-            "plugins/bmcu/__init__.py", "plugins/bmcu/plugin.json"}
+            "plugins/bmcu/__init__.py", "plugins/bmcu/plugin.json",
+            # The Moonraker connector's web client, now Pushraker's own
+            # (src/pushraker/webclient.py). 0.5.0b1 and b2 download it from
+            # their own tag; b3 has it in its package
+            "harnesses/moonraker/tornado_http.py"}
 
 _passes = 0
 _failures = 0

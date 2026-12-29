@@ -44,8 +44,8 @@ private: Callable[[], Iterable[str]] = lambda: ()
 path: Optional[str] = None
 
 # Libraries that are chatty at debug level: their info and up only
-QUIET = ("asyncio", "aiohttp.client", "aiohttp.internal", "aiohttp.server",
-         "aiohttp.web", "urllib3", "paho", "PIL", "chardet", "charset_normalizer")
+QUIET = ("asyncio", "tornado", "urllib3", "paho", "PIL", "chardet",
+         "charset_normalizer")
 
 
 class _Printer(logging.Filter):
@@ -75,7 +75,7 @@ class _NoKeys(logging.Filter):
 def setup(data_dir: str) -> None:
     """Console at info (docker logs), the file as debug logging says."""
     global path
-    logging.getLogger("aiohttp.access").addFilter(_NoKeys())
+    logging.getLogger("pushraker.access").addFilter(_NoKeys())
     fmt = logging.Formatter(
         "%(asctime)s %(levelname)s [%(printer)s] %(name)s: %(message)s")
     root = logging.getLogger()
