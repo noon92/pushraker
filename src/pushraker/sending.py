@@ -29,12 +29,14 @@ import logging
 import os
 import re
 import threading
+import time
 import traceback
 from concurrent.futures import Future, ThreadPoolExecutor
-from typing import Any, Callable, Dict, List, NamedTuple, Optional
+from contextvars import ContextVar
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import unquote
 
-from . import addresses, answers, diskroom, lowprio, services, web, wholefile
+from . import addresses, answers, diskroom, lowprio, services, web, wholefile, within
 
 LOG = "pushraker.send"
 NAME = "Pushraker"
@@ -43,6 +45,13 @@ log = logging.getLogger(LOG)
 # Those whose file is only loaded once somebody has a destination of theirs
 # (a printer is short on memory)
 LATER = {"mailto": "mailsend", "mailtos": "mailsend"}
+# When what is being sent has to be over (time.monotonic), and how long one
+# recipient's part of it may take. Whoever waits for a send gives it up some
+# time (component._notify): it is cut off before that, or it would go on
+# while the next attempt begins, and arrive twice
+UNTIL: "ContextVar[Tuple[float, Optional[float]]]" = ContextVar(
+    "pushraker_until", default=(float("inf"), None))
+_part = threading.local()
 _URL = re.compile(r"([a-z0-9]+)://([^/?#]*)(/[^?]*)?(?:\?(.*))?", re.I | re.S)
 
 
@@ -52,8 +61,8 @@ class Sender(NamedTuple):
     # user chose it ("": the service's own, Discord's say). None: it can't
     at: Callable[[Dict[str, Any]], Optional[str]]
     # A message sent on to another address as a GET (http to https) hasn't
-    # arrived, whatever that answers (answers.limited)
-    stay: bool
+    # arrived, whatever that answers; or when it hasn't (answers.limited)
+    stay: Any
 
 
 SENDERS: Dict[str, Sender] = {}
@@ -70,7 +79,7 @@ def its_host(meta: Dict[str, Any]) -> Optional[str]:
 
 
 def sender(*kinds: str, at: Callable[[Dict[str, Any]], Optional[str]]
-           = its_own, stay: bool = False) -> Callable[..., Any]:
+           = its_own, stay: Any = False) -> Callable[..., Any]:
     def keep(fn: Callable[..., bool]) -> Callable[..., bool]:
         for kind in kinds:
             SENDERS[kind] = Sender(fn, at, stay)
@@ -256,7 +265,8 @@ class Services(List[Service]):
     def notify(self, **note: Any) -> bool:
         """Sent from this thread, one after the other."""
         note = _note(**note)
-        return bool(self) and all([_one(x, note) for x in self])
+        return bool(self) and all([_one(x, note, *UNTIL.get())
+                                   for x in self])
 
     async def async_notify(self, **note: Any) -> bool:
         note = _note(**note)
@@ -289,9 +299,21 @@ def _note(title: str = "", body: str = "", notify_type: str = "info",
             "attach": [str(attach)] if attach else None}
 
 
-def _one(service: Service, note: Dict[str, Any]) -> bool:
+def recipient() -> Any:
+    """One of several recipients' part of a send."""
+    return within.whole(getattr(_part, "each", None))
+
+
+def _one(service: Service, note: Dict[str, Any], until: float,
+         each: Optional[float]) -> bool:
+    left = until - time.monotonic()
+    if left <= 0:
+        log.warning("%s: timed out", service.kind)
+        return False
     try:
-        with answers.limited(service.stay):
+        _part.each = each
+        with answers.limited(service.stay,
+                             None if until == float("inf") else left):
             ok = bool(service.send(**note))
         if ok and note["attach"] and not picture(note["attach"]):
             # (its file is gone: the text is there. Notification history
@@ -312,10 +334,11 @@ async def _in_thread(service: Service, note: Dict[str, Any]) -> bool:
     # makes submit() fail, with the job in the pool's queue all the same. It
     # would be sent whenever a thread is there, besides the next attempt)
     job: "Future[bool]" = Future()
+    until = UNTIL.get()
 
     def run() -> None:
         if job.set_running_or_notify_cancel():
-            job.set_result(_one(service, note))
+            job.set_result(_one(service, note, *until))
     try:
         _pool.submit(run)
     except RuntimeError as e:

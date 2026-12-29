@@ -180,7 +180,8 @@ def _slack(job: Job) -> None:
     (files.getUploadURLExternal, the upload, files.completeUploadExternal,
     whose initial_comment is the text)."""
     def ask(method: str, **kw: Any) -> Dict[str, Any]:
-        r = _call("POST", f"{job.at}/api/{method}", _bearer(job), **kw)
+        r = _call("POST", f"{job.at}/api/{method}", _bearer(job),
+                  harmless=method == "files.getUploadURLExternal", **kw)
         if not _good(r):
             raise Fail(code=r.status_code)
         got = _answer(r)
@@ -206,7 +207,8 @@ def _slack(job: Job) -> None:
         raise Fail("odd", again=False)      # (the text goes without it)
     with open(job.picture, "rb") as f:
         r = _call("POST", str(slot["upload_url"]),
-                  {"Content-Type": "application/octet-stream"}, data=f)
+                  {"Content-Type": "application/octet-stream"}, data=f,
+                  harmless=True)
     if not _good(r):
         raise Fail(code=r.status_code)
     _answer(r)
@@ -229,7 +231,8 @@ def _matrix(job: Job) -> None:
     uploaded first, so that a server refusing it refuses the message."""
     def ask(method: str, path: str, **kw: Any) -> Dict[str, Any]:
         headers = dict(_bearer(job), **kw.pop("headers", {}))
-        r = _call(method, f"{job.at}/_matrix/{path}", headers, **kw)
+        r = _call(method, f"{job.at}/_matrix/{path}", headers,
+                  harmless=True, **kw)      # (a message has its own ID)
         got = _answer(r) if _good(r) else _data(r)
         code = str(got.get("errcode") or "")
         if _good(r) and not code:
@@ -387,7 +390,8 @@ def _homeassistant(job: Job) -> None:
                       "upload", _bearer(job), data={
                           "media_content_id":
                           "media-source://media_source/local/."},
-                      files={"file": (name, f, _mime(job.picture))})
+                      files={"file": (name, f, _mime(job.picture))},
+                      harmless=True)
         if not _good(r):
             # (not an administrator's, no media folder: the text only)
             raise Fail(code=r.status_code, again=r.status_code >= 500
@@ -520,13 +524,15 @@ def _apart(job: Job) -> None:
     record.apart = True
     asked = sent.asked if sent else {}
     fails: List[Exception] = []
+    given_up = False
     # (one that had no answer last time comes last: it can take a minute)
     for who in sorted(people(job.to), key=lambda x: asked.get(x, 0)):
         if ("to", who) in done or who in record.missed:
             continue
         asked[who] = asked.get(who, 0) + 1
         try:
-            deliver(job._replace(to=who))
+            with sending.recipient():
+                deliver(job._replace(to=who))
         except Fail as e:
             fails.append(e)
             if e.cause in SAME_FOR_ALL or not e.cause and e.code >= 500:
@@ -536,10 +542,16 @@ def _apart(job: Job) -> None:
                     CAUSES[e.cause], i18n.ENGLISH) if e.cause else str(e.code)
         except web.RequestException as e:
             fails.append(e)
-            break
+            if not arrived.unsure_too_often(sent, who):
+                break
+            record.missed[who] = "timed out"
+            given_up = True
         else:
             done.add(("to", who))
             record.arrived = True
+    if given_up and not [x for x in people(job.to) if ("to", x)
+                              not in done and x not in record.missed]:
+        record.failures = ["never"]
     # What another attempt may put right first; else why it can't be
     for e in sorted(fails, key=lambda e: isinstance(e, Fail) and not e.again):
         raise e

@@ -27,7 +27,7 @@ import uuid
 from typing import Any, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from . import addresses, within
+from . import addresses, arrived, within
 
 PORTS = {"mqtt": 1883, "mqtts": 8883}
 SCHEMES = {"mqtt": "mqtt", "tcp": "mqtt", "mqtts": "mqtts", "ssl": "mqtts"}
@@ -173,14 +173,18 @@ def send(server: str, user: str, password: str,
                                  + payload))
             waiting.add(n)
         until = time.monotonic() + ANSWER_TIMEOUT
-        for _ in range(MAX_ANSWERS):
-            if not waiting:
-                break
-            kind, said = _read(sock, until)
-            if kind == 4 and len(said) >= 2:
-                waiting.discard(struct.unpack("!H", said[:2])[0])
-        if waiting:
-            raise Refused("odd")
+        try:
+            for _ in range(MAX_ANSWERS):
+                if not waiting:
+                    break
+                kind, said = _read(sock, until)
+                if kind == 4 and len(said) >= 2:
+                    waiting.discard(struct.unpack("!H", said[:2])[0])
+            if waiting:
+                raise Refused("odd")
+        except (OSError, Refused):
+            arrived.no_answer()
+            raise
         # (the broker has it all: gone before the goodbye, it still has)
         with contextlib.suppress(OSError):
             sock.sendall(_packet(0xE0, b""))

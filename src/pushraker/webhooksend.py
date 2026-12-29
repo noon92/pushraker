@@ -20,14 +20,17 @@ import json
 import logging
 import mimetypes
 import os
+import re
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
-from . import addresses, sending, web
+from . import addresses, sending, services, web
 from .webhook import SCHEMA, unpack
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
 log = logging.getLogger(sending.LOG)
+# Sent on to a page that wants a login: the message isn't there
+_LOGIN = re.compile(rb"<input[^>]+type\s*=\s*[\"']?password", re.I)
 
 
 def _written(meta: Dict[str, Any]
@@ -55,7 +58,27 @@ def _at(meta: Dict[str, Any]) -> Optional[str]:
         return None
 
 
-@sending.sender(SCHEMA, "json", "jsons", at=_at)
+def _google(old: Any, new: Any) -> bool:
+    return old.hostname == "script.google.com" and \
+        new.hostname == "script.googleusercontent.com"
+
+
+def _moved(method: str, code: int, old: str, new: str) -> bool:
+    """Whether a webhook's 301, 302 or 303 says that its address is another
+    one: the message isn't there then, and followed it would become a GET
+    without it. Else it says where to read the result of a message that it
+    has taken (Google Apps Script does, for each one)."""
+    if method in ("GET", "HEAD"):
+        return False
+    a, b = urlsplit(old), urlsplit(new)
+    if a.hostname == "script.google.com":
+        # (its other one: a login)
+        return not _google(a, b)
+    return code == 301 or a.path.rstrip("/") == b.path.rstrip("/") or (
+        a.hostname == b.hostname and a.scheme != b.scheme)
+
+
+@sending.sender(SCHEMA, "json", "jsons", at=_at, stay=_moved)
 def send(body: str, title: str, notify_type: Any, attach: Any,
          meta: Dict[str, Any]) -> bool:
     address, fields, headers = _written(meta)
@@ -101,7 +124,11 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     except (web.RequestException, UnicodeError) as e:
         log.warning("json webhook: %s", sending.why(e))
         return False
-    if 200 <= r.status_code < 300:
+    if 200 <= r.status_code < 300 and not (
+            r.sent_on and _LOGIN.search(r.content)):
         return True
+    if 200 <= r.status_code < 400:
+        log.warning("json webhook: %s", services.cause("moved"))
+        return False
     log.warning("Failed to send JSON notification: error=%d.", r.status_code)
     return False

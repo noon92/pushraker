@@ -34,6 +34,7 @@ class Service:
         self.done: Set[Any] = set()         # what has arrived (its keys)
         self.idents: Dict[str, str] = {}
         self.asked: Dict[str, int] = {}     # tries by recipient
+        self.unsure: Dict[str, int] = {}    # those without an answer
 
     def ident(self, name: str) -> str:
         """An ID that stays the same over the attempts, for a service that
@@ -58,11 +59,14 @@ class Record:
         self.failures: List[str] = []
         # Telegram: one of its chats has no picture yet, and wouldn't take it
         self.picture_missed = False
+        # A whole message was sent at this attempt, and no answer came:
+        # nobody knows whether it is there (no_answer)
+        self.unsure = False
 
     def attempt(self, ap: Any, pictured: bool) -> None:
         """The next sends of these services are this notification's."""
         self.pictured, self.failures = pictured, []
-        self.picture_missed = False
+        self.picture_missed = self.unsure = False
         try:
             services = list(ap)
         except Exception:
@@ -99,6 +103,28 @@ class Record:
 def current() -> Optional[Service]:
     """The record of the notification this thread is sending."""
     return getattr(_here, "service", None)
+
+
+# So many attempts for a message that was sent whole each time and never
+# answered: it may be there already, once for each of them
+UNSURE_MOST = 3
+
+
+def no_answer() -> None:
+    """The message this thread has just sent whole wasn't answered."""
+    service = current()
+    if service is not None:
+        service.record.unsure = True
+
+
+def unsure_too_often(service: Optional[Service], who: str) -> bool:
+    """After a send to one of several recipients that failed: whether it was
+    the last that this one may get."""
+    if service is None or not service.record.unsure:
+        return False
+    service.record.unsure = False
+    service.unsure[who] = service.unsure.get(who, 0) + 1
+    return service.unsure[who] >= UNSURE_MOST
 
 
 def sending(srv: Any, send: Any, args: Any, kwargs: Any) -> Any:

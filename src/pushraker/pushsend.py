@@ -42,7 +42,7 @@ def _post(label: str, url: str, move: bool = False,
     except web.RequestException as e:
         log.warning("%s: %s", label, why(e))
         return False
-    no = ""
+    no = "moved" if 300 <= r.status_code < 400 else ""
     if 200 <= r.status_code < 300:
         no = answers.refused(r, failed)
         if not no:
@@ -101,10 +101,9 @@ def _owner(token: str) -> str:
     always done for an address without a chat; "": nobody."""
     if token not in _owners:
         try:
-            r = web.get(f"{TELEGRAM}{token}/getUpdates",
-                             params={"limit": 10},
-                             headers=sending.AGENT, timeout=TIMEOUT,
-                             allow_redirects=False)
+            r = web.get(f"{TELEGRAM}{token}/getUpdates", params={"limit": 10},
+                        headers=sending.AGENT, timeout=TIMEOUT,
+                        allow_redirects=False)
             found = [x["message"]["from"]["id"] for x in r.json()["result"]
                      if "from" in (x.get("message") or {})]
         except web.RequestException as e:
@@ -157,10 +156,7 @@ def telegram(body: str, title: str, notify_type: Any, attach: Any,
     def ask(what: str, **kw: Any) -> bool:
         return _post("Telegram", f"{TELEGRAM}{meta['netloc']}/{what}",
                      failed=lambda x: x.get("ok") is False, **kw)
-    ok = bool(places)
-    for place in places:
-        if ("text", place) in done:
-            continue
+    def to_one(place: str) -> bool:
         chat, _, topic = place.partition(":")
         to: Dict[str, Any] = {"chat_id": _number(chat)}
         if topic:
@@ -182,25 +178,35 @@ def telegram(body: str, title: str, notify_type: Any, attach: Any,
                 there = ask(what, data=data, files={
                     field: (os.path.basename(path), f)})
             if not there:
-                ok = False
                 if sent:
                     sent.record.picture_missed = True
-                continue
+                return False
             if not short:
                 # (not again when only the text fails)
                 done.add(("picture", place))
         else:
             short = False
-        if short or ask("sendMessage", json=dict(
+        if not (short or ask("sendMessage", json=dict(
                 to, text=text, parse_mode="HTML",
                 disable_notification=silent,
-                disable_web_page_preview=q.get("preview") != "yes")):
-            done.add(("text", place))
-            if sent:
-                sent.record.arrived = True
-        else:
-            ok = False
-    return ok
+                disable_web_page_preview=q.get("preview") != "yes"))):
+            return False
+        done.add(("text", place))
+        if sent:
+            sent.record.arrived = True
+        return True
+    missed = sent.record.missed if sent and len(places) > 1 else {}
+    for place in places:
+        if ("text", place) in done or place in missed:
+            continue
+        with sending.recipient():
+            to_one(place)
+        if sent and len(places) > 1 and arrived.unsure_too_often(sent, place):
+            missed[place] = "timed out"
+    left = [x for x in places if ("text", x) not in done]
+    if sent and left and set(left) <= set(missed):
+        sent.record.failures = ["never"]
+    return bool(places) and not left
 
 
 def _number(text: str) -> Union[int, str]:

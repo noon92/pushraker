@@ -307,6 +307,17 @@ class _Watched:
     it says something: here each answer has a size and a time in all."""
     sock: Any
     file: Any
+    # Answers since DATA was said (0: it wasn't), and whether an email was
+    # sent whole without one: it may be on its way
+    _data = 0
+    unsure = False
+
+    def data(self, msg: Any) -> Any:
+        self._data, self.unsure = 1, False
+        try:
+            return super().data(msg)        # type: ignore[misc]
+        finally:
+            self._data = 0
 
     def getreply(self) -> Tuple[int, bytes]:
         if self.sock is None:
@@ -314,6 +325,7 @@ class _Watched:
         if self.file is None:
             self.file = _Few(self.sock.makefile("rb"))
         self.file.lines = self.file.size = 0
+        self.unsure = self._data == 2       # (after "go on", all of it)
         with within.Limit(self.sock.gettimeout() or MAIL_TIMEOUT) as limit:
             limit.on(self.sock)
             try:
@@ -325,6 +337,8 @@ class _Watched:
             if limit.late:
                 self.close()        # type: ignore[attr-defined]
                 raise socket.timeout("timed out")
+        self.unsure = False
+        self._data += bool(self._data)
         return said
 
 
@@ -438,6 +452,7 @@ def _to_each(smtp: smtplib.SMTP, a: Account, mail: Any, who: List[str],
         mail["Date"] = formatdate(localtime=True)
         mail["Message-ID"] = make_msgid(
             domain=a.sender[1].rpartition("@")[2])
+        smtp.unsure = False             # type: ignore[attr-defined]
         try:
             smtp.sendmail(a.sender[1], [to], mail.as_string())
         except smtplib.SMTPRecipientsRefused as e:
@@ -450,7 +465,12 @@ def _to_each(smtp: smtplib.SMTP, a: Account, mail: Any, who: List[str],
             _refused(record, to, e.smtp_code, e.smtp_error, record.pictured)
         except (OSError, ValueError, smtplib.SMTPException) as e:
             log.debug("email: %s", _why(e))
-            record.failures.append("later")
+            record.unsure = bool(getattr(smtp, "unsure", False))
+            if arrived.unsure_too_often(arrived.current(), to):
+                record.missed[to] = "timed out"
+                record.failures.append("never")
+            else:
+                record.failures.append("later")
         else:
             done.add(("mail", to))
             record.arrived = True
@@ -471,7 +491,9 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         if who in record.missed:
             # (no word to the server: its answer would be the same)
             record.failures.append("never")
-            log.debug("email: (%s, b'')", record.missed[who][:3])
+            code = record.missed[who][:3]
+            log.debug("email: %s", f"({code}, b'')" if code.isdigit()
+                      else record.missed[who])
         elif ("mail", who) not in done:
             left.append(who)
     if left:

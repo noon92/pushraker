@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 # Those going on now (soon), and when they have to be over (0: no end is near)
 _going: "weakref.WeakSet[Limit]" = weakref.WeakSet()
 _over = 0.
+_going_lock = threading.Lock()
 # This thread's send: its connection, from before it is made (whole)
 _here = threading.local()
 
@@ -38,7 +39,7 @@ class Limit:
     of its own (soon)."""
 
     def __init__(self, seconds: Optional[float]) -> None:
-        self.late = False
+        self.late = self._ended = False
         self._sock: Any = None
         self._twin: Optional[socket.socket] = None
         self._lock = threading.Lock()
@@ -49,16 +50,20 @@ class Limit:
 
     def __enter__(self) -> "Limit":
         if self._end < float("inf"):
-            self._begin()
-        _going.add(self)
-        if _over:
-            self.sooner(max(0., _over - time.monotonic()))
+            self._begin(self._timer)
+        with _going_lock:
+            _going.add(self)
+            over = _over
+        if over:
+            self.sooner(max(0., over - time.monotonic()))
         return self
 
     def __exit__(self, *_a: Any) -> None:
-        _going.discard(self)
-        self._timer.cancel()
+        with _going_lock:
+            _going.discard(self)
         with self._lock:
+            self._ended = True
+            self._timer.cancel()
             self._sock = None
             if self._twin is not None:
                 self._twin.close()
@@ -80,19 +85,28 @@ class Limit:
                 self._shut()
 
     def sooner(self, seconds: float) -> None:
-        if time.monotonic() + seconds >= self._end:
-            return
-        self._timer.cancel()
-        self._timer = threading.Timer(seconds, self._cut)
-        self._timer.daemon = True
-        self._begin()
+        end = time.monotonic() + seconds
+        timer = threading.Timer(seconds, self._cut)
+        timer.daemon = True
+        with self._lock:
+            if self._ended or end >= self._end:
+                return
+            self._timer.cancel()
+            self._timer, self._end = timer, end
+            # (within the lock: nobody cancels one that hasn't begun)
+            self._begin(timer)
 
-    def _begin(self) -> None:
+    @property
+    def left(self) -> float:
+        return self._end - time.monotonic()
+
+    @staticmethod
+    def _begin(timer: threading.Timer) -> None:
         # (no thread to be had: without a limit then, but for the socket's
         # own. The message may be out already, and an error here would have
         # it sent again)
         with contextlib.suppress(RuntimeError):
-            self._timer.start()
+            timer.start()
 
     def _cut(self) -> None:
         with self._lock:
@@ -117,8 +131,10 @@ def soon(seconds: float = 5.) -> None:
     has only this long. The process ends when its threads have, and a server
     that takes a message and says nothing would keep it for half a minute."""
     global _over
-    _over = time.monotonic() + seconds
-    for limit in list(_going):
+    with _going_lock:
+        _over = time.monotonic() + seconds
+        going = list(_going)
+    for limit in going:
         limit.sooner(seconds)
 
 
@@ -129,19 +145,29 @@ def on_again() -> None:
 
 
 @contextlib.contextmanager
-def whole() -> Iterator[None]:
+def whole(seconds: Optional[float] = None) -> Iterator[None]:
     """One send, of this thread: soon() ends it wherever it is, also while
     its connection is still being made, or greeted by TLS or a mail
-    server."""
-    if getattr(_here, "limit", None) is not None:
-        yield
-        return
-    with Limit(None) as limit:
+    server. seconds: how long it may take in all. Within another it is a
+    part of that one: its own time at most, never more than what is left."""
+    outer = getattr(_here, "limit", None)
+    if outer is not None:
+        if seconds is None:
+            yield
+            return
+        seconds = max(0., min(seconds, outer.left))
+    with Limit(seconds) as limit:
         _here.limit = limit
         try:
             yield
         finally:
-            _here.limit = None
+            _here.limit = outer
+
+
+def late() -> bool:
+    """Whether this thread's send has had its time (whole)."""
+    limit = getattr(_here, "limit", None)
+    return limit is not None and (limit.late or limit.left <= 0)
 
 
 def connection(address: Tuple[str, int], timeout: Any = None,

@@ -23,7 +23,8 @@ import threading
 import time
 import zlib
 from contextlib import contextmanager
-from typing import Any, Callable, Dict, Iterator, Sequence, Tuple
+from typing import (Any, Callable, Dict, Iterator, Optional, Sequence,
+                    Tuple)
 from urllib.parse import urljoin
 
 from . import within
@@ -106,26 +107,34 @@ def wait_of(messages: Sequence[str]) -> float:
 
 
 @contextmanager
-def limited(stay: bool = False) -> Iterator[None]:
+def limited(stay: Any = False, seconds: Optional[float] = None
+            ) -> Iterator[None]:
     """Requests made by this thread meanwhile: their answers cut at
     LIMIT. stay: a message sent on to another address as a GET (http
-    to https) hasn't arrived there, whatever that answers."""
+    to https) hasn't arrived there, whatever that answers; or a function
+    (method, code, from where, to where) that says when. seconds: how long
+    all of it may take."""
     before = getattr(_here, "on", False), getattr(_here, "stay", False)
     _here.on, _here.stay = True, stay
     try:
-        with within.whole():
+        with within.whole(seconds):
             yield
     finally:
         _here.on, _here.stay = before
 
 
-def stays(code: int, at: str, to: str, headers: Any) -> bool:
+def stays(code: int, at: str, to: str, headers: Any,
+          method: str = "POST") -> bool:
     """Whether an answer that points to another address is the last one: a
     message that would go on as a GET (limited), or Gotify's token, which is
     in a header of its own, to another server or without encryption (a login
     is taken off by web.py)."""
-    if getattr(_here, "stay", False) and code in (301, 302, 303):
-        return True
+    stay = getattr(_here, "stay", False)
+    if stay and code in (301, 302, 303):
+        if not callable(stay):
+            return True
+        if stay(method, code, at, urljoin(at, to)):
+            return True
     if "X-Gotify-Key" not in headers:
         return False
     try:
@@ -136,19 +145,27 @@ def stays(code: int, at: str, to: str, headers: Any) -> bool:
 
 def read(line: Any, method: str, url: str) -> Any:
     """The answer to what was sent (line: web._Line): its start, for WITHIN
-    at most (and its first lines as long): after that the send has failed.
+    at most, and before it its first lines as long; its first byte is waited
+    for as long as the caller's read timeout (a server may be thinking).
+    After that the send has failed.
     Not one that has said 2xx: the message is there, whatever becomes of the
     rest."""
     from . import web
     most = LIMIT if getattr(_here, "on", False) else MOST
     sock = line.sock
     raw = http.client.HTTPResponse(line, method=method)
+    line.begun()
     try:
         with within.Limit(WITHIN) as limit:
             limit.on(sock)
             try:
                 raw.begin()
             except (OSError, http.client.HTTPException):
+                if isinstance(raw.status, int) and 200 <= raw.status < 300:
+                    # (cut off among its headers)
+                    answer = web.Response(raw.status, url=url)
+                    answer.pushraker_part = True
+                    return answer
                 if not limit.late:
                     raise
                 raise socket.timeout("timed out") from None

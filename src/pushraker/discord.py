@@ -330,7 +330,7 @@ def mention(value: str) -> str:
 
 
 # (discord: written by hand in moonraker.conf)
-@sending.sender("discordwh", "discord")
+@sending.sender("discordwh", "discord", stay=True)
 def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
                  meta: Dict[str, Any]) -> bool:
     hook_id = meta["host"]
@@ -413,7 +413,7 @@ def invite_url(app_id: str) -> str:
             "&scope=bot&permissions=0")
 
 
-@sending.sender("discorddm")
+@sending.sender("discorddm", stay=True)
 def send_dm(body: str, title: str, notify_type: Any, attach: Any,
             meta: Dict[str, Any]) -> bool:
     token = meta["user"]
@@ -423,6 +423,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
         channel = _dm_channels.get((token, user_id))
         if channel is None:
             r = web.post(f"{API}/users/@me/channels", timeout=TIMEOUT,
+                         harmless=True,
                               headers=dict(auth, **{"User-Agent": USER_AGENT}),
                               json={"recipient_id": user_id})
             if not 200 <= r.status_code < 300:

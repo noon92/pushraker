@@ -13456,6 +13456,8 @@ class PushNotifications:
         got = arrivedmod.Record()
         # Its place in the line was given up: another for each attempt
         loose = False
+        # Attempts whose message was sent whole and never answered
+        unsure = 0
 
         def trying() -> bool:
             # The first minute's attempts failed: whether there are more
@@ -13499,7 +13501,7 @@ class PushNotifications:
         def missed() -> str:
             # Why some of its recipients don't have it
             why = next(iter(got.missed.values()), "")
-            if why and dest.email:
+            if why[:3].isdigit() and dest.email:
                 why = short_cause([f"({why[:3]}, b'')"])
             return why or result.get("cause") or "failed"
         while True:
@@ -13624,6 +13626,18 @@ class PushNotifications:
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempt + 1 if late
                           else max(attempts, attempt + 1))
+            unsure += bool(got.unsure or timed) and not got.apart
+            if unsure >= arrivedmod.UNSURE_MOST:
+                # (each may have arrived: no more copies)
+                final = True
+                result.update(attempts=attempt + 1)
+                log.append([time.time(), "Sent whole %d times, and never "
+                            "answered: it may be there, so not tried again"
+                            % unsure])
+                logging.error("[pushraker] %s: sent whole %d times without "
+                              "an answer, not retried", what, unsure,
+                              extra=REPORTED)
+                break
             # Whether the picture may be why
             about = pictured and not (dest.channel == "telegram"
                                       and got.picture_there)
@@ -13764,13 +13778,19 @@ class PushNotifications:
     async def _notify(ap: Any, people: int = 1, **kw: Any
                       ) -> Optional[bool]:
         """One send, SEND_LIMIT at most for each of its recipients. None: it
-        never ended (the attempt failed, "timed out")."""
+        never ended (the attempt failed, "timed out"). It is cut off a few
+        seconds before that, or it could still arrive while the next attempt
+        is on its way."""
+        spare = min(5., SEND_LIMIT / 10)
+        most = SEND_LIMIT * people * max(1, sum(1 for _ in ap))
+        until = sending.UNTIL.set((time.monotonic() + most - spare,
+                                   SEND_LIMIT - spare))
         try:
-            return bool(await asyncio.wait_for(
-                ap.async_notify(**kw),
-                SEND_LIMIT * people * max(1, sum(1 for _ in ap))))
+            return bool(await asyncio.wait_for(ap.async_notify(**kw), most))
         except asyncio.TimeoutError:
             return None
+        finally:
+            sending.UNTIL.reset(until)
 
     # Being asked now, for everyone (every printer's): it takes a thread for
     # up to 9 seconds, and a notification needs one of those too

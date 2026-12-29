@@ -93,6 +93,9 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         if no:
             log.warning("ntfy: %s", services.cause(no))
         return not no
+    if 300 <= r.status_code < 400:
+        log.warning("ntfy: %s", services.cause("moved"))
+        return False
     code = r.status_code
     try:
         code = int(r.json().get("code") or code)

@@ -41,7 +41,7 @@ from typing import (Any, Callable, Dict, Iterator, List, NamedTuple, Optional,
                     Tuple)
 from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
-from . import addresses, answers, within
+from . import addresses, answers, arrived, within
 
 log = logging.getLogger("pushraker.send")   # (sending.LOG)
 
@@ -95,6 +95,7 @@ class Response:
                  content: bytes = b"", url: str = "") -> None:
         self.status_code, self.content, self.url = status, content, url
         self.headers: Any = {} if headers is None else headers
+        self.sent_on = False            # (from another address)
         self.pushraker_part = False     # (it stopped partway)
 
     @property
@@ -103,14 +104,20 @@ class Response:
             self.headers.get("Content-Type") or ""), re.I)
         try:
             return self.content.decode(m.group(1) if m else "utf-8", "replace")
-        except LookupError:
+        except (LookupError, UnicodeError):     # (one is "undefined")
             return self.content.decode("utf-8", "replace")
 
     def json(self) -> Any:
         try:
             return jsonmod.loads(self.content)
         except UnicodeDecodeError:
+            pass
+        except RecursionError:
+            raise ValueError("too deep") from None
+        try:
             return jsonmod.loads(self.text)
+        except RecursionError:
+            raise ValueError("too deep") from None
 
 
 # ---- what is sent ----------------------------------------------------------
@@ -488,10 +495,20 @@ def _connect(at: _At, proxy: Optional[_At], timeout: float,
             continue
         sock = _dial(first.host, first.port, timeout)
         try:
-            if proxy and at.scheme == "https":
-                _through(sock, at, proxy)
-            name = (at if at.scheme == "https" else first).host.rstrip(".")
-            done = context.wrap_socket(sock, server_hostname=name)
+            # (the timeout is for each read: a proxy, or a greeting, that
+            # comes a byte at a time)
+            with within.Limit(answers.WITHIN) as limit:
+                limit.on(sock)
+                try:
+                    if proxy and at.scheme == "https":
+                        _through(sock, at, proxy)
+                    name = (at if at.scheme == "https"
+                            else first).host.rstrip(".")
+                    done = context.wrap_socket(sock, server_hostname=name)
+                except (OSError, http.client.HTTPException):
+                    if limit.late:
+                        raise socket.timeout("timed out") from None
+                    raise
             if len(lists) > 1 and path is not lists[0]:
                 if len(_knew) > 50:
                     _knew.clear()
@@ -537,9 +554,11 @@ def request(method: str, url: str, params: Any = None, data: Any = None,
             headers: Optional[Dict[str, str]] = None, files: Any = None,
             json: Any = None, auth: Any = None,
             timeout: Any = (10., 60.),
-            allow_redirects: bool = True, verify: bool = True) -> Response:
+            allow_redirects: bool = True, verify: bool = True,
+            harmless: bool = False) -> Response:
     """timeout: to connect (and for each piece sent), and for each read of
-    the answer."""
+    the answer. harmless: sent twice it does what it does once (else
+    arrived.no_answer is told when it can't be known)."""
     at = _at(url, params)
     if not isinstance(timeout, tuple):
         timeout = timeout, timeout
@@ -562,13 +581,15 @@ def request(method: str, url: str, params: Any = None, data: Any = None,
         said["Authorization"] = _basic(*auth) if auth is not None \
             else _login(at)
     with within.whole():
-        for _ in range(REDIRECTS + 1):
+        for n in range(REDIRECTS + 1):
             answer = _guarded(lambda: _once(
-                method, at, said, body, timeout, verify))
+                method, at, said, body, timeout, verify, harmless))
+            answer.sent_on = n > 0
             to = answer.headers.get("Location")
             if not allow_redirects or not to or \
                     answer.status_code not in AGAIN or \
-                    answers.stays(answer.status_code, at.url, to, said):
+                    answers.stays(answer.status_code, at.url, to, said,
+                                  method):
                 return answer
             new = _at(urljoin(at.url, to.encode("latin-1", "replace").decode(
                 "utf-8", "replace")))
@@ -595,7 +616,7 @@ def _login_stays(old: _At, new: _At) -> bool:
 
 
 def get(url: str, **kw: Any) -> Response:
-    return request("GET", url, **kw)
+    return request("GET", url, **dict(kw, harmless=True))
 
 
 def post(url: str, **kw: Any) -> Response:
@@ -614,22 +635,26 @@ def _guarded(ask: Callable[[], Response]) -> Response:
         return ask()
     except RequestException:
         raise
-    except (socket.timeout, TimeoutError):
-        raise Timeout("timed out") from None
-    except socket.gaierror:
-        raise ConnectionError("failed to resolve the name") from None
-    except ssl.SSLError as e:
-        raise SSLError(f"SSL error: {e.reason or type(e).__name__}") from None
-    except ConnectionRefusedError:
-        raise ConnectionError("connection refused") from None
     except (OSError, http.client.HTTPException) as e:
-        raise ConnectionError(f"could not connect: {type(e).__name__}"
-                              ) from None
+        raise _named(e) from None
+
+
+def _named(e: Exception) -> RequestException:
+    if within.late() or isinstance(e, (socket.timeout, TimeoutError)):
+        # (cut off by us, it can look like anything)
+        return Timeout("timed out")
+    if isinstance(e, socket.gaierror):
+        return ConnectionError("failed to resolve the name")
+    if isinstance(e, ssl.SSLError):
+        return SSLError(f"SSL error: {e.reason or type(e).__name__}")
+    if isinstance(e, ConnectionRefusedError):
+        return ConnectionError("connection refused")
+    return ConnectionError(f"could not connect: {type(e).__name__}")
 
 
 def _once(method: str, at: _At, headers: Dict[str, str],
           body: Optional[_Body], timeout: Tuple[float, float],
-          verify: bool) -> Response:
+          verify: bool, harmless: bool) -> Response:
     proxy = _proxy(at)
     sock = _connect(at, proxy, timeout[0], verify)
     conn = http.client.HTTPConnection(at.host, at.port)
@@ -642,10 +667,12 @@ def _once(method: str, at: _At, headers: Dict[str, str],
     if body or method not in ("GET", "HEAD"):
         headers["Content-Length"] = str(body.size if body else 0)
     line = _Line(sock, timeout[0])
+    there = False
     try:
         try:
             conn.request(method, where, body.pieces(line) if body else None,
                          headers)
+            there = True
         except HUNG_UP:
             pass
         except (socket.timeout, TimeoutError):
@@ -655,6 +682,10 @@ def _once(method: str, at: _At, headers: Dict[str, str],
                 raise
         sock.settimeout(timeout[1])
         return answers.read(line, method, at.url)
+    except (OSError, http.client.HTTPException):
+        if there and not harmless:
+            arrived.no_answer()
+        raise
     finally:
         conn.close()
 
@@ -682,6 +713,12 @@ class _Line(io.RawIOBase):
             self.early += piece
             self._over = not piece
         return bool(re.match(rb"HTTP/1\.\d [45]\d\d", self.early))
+
+    def begun(self) -> None:
+        """Waits for its first byte."""
+        if not self.early and not self._over:
+            self.early = self.sock.recv(PIECE)
+            self._over = not self.early
 
     def makefile(self, _mode: str) -> Any:
         return io.BufferedReader(self)
