@@ -252,6 +252,49 @@ async def test_no_host_header():
     check("in Docker: not the container's", got == "", got)
 
 
+async def test_stop_within():
+    print("Told to stop while a name is being looked up (nothing ends that)")
+    import signal
+    with tempfile.TemporaryDirectory() as d:
+        r = subprocess.Popen([sys.executable, "-c", """
+import socket, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from pushraker import sending, webclient
+from pushraker.standalone import host
+real = socket.getaddrinfo
+def look(name, *a, **k):
+    if name == "gone.test":
+        time.sleep(40)
+    return real(name, *a, **k)
+socket.getaddrinfo = look
+threading.Timer(1, lambda: (webclient._known(("gone.test", 1, 0)),
+                sending._pool.submit(look, "gone.test", 1),
+                print("asked", flush=True))).start()
+host.run(sys.argv[2], 0, "127.0.0.1")
+""", os.path.join(os.path.dirname(HERE), "src"), d],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True)
+        try:
+            line = said = ""
+            while line != "asked\n":
+                line = r.stdout.readline()
+                said += line
+                if not line:
+                    break
+            t = time.monotonic()
+            r.send_signal(signal.SIGTERM)
+            try:
+                code = r.wait(20)
+            except subprocess.TimeoutExpired:
+                code = "still running"
+            took = time.monotonic() - t
+        finally:
+            r.kill()
+            r.stdout.close()
+        check("ended before Docker would kill it", code == 0 and took < 9,
+              (code, took, said[-300:]))
+
+
 async def test_stop_with_camera():
     print("Pushraker stopped with a camera page open")
     from fakeweb import ClientSession, web

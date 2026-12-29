@@ -357,8 +357,16 @@ def _why(e: Exception) -> str:
     return "failed"
 
 
+def _dial(_smtp: Any, host: str, port: int, timeout: float) -> Any:
+    return within.connection((host, port), timeout)
+
+
 def _watched(base: Any) -> Any:
-    return type("Smtp", (_Watched, base), {})
+    # (below SMTP_SSL, which asks what is under it for the connection)
+    plain = type("Dialed", (smtplib.SMTP,), {
+        "_get_socket": lambda *a: _dial(*a)})
+    return type("Smtp", (_Watched, plain) if base is smtplib.SMTP
+                else (_Watched, base, plain), {})
 
 
 def _connect(a: Account) -> smtplib.SMTP:

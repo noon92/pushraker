@@ -372,6 +372,7 @@ def test_ending():
         got = quick("...", ask, url, most=5)
         check("...over soon, not after its half minute",
               isinstance(got, within.TooLong), repr(got))
+    within.on_again()
 
 
 def test_files_and_tls_that_trickle():

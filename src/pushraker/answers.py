@@ -33,6 +33,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
 from urllib3.connection import HTTPConnection
+from urllib3.util import connection as urllib3_dial
 
 from . import within
 
@@ -126,7 +127,8 @@ def limited(stay: bool = False) -> Iterator[None]:
     before = getattr(_here, "on", False), getattr(_here, "stay", False)
     _here.on, _here.stay = True, stay
     try:
-        yield
+        with within.whole():
+            yield
     finally:
         _here.on, _here.stay = before
 
@@ -182,6 +184,20 @@ def _wrap() -> None:
                 _here.part = limit.late
                 return answer
         HTTPConnection.getresponse = getresponse    # type: ignore
+        dial = _own(urllib3_dial.create_connection)
+
+        @functools.wraps(dial)
+        def create_connection(address: Any, timeout: Any = None,
+                              source_address: Any = None,
+                              socket_options: Any = None) -> Any:
+            if not getattr(_here, "on", False):
+                return dial(address, timeout, source_address=source_address,
+                            socket_options=socket_options)
+            return within.connection(
+                address, timeout, source_address, socket_options,
+                urllib3_dial.allowed_gai_family())
+        urllib3_dial.create_connection = \
+            create_connection       # type: ignore[assignment]
 
 
 def _own(method: Any) -> Any:

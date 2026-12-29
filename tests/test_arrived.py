@@ -786,7 +786,7 @@ async def test_mail_reasons():
         def fails(*a, **k):
             raise raises
         try:
-            with mock.patch.object(socket, "create_connection", fails) \
+            with mock.patch.object(mailsend.within, "connection", fails) \
                     if raises else contextlib.nullcontext():
                 ok = mailsend.send("x", "t", "info", None, meta)
         except Exception as e:
@@ -1123,6 +1123,69 @@ async def test_history_stopped():
     names = os.listdir(os.path.join(c.history.folder, c.history._ids()[0]))
     check("one that arrived: only its entry", sends(c) == [("A", True, "")]
           and not any("open" in x for x in names), (sends(c), names))
+
+
+async def test_stopping():
+    print("Pushraker stops while a service says nothing at all")
+    from pushraker import within
+    s = socket.create_server(("127.0.0.1", 0))
+    # (a full queue: nobody answers the connection itself)
+    full = socket.socket()
+    full.bind(("127.0.0.1", 0))
+    full.listen(0)
+    held = []
+    for _ in range(3):
+        k = socket.socket()
+        k.setblocking(False)
+        k.connect_ex(full.getsockname())
+        held.append(k)
+    mail = "?from=a@x.example&to=b@x.example"
+    d = dict(st.new_destination("mqtt", "q"), service_channel="p/x")
+
+    def broker(scheme, at):
+        return st.row_url(st.view(dict(st.defaults("U1"), enabled=True,
+                                       destinations=[d]), dict(
+            d, service_server=f"{scheme}://{at}")), "complete", "default",
+            st.Env())
+    urls = []
+    for at in ("127.0.0.1:%d" % s.getsockname()[1],
+               "127.0.0.1:%d" % full.getsockname()[1]):
+        urls += [f"ntfy://{at}/t", f"ntfys://{at}/t", f"json://{at}/x",
+                 f"mailto://{at}{mail}", f"mailtos://{at}{mail}&mode=ssl",
+                 f"mailtos://{at}{mail}&mode=starttls",
+                 broker("mqtt", at), broker("mqtts", at)]
+    took = {}
+
+    async def one(n, url):
+        ap = pn.sending.Services()
+        assert ap.add(url), url
+        t = time.monotonic()
+        ok = await ap.async_notify(title="t", body="b")
+        took[f"{n} {url[:12]}"] = (ok, round(time.monotonic() - t, 1))
+    was = pn.sending._pool
+    pn.sending._pool = pn.sending._threads(len(urls))
+    try:
+        going = [asyncio.ensure_future(one(n, u)) for n, u in enumerate(urls)]
+        await asyncio.sleep(.5)
+        within.soon(1.)
+        await asyncio.gather(*going)
+        check("each of them ends, wherever it was", all(
+            not ok and t < 3 for ok, t in took.values()), took)
+        await asyncio.sleep(.6)
+        took.clear()
+        await asyncio.gather(*(one(n, u) for n, u in enumerate(urls)))
+        check("...one that begins then too", all(
+            not ok and t < 1 for ok, t in took.values()), took)
+    finally:
+        within.on_again()
+        pn.sending._pool = was
+    m = Mail()
+    took.clear()
+    await one(0, f"mailto://127.0.0.1:{m.port}{mail}")
+    check("...and none any more, once it has started again",
+          list(took.values())[0][0] and len(m.got) == 1, took)
+    for k in held + [s, full]:
+        k.close()
 
 
 async def test_mail_endless():

@@ -2767,6 +2767,7 @@ class PushNotifications:
         """Moonraker, on the printer, once its components are loaded:
         start reading the printer over its API (load_component)."""
         SendLog.give_back()
+        within.on_again()
         if ErrorLog.installed is not None:
             # (an older Moonraker makes its components before its loop
             # runs: ErrorLog.add found none)

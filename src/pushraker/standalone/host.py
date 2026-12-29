@@ -116,6 +116,8 @@ def connector(name: str = CONNECTOR) -> Any:
 log = logging.getLogger(__name__)
 
 PORT = 4665
+# Seconds from being told to stop until it has, at most
+STOP_WITHIN = 7.5
 # The oldest Tornado standalone is made for (pyproject.toml)
 TORNADO = (6, 6, 2) if sys.version_info >= (3, 11) else (6, 5, 10)
 CONFIG = "standalone.json"     # Pushraker's own record (printers, password)
@@ -5207,6 +5209,17 @@ def run(data_dir: str, port: Optional[int] = None,
                   "settings as they are", host.path, e)
     host.bind = bind
 
+    def _end_by(seconds: float) -> None:
+        """Ended by then, whatever still keeps a thread (a name that is
+        being looked up can't be stopped): Docker kills after 10 seconds.
+        What is written is written whole or not at all."""
+        def end() -> None:
+            time.sleep(seconds)
+            log.info("[pushraker] stopped, with something still under way")
+            logging.shutdown()
+            os._exit(0)
+        threading.Thread(target=end, name="stop", daemon=True).start()
+
     async def main() -> None:
         import signal
         host.runner = web.AppRunner(host.app())
@@ -5235,6 +5248,7 @@ def run(data_dir: str, port: Optional[int] = None,
                 pass
         try:
             await stop.wait()
+            _end_by(STOP_WITHIN)
         finally:
             await host.runner.cleanup()
 

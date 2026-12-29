@@ -27,7 +27,7 @@ import uuid
 from typing import Any, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from . import addresses
+from . import addresses, within
 
 PORTS = {"mqtt": 1883, "mqtts": 8883}
 SCHEMES = {"mqtt": "mqtt", "tcp": "mqtt", "mqtts": "mqtts", "ssl": "mqtts"}
@@ -150,7 +150,7 @@ def send(server: str, user: str, password: str,
     Refused, or an OSError."""
     at = urlsplit(server)
     host = at.hostname or ""
-    sock: Any = socket.create_connection(
+    sock: Any = within.connection(
         (host, at.port or PORTS.get(at.scheme, 1883)), CONNECT_TIMEOUT)
     try:
         if at.scheme == "mqtts":
