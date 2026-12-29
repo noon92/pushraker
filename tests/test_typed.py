@@ -430,6 +430,30 @@ def test_kept_secret():
     check("...and never goes to another", not s["destinations"][0]["secret"])
 
 
+# What is entered as the mail server, and where the login goes: a mail
+# provider's domain to its server, any other name to itself. Written out, not
+# asked of mailsend.py
+MAIL_SERVERS = {
+    "gmx.de": "mail.gmx.com", "gmx.net": "mail.gmx.com",
+    "hotmail.com": "smtp-mail.outlook.com",
+    "hotmail.co.uk": "smtp-mail.outlook.com",
+    "live.com": "smtp-mail.outlook.com",
+    "live.com.au": "smtp-mail.outlook.com",
+    "yahoo.com": "smtp.mail.yahoo.com", "yahoo.ca": "smtp.mail.yahoo.com",
+    "yahoo.co.uk": "smtp.mail.yahoo.com",
+    "yandex.com": "smtp.yandex.ru", "yandex.ru": "smtp.yandex.ru",
+    "fastmail.fm": "smtp.fastmail.com", "sent.com": "smtp.fastmail.com",
+    "gmail.com": "smtp.gmail.com", "outlook.com": "smtp.outlook.com",
+    "office365.com": "smtp.office365.com",
+    "foxmail.com": "smtp.qq.com", "sendgrid.com": "smtp.sendgrid.net",
+    **{x: x for x in (
+        "live.lan", "live.org", "live.net", "live.box", "live.tv",
+        "outlook.lan", "outlook.org", "hotmail.lan", "gmx.box", "gmx.lan",
+        "gmx.org", "yahoo.lan", "yahoo.org", "yahoo.co.jp", "yandex.lan",
+        "yandex.net", "fastmail.lan", "fastmail.box", "gmail.lan",
+        "mail.live.com", "smtp.gmx.net", "mail.live.lan", "live")}}
+
+
 def test_astray():
     print("The last word: an address goes to the server it names, or nowhere")
     for url, bad in (
@@ -439,11 +463,8 @@ def test_astray():
              "&to=a@x.example", True),
             ("mailtos://me:pw@smtp.example.com:587?from=me@b.example"
              "&to=a@x.example", False),
-            # (a mail provider's domain in place of its server)
             *((f"mailtos://me:pw@{x}:587?from=me@{x}&to=a@x.example", False)
-              for x in ("gmx.de", "gmx.net", "hotmail.com", "live.com",
-                        "yahoo.ca", "yandex.com", "fastmail.fm", "gmail.com",
-                        "outlook.com", "foxmail.com", "sendgrid.com")),
+              for x in MAIL_SERVERS),
             ("json://127.0.0.1:80/x", False), ("gotify://a.example/" + "A" * 15,
                                                False)):
         ap = sending.Services()
@@ -455,7 +476,24 @@ def test_astray():
                   or went == [want], went)
         else:
             check(f"{url[:34]}: sent", added and went == [
-                mailsend.provider(want) or want], went)
+                MAIL_SERVERS.get(want, want)], went)
+    # Every name taken for a provider's is one with that provider's own
+    # name, or of the list of Fastmail's
+    fastmail = set(mailsend._FASTMAIL.split())
+    company = {"smtp.mail.yahoo.com": ("yahoo",), "mail.gmx.com": ("gmx",),
+               "smtp.yandex.ru": ("yandex",),
+               "smtp.fastmail.com": ("fastmail",),
+               "smtp.outlook.com": ("outlook",),
+               "smtp-mail.outlook.com": ("hotmail", "live")}
+    ends = {"com", "net", "org", "ca", "co", "uk", "fr", "de", "it", "es",
+            "in", "au", "br", "mx", "ar", "sg", "ph", "id", "vn", "at", "ch",
+            "ru", "ua", "by", "kz", "uz", "tr", "cn", "fm", "im", "jp", "nl",
+            "se", "to", "tw", "us"}
+    odd = [x for x, to in mailsend.PROVIDERS.items()
+           if to in company and x not in fastmail and (
+               x.split(".")[0] not in company[to]
+               or not set(x.split(".")[1:]) <= ends)]
+    check("no other name is a provider's", not odd, odd)
 
 
 

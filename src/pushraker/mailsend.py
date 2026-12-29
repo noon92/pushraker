@@ -80,12 +80,22 @@ PROVIDERS: Dict[str, str] = {
     "zohomail.com": "smtp.zoho.com", "comcast.net": "smtp.comcast.net",
     "sendgrid.com": "smtp.sendgrid.net", "sendgrid.net": "smtp.sendgrid.net",
     **dict.fromkeys(_FASTMAIL.split(), "smtp.fastmail.com")}
-# ...and those with a domain for each country
-COUNTRIES = {"yahoo": "smtp.mail.yahoo.com", "gmx": "mail.gmx.com",
-             "yandex": "smtp.yandex.ru", "fastmail": "smtp.fastmail.com",
-             "outlook": "smtp.outlook.com",
-             "hotmail": "smtp-mail.outlook.com",
-             "live": "smtp-mail.outlook.com"}
+# ...and those with a domain for each country: only those known to be theirs.
+# (A server at home can be called live.lan or gmx.box, and yahoo.co.jp is a
+# company of its own: a login never goes to a provider by a likeness)
+for _server, _name, _endings in (
+        ("smtp.mail.yahoo.com", "yahoo",
+         "com ca co.uk fr de it es in co.in com.au com.br com.mx com.ar "
+         "com.sg com.ph co.id com.vn"),
+        ("mail.gmx.com", "gmx", "com net de at ch fr"),
+        ("smtp.yandex.ru", "yandex", "com ru ua by kz uz tr com.tr fr"),
+        ("smtp.fastmail.com", "fastmail",
+         "com cn co.uk com.au de es fm fr im in jp mx net nl org se to tw "
+         "uk us"),
+        ("smtp.outlook.com", "outlook", "com com.au fr de it es"),
+        ("smtp-mail.outlook.com", "hotmail", "com com.au co.uk fr de it es"),
+        ("smtp-mail.outlook.com", "live", "com com.au co.uk fr it nl ca")):
+    PROVIDERS.update((f"{_name}.{x}", _server) for x in _endings.split())
 # Those reached by SSL when neither a port nor the kind was entered
 SSL_FIRST = ("smtp.mail.yahoo.com", "smtp.yandex.ru", "smtp.fastmail.com",
              "smtp.sendgrid.net", "smtp.163.com", "smtp.comcast.net")
@@ -111,11 +121,7 @@ class Account(NamedTuple):
 
 def provider(host: str) -> str:
     """The server for a provider's domain, "" for any other name."""
-    host = host.lower()
-    m = re.fullmatch(r"([a-z]+)\.(?:[a-z]{2,3}|com?\.[a-z]{2})", host)
-    if m and m.group(1) not in COUNTRIES:
-        m = None
-    return COUNTRIES[m.group(1)] if m else PROVIDERS.get(host, "")
+    return PROVIDERS.get(host.lower(), "")
 
 
 def _address(text: str) -> str:
