@@ -97,7 +97,7 @@ async def sent(c, rid, event=None, parts=False):
             out["page"] = c._prepare(rid_, d, msgs[0][0], msgs[0][1],
                                      None)[1]
         else:
-            out["ntfy"] = actions([x.url(privacy=False) for x in d.ap][0])
+            out["ntfy"] = actions([x.url for x in d.ap][0])
         await ticket.gate.done(ticket.ticket)
         return True
     real, c._deliver = c._deliver, deliver

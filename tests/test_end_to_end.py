@@ -11,12 +11,12 @@ message on to another address.
     python3 tests/test_end_to_end.py [test_name]
 """
 import asyncio
-import base64
 import logging
 import os
 import sys
 import tempfile
 import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +35,7 @@ class Web:
 
     def __init__(self):
         self.got, self.rule = [], lambda: (200, {})
+        self.asked = []         # ...and what was after the address's ?
         me = self
 
         class Asked(BaseHTTPRequestHandler):
@@ -45,6 +46,8 @@ class Web:
                 n = int(self.headers.get("Content-Length") or 0)
                 me.got.append((self.command, dict(self.headers.items()),
                                self.rfile.read(n) if n else b""))
+                me.asked.append(dict(urllib.parse.parse_qsl(
+                    self.path.partition("?")[2])))
                 code, more = me.rule()
                 self.send_response(code)
                 for k, v in more.items():
@@ -60,7 +63,8 @@ class Web:
                          daemon=True).start()
 
     def priorities(self):
-        return [h.get("X-Priority", "default") for _m, h, _b in self.got]
+        return [q.get("priority", "default")
+                for q in self.asked[len(self.asked) - len(self.got):]]
 
 
 class Printer:
@@ -136,7 +140,7 @@ async def test_security_update(p):
 
 
 async def test_button_names(p):
-    print("a button's name that a header can't have")
+    print("a button's name with other letters than English ones")
     a = Web()
     for name in ("カメラ", "Öffnen", "'90s lamp"):
         await p.save(
@@ -150,9 +154,7 @@ async def test_button_names(p):
         a.got.clear()
         await p.c._send("complete", "Done", "x")
         await tr.wait_for(lambda: a.got, 5)
-        said = a.got[0][1].get("X-Actions", "") if a.got else ""
-        if said.startswith("=?UTF-8?B?"):
-            said = base64.b64decode(said[10:-2]).decode("utf-8")
+        said = a.asked[-1].get("actions", "") if a.got else ""
         want = f'view, "{name}", http' if name[0] == "'" \
             else f"view, {name}, http"
         check(f"{name}: ntfy gets the notification, and the name whole",
@@ -192,8 +194,8 @@ async def test_sent_on(p):
                       not any("Gotify" in str(h) for _m, h, _b
                               in there.got[n:]), there.got[n:])
                 check("...and ntfy's message arrives there",
-                      any(b'"topic": "ta"' in b
-                          for _m, _h, b in there.got[n:]), there.got[n:])
+                      any(h["User-Agent"] == "pushraker" and b"Print time" in b
+                          for _m, h, b in there.got[n:]), there.got[n:])
             lost = [m for m, h, b in there.got if m == "GET"
                     and "Gotify" in str(h)]
             check(f"{code}: " + ("the message goes along, and it is sent"

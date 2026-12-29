@@ -80,7 +80,8 @@ def message(entry):
         q = {k: v[0] for k, v in parse_qs(urlsplit(path).query).items()}
         low = {k.lower(): v for k, v in headers.items()}
         return (q.get("title", low.get("title")),
-                q.get("message", low.get("message")),
+                q.get("message", low.get("message"))
+                or body.decode("utf-8", "replace"),
                 urlsplit(path).path.strip("/"),
                 q.get("priority", low.get("priority")))
 

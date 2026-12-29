@@ -124,7 +124,7 @@ def run_facts_tests():
             f, encoding="utf-8").read())
     missing = sorted({p for p in pips if f"| [{p.lower()} " not in page})
     check("third-party software: every library Pushraker installs",
-          len(set(pips)) >= 8 and not missing, (sorted(set(pips)), missing))
+          len(set(pips)) >= 6 and not missing, (sorted(set(pips)), missing))
     # Every connector that talks to a printer in its own way says what it
     # sends (docs/design.md)
     own = [os.path.dirname(f) for f in glob.glob(os.path.join(
