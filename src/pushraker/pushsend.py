@@ -252,7 +252,11 @@ def pushover(body: str, title: str, notify_type: Any, attach: Any,
 GOTIFY_LEVELS = {"l": 0, "m": 3, "n": 5, "h": 8, "e": 10}
 
 
-@sending.sender("gotify", "gotifys", at=sending.its_host, stay=True)
+def _gotify_at(meta: Dict[str, Any]) -> Optional[str]:
+    return sending.its_host(meta) if meta["fullpath"].strip("/") else None
+
+
+@sending.sender("gotify", "gotifys", at=_gotify_at, stay=True)
 def gotify(body: str, title: str, notify_type: Any, attach: Any,
            meta: Dict[str, Any]) -> bool:
     """https://gotify.net/api-docs, .../docs/msgextras: a message carries no

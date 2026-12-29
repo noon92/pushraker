@@ -246,6 +246,7 @@ enabled: true
 email_host: smtp.gmail.com
 # email_port: 587
 # email_security: starttls
+# email_check_certificate: true   # false: "Don't check the server's certificate"
 email_username: me@gmail.com
 email_from: me@gmail.com
 format: 3

@@ -2647,6 +2647,36 @@ msgctxt "dest.email.none"
 msgid "None (unencrypted)"
 msgstr ""
 
+#. An email destination: a checkbox under the kind of encryption, for a mail server that somebody runs themselves.
+msgctxt "dest.email.any"
+msgid "Don't check the server's certificate"
+msgstr ""
+
+#. The ? of "Don't check the server's certificate" (dest.email.any).
+msgctxt "dest.email.any.tip"
+msgid "For self-hosted mail servers with a self-made certificate."
+msgstr ""
+
+#. The title of the window that asks, once "Don't check the server's certificate" (dest.email.any) is ticked.
+msgctxt "dest.email.any.title"
+msgid "⚠️ Don't check the server's certificate?"
+msgstr ""
+
+#. The text of that window.
+msgctxt "dest.email.any.text"
+msgid "For security, Pushraker checks that your mail server really is the one it says it is. A self-hosted mail server often uses a self-made certificate, which cannot be verified. Enable this only for self-hosted mail servers; use elsewhere can severely compromise security."
+msgstr ""
+
+#. The red button of that window: the certificate isn't checked.
+msgctxt "dest.email.any.yes"
+msgid "Don't Check"
+msgstr ""
+
+#. The green button of that window: the box stays unticked.
+msgctxt "dest.email.any.keep"
+msgid "Keep Checking"
+msgstr ""
+
 #. An email destination: label of the box for the mail account's username.
 msgctxt "dest.email.username"
 msgid "Username"
@@ -14164,6 +14194,36 @@ msgctxt "srv.cmp.restore.bad"
 msgid "Can't restore this backup: {why}"
 msgstr ""
 
+#. The start of a Pushraker errors notification, before a colon and the reason: a destination's name, or "an address" (srv.cmp.left_out.address).
+msgctxt "srv.cmp.left_out"
+msgid "Nothing is sent to {destination}"
+msgstr ""
+
+#. In place of a destination's name: an address in Moonraker's settings file, by the setting it is in. Follows "Nothing is sent to".
+msgctxt "srv.cmp.left_out.address"
+msgid "the address of {option} in moonraker.conf"
+msgstr ""
+
+#. Why nothing is sent to an address; after a colon.
+msgctxt "srv.cmp.left_out.wrong"
+msgid "the address isn't one that can be used"
+msgstr ""
+
+#. Why nothing is sent to an address; after a colon. {kind}: how the address starts, such as slack://.
+msgctxt "srv.cmp.left_out.kind"
+msgid "Pushraker doesn't send to this kind of address ({kind}...)"
+msgstr ""
+
+#. Why nothing is sent to a destination; after a colon. "Other (Apprise address)" was a type of destination in one version.
+msgctxt "srv.cmp.left_out.other"
+msgid "Pushraker no longer has the type \"Other (Apprise address)\". Add a destination of another type"
+msgstr ""
+
+#. At the top of the settings page. "Other (Apprise address)" was a type of destination in one version.
+msgctxt "srv.cmp.left_out.page"
+msgid "Nothing is sent to {destinations}: Pushraker no longer has the type \"Other (Apprise address)\". Add a destination of another type."
+msgstr ""
+
 #. The start of a Pushraker errors notification, before a colon and what was done: a settings file (its name) was damaged, for example by a power cut.
 msgctxt "srv.cmp.damaged"
 msgid "{file} damaged"
@@ -20703,7 +20763,7 @@ msgstr ""
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.mail_certificate"
-msgid "this computer doesn't trust the mail server's certificate (self-made, expired or another server's)"
+msgid "the mail server's certificate isn't trusted. If the server is your own, tick \"Don't check the server's certificate\" at this destination"
 msgstr ""
 
 #. In red, when an MQTT destination's address is wrong.

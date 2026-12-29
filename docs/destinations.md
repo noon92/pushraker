@@ -260,6 +260,28 @@ under
 [Authorised IPs ↗](https://app.brevo.com/security/authorised_ips) in
 Brevo, or turn the blocking off on the same page.
 
+<a id="own-mail-server"></a>
+
+### A mail server of your own
+
+Choose **Other (SMTP)** under **Email provider**, and enter your server
+under **SMTP server and port**. If your server needs no login, leave
+**Username** and **Password** empty.
+
+A certificate is a file that proves that a server is the one it says it is.
+For security, Pushraker checks the mail server's certificate before it
+sends your password or an email. A mail server that you run yourself often
+has a certificate that it made itself. Nobody can check such a
+certificate, so sending fails, and **Send Test** says that the certificate
+isn't trusted.
+
+To send through your server anyway, tick **Don't check the server's
+certificate** on the destination's tab, then press **Save & Apply**. The
+box is there when **Email provider** is **Other (SMTP)** and the encryption
+isn't **None**. The connection is still encrypted. Only tick the box for a
+server of your own that you trust: somebody on the network in between could
+pretend to be your server, and read your password and your emails.
+
 <img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
 <sub>The Not enough filament notification, by email</sub>
 

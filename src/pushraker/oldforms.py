@@ -25,6 +25,7 @@ _HOOK = re.compile(r"https://discord(?:app)?\.com/api/webhooks/(\d+)/([\w-]+)"
 _NTFY = re.compile(r"https?://ntfy\.sh(/[^?]*)?(\?.*)?", re.I)
 _CHAT = re.compile(r"(@?-?\d{1,32}|@?[a-z_-][a-z0-9_-]+)(:\d+)?", re.I)
 _MAIL = re.compile(r"[^\s,;<>\"]+@[^\s,;<>\"]+")
+_NEXT = re.compile(r"[\s,]+(?=[a-z][a-z0-9]*://)", re.I)
 _LIST = re.compile(r"[\s,;]+")
 PRIORITIES = {"1": "min", "2": "low", "3": "default", "4": "high",
               "5": "max"}
@@ -35,7 +36,9 @@ def line(value: str) -> str:
     out: List[str] = []
     for x in value.split("\n"):
         image, comma, url = x.partition(",")
-        out += [f"{image}, {u}" for u in ours(url.strip())] if comma else [x]
+        # (several on a line, as it always could be)
+        out += [f"{image}, {u}" for one in _NEXT.split(url.strip())
+                for u in ours(one)] if comma else [x]
     return "\n".join(out)
 
 
@@ -76,13 +79,15 @@ def _place(meta: Dict[str, Any]) -> str:
 def _ntfy(meta: Dict[str, Any], url: str) -> List[str]:
     q, topics, at = meta["qsd"], _parts(meta), _place(meta)
     secure = "yes" if meta["kind"] == "ntfys" else "no"
-    if q.get("mode") == "cloud" or not topics or not (
-            meta["fullpath"].strip("/") or meta["user"]
-            or "." in meta["host"]):
+    if q.get("mode") == "cloud" or not meta["fullpath"].strip("/") and not (
+            meta["user"] or "." in meta["host"] or meta["port"]
+            or q.get("mode") == "private"):
         # ntfy://<topic>: at its public server
-        if meta["host"].lower() != "ntfy.sh":
+        if "." not in meta["host"]:
             topics.insert(0, meta["host"])
         at, secure = "ntfy.sh", "yes"
+    if not topics:
+        return [url]
     word = meta["password"]
     token = q.get("token") or ((word or meta["user"]) if (
         q.get("auth") == "token" or not word and meta["user"].startswith(
@@ -199,7 +204,8 @@ def _signal(meta: Dict[str, Any], url: str) -> List[str]:
 def _home(meta: Dict[str, Any], url: str) -> List[str]:
     """Home Assistant's own Notifications panel."""
     *path, token = _parts(meta)
-    at = _web(dict(meta, port=meta["port"] or 8123))
+    at = _web(dict(meta, port=meta["port"] or (
+        8123 if meta["kind"] == "hassio" else None)))
     return [_service("homeassistant", "/".join([at] + path), meta,
                      key=token, to="notify.persistent_notification")]
 

@@ -1765,6 +1765,7 @@
                     <option value="ssl">[[t:dest.email.ssl]]</option>
                     <option value="none">[[t:dest.email.none]]</option>
                 </select>
+                <label class="nt-chk" id="nt-email-any-wrap" style="margin-top:8px;display:none;gap:6px;align-items:center"><input type="checkbox" id="nt-email-any"> [[t:dest.email.any]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.email.any.tip]]" data-guide="own-mail-server" aria-label="[[t:gen.js1.about]]">?</button></label>
             </div>
             <div class="nt-field">
                 <label for="nt-email-username">[[t:dest.email.username]]</label>
@@ -3187,8 +3188,10 @@ window.Restore = {
             if (leftLink) { leftLink.classList.add('pr-left'); leftLink.tabIndex = 0; row.prepend(leftLink); }
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
-            no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
-            no.textContent = noLabel || (green ? T('save.js1.confirm.cancel') : no.dataset.label);
+            // (noLabel: a grey button's words; {keep: words}: the green one's)
+            const keep = noLabel && noLabel.keep;
+            no.className = 'btn ' + (green || noLabel && !keep ? 'btn-secondary' : 'btn-keep');
+            no.textContent = keep || noLabel || (green ? T('save.js1.confirm.cancel') : no.dataset.label);
             el('pr-danger-title').textContent = title;
             el('pr-danger-text').textContent = text;
             el('pr-danger-text').style.display = text ? '' : 'none';
@@ -7487,7 +7490,7 @@ window.Restore = {
     // Where each guide section lives (the docs are several pages); any
     // other name is a section of guide.md. A new one goes here too: every
     // address and its heading are checked by tests/test_doc_links.py
-    const GUIDE_AT = { 'preview-conditions': 'templates.md#set-preview-conditions',
+    const GUIDE_AT = { 'own-mail-server': 'destinations.md#own-mail-server', 'preview-conditions': 'templates.md#set-preview-conditions',
         editor: 'templates.md#the-editor', 'writing-one': 'templates.md#writing-one',
         images: 'templates.md#image', 'adding-support': 'adding-support.md',
         'custom-notifications': 'custom-notifications.md',
@@ -7589,7 +7592,15 @@ window.Restore = {
         updateEmail();
     }
 
+    // Don't check the server's certificate: for a server of one's own, and
+    // only where there is a certificate
+    function emailAny() {
+        return el('nt-email-preset').value === 'other' && el('nt-email-security').value !== 'none';
+    }
+
     function updateEmail() {
+        if (!emailAny()) el('nt-email-any').checked = false;
+        el('nt-email-any-wrap').style.display = emailAny() ? 'flex' : 'none';
         const on = el('nt-email-enabled').checked;
         el('nt-email').style.display = on ? '' : 'none';
         const key = el('nt-email-preset').value;
@@ -8681,7 +8692,7 @@ window.Restore = {
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
         'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention'];
-    const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_username', 'email_from', 'email_to'];
+    const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_check_certificate', 'email_username', 'email_from', 'email_to'];
     // What Save & Apply sends for one: its kind's settings, a token only
     // when typed (empty keeps the saved one)
     function destPayload(d) {
@@ -8738,6 +8749,7 @@ window.Restore = {
         el('nt-email-host').value = d.email_host || '';
         el('nt-email-port').value = d.email_port === undefined ? 587 : d.email_port || '';
         el('nt-email-security').value = d.email_security || 'starttls';
+        el('nt-email-any').checked = d.email_check_certificate === 'false';
         el('nt-email-username').value = d.email_username || '';
         el('nt-email-from').value = d.email_from || '';
         el('nt-email-to').value = d.email_to || '';
@@ -8827,7 +8839,8 @@ window.Restore = {
             const to = v('nt-email-to'), was = d.email_to || '';
             Object.assign(d, {
                 email_host: v('nt-email-host'), email_port: /^\d+$/.test(v('nt-email-port')) ? Number(v('nt-email-port')) : 0,
-                email_security: el('nt-email-security').value, email_username: v('nt-email-username'),
+                email_security: el('nt-email-security').value,
+                email_check_certificate: emailAny() && el('nt-email-any').checked ? 'false' : 'true', email_username: v('nt-email-username'),
                 email_from: v('nt-email-from'), email_to: to === was.replace(/\s*,\s*/g, ',') ? was : to
             });
         }
@@ -9732,6 +9745,16 @@ window.Restore = {
         loadDest(curDest());
         renderDestNav();
         el('nt-email-preset').onchange = applyPreset;
+        el('nt-email-security').addEventListener('change', updateEmail);
+        el('nt-email-any').addEventListener('change', async () => {
+            const box = el('nt-email-any');
+            if (!box.checked) return;
+            // (ticked once it is confirmed)
+            box.checked = false;
+            if (!await confirmDanger(T('dest.email.any.title'), T('dest.email.any.text'), T('dest.email.any.yes'), null, false, null, { keep: T('dest.email.any.keep') })) return;
+            box.checked = true;
+            markDirty();
+        });
         el('nt-email-username').onchange = () => {
             const u = el('nt-email-username').value.trim();
             if (!el('nt-email-from').value.trim() && el('nt-email-preset').value === 'gmail' && u.includes('@')) {

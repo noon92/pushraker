@@ -785,6 +785,10 @@ NO_CARD_ROWS = frozenset({"disk_full", "maintenance", "updates", "pushraker_erro
 # many times it happened since. Shared by every printer of a standalone
 # pushraker: one broken ntfy server is one report, not one a printer.
 ERROR_ROW = "pushraker_error"
+# (_left_out_tell: every printer here has the same destinations)
+_LEFT_OUT_GOING: Set[str] = set()
+_LEFT_OUT_TOLD: Set[str] = set()
+_left_out_lock = threading.Lock()
 ERROR_EVERY = 3600.
 # Different errors reported in one ERROR_EVERY, at most: an error whose
 # cause reads differently every time (a number, an address in it) is a
@@ -2316,6 +2320,8 @@ class PushNotifications:
         # section itself carries notification options, those (the old
         # generated config, and the tests)
         self.store: Optional[cfgmod.Store] = None
+        # What nothing is sent to any more: {ident: (name, why)}
+        self._left_out: Dict[str, Tuple[str, str]] = {}
         self.settings: Dict[str, Any] = {}
         self.env = cfgmod.Env()
         # The harness's, when it names one; else the printer profile's
@@ -2827,6 +2833,13 @@ class PushNotifications:
             why)
         logging.warning("[pushraker] %s", text)
         if getattr(self, "store", None) is None:
+            kind = what.partition("://")[0] if "://" in what else ""
+            self._left_out_add(
+                f"{key or what}|{what}", i18n.t(
+                    "srv.cmp.left_out.address", option=key or what),
+                i18n.t("srv.cmp.left_out.wrong") if not kind
+                or sending.known(what) else i18n.t(
+                    "srv.cmp.left_out.kind", kind=kind + "://"))
             warn = getattr(getattr(self.server, "host", None),
                            "add_warning", None)
             if warn is not None:
@@ -2834,6 +2847,110 @@ class PushNotifications:
                     warn(f"[pushraker] in moonraker.conf: {text}")
                 except Exception:
                     logging.exception("[pushraker] Moonraker's warnings")
+
+    # ---- what nothing is sent to any more: told once ----
+
+    def _left_out_path(self) -> str:
+        """(standalone: one for every printer, as the destinations are)"""
+        shared = getattr(self.store, "shared", None) \
+            if self.store is not None else None
+        return os.path.join(os.path.dirname(shared.settings_path)
+                            if shared is not None else
+                            os.path.dirname(self._upgraded_path), "left-out")
+
+    def _left_out_add(self, ident: str, name: str, why: str) -> None:
+        """ident: which it is (kept as a hash: a token can be in it)."""
+        self.__dict__.setdefault("_left_out", {})[hashlib.sha256(
+            ident.encode("utf-8", "replace")).hexdigest()[:16]] = (name, why)
+
+    def _left_out_marks(self, add: Sequence[str] = (),
+                        page: bool = False) -> Dict[str, str]:
+        """{ident: "told", or "seen" once the page that says it was saved}.
+        add: those now told."""
+        path = self._left_out_path()
+        with _left_out_lock:
+            marks: Dict[str, str] = {}
+            try:
+                with open(path, encoding="utf-8") as f:
+                    got = json.load(f)
+                marks = {str(k): str(v) for k, v in got.items()}
+            except (OSError, ValueError, AttributeError):
+                pass
+            new = dict(marks, **{x: "seen" if page else marks.get(x, "told")
+                                 for x in add})
+            # (a disk that is almost full: told again after a restart, then)
+            _LEFT_OUT_TOLD.update(add)
+            if new != marks and not diskroom.low():
+                try:
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    wholefile.put_here(path, json.dumps(new).encode())
+                except OSError as e:
+                    logging.info("[pushraker] %s: %s", path,
+                                 i18n.in_english(e))
+            return new
+
+    def _left_out_look(self) -> None:
+        """The destinations of a type there is no more."""
+        assert self.store is not None
+        self._left_out = {}
+        for name in self.store.others():
+            self._left_out_add("other|" + name, name,
+                               i18n.t("srv.cmp.left_out.other"))
+        if self._left_out:
+            self._spawn(self._left_out_tell())
+
+    async def _left_out_tell(self) -> None:
+        """Said once ever, through the destinations that are left; until one
+        of them has it, again at the next start."""
+        for ident, (name, why) in list(
+                self.__dict__.get("_left_out", {}).items()):
+            if ident in _LEFT_OUT_GOING or ident in _LEFT_OUT_TOLD or \
+                    ident in self._left_out_marks():
+                continue
+            if self.store is not None and not (
+                    self.settings or {}).get("enabled"):
+                return
+            _LEFT_OUT_GOING.add(ident)
+            what = i18n.t("srv.cmp.left_out", destination=name)
+            logging.warning("[pushraker] %s: %s", i18n.in_english(what),
+                            i18n.in_english(why))
+
+            async def send() -> bool:
+                _NO_ERROR_REPORT.set(True)
+                return bool(await self._send(
+                    ERROR_ROW, self._title(ERROR_ROW), f"{what}: {why}.",
+                    event={"what": what, "cause": why, "count": 1}))
+            try:
+                if ERROR_ROW in self.rows:
+                    ok = await send()
+                elif self.store is not None:
+                    ok = await self._to_everyone(ERROR_ROW, send, anyhow=True)
+                else:
+                    ok = await self._to_each_left(send)
+                if ok:
+                    self._left_out_marks([ident])
+            except Exception:
+                logging.exception("[pushraker] what nothing is sent to")
+            finally:
+                _LEFT_OUT_GOING.discard(ident)
+
+    async def _to_each_left(self, send: Callable[[], Awaitable[bool]]
+                            ) -> bool:
+        """send() to every address in moonraker.conf, once each: a Pushraker
+        error where none was asked for there."""
+        mine = self.rows
+        each = {(d.channel, d.url.partition("?")[0]): d
+                for _image, dests in mine.values() for d in dests}
+        if not each:
+            return False
+        self._security_dests = list(each.values())
+        self.rows = wide = dict(mine, **{
+            ERROR_ROW: ("none", list(each.values()))})
+        try:
+            return await send()
+        finally:
+            if self.rows is wide:
+                self.rows = mine
 
     def _apply_options(self, opts: Dict[str, str]) -> None:
         """Set everything that depends on the settings (the options the
@@ -3657,6 +3774,7 @@ class PushNotifications:
                 i18n.t("srv.cmp.damaged.last" if all(damage.values())
                        else "srv.cmp.damaged.lost"), key="damaged")
         self._damage_said = damage
+        self._left_out_look()
         said = "; ".join(
             f"{f['field']} can't be {f['was']!r} ({f['why']}): using "
             f"{f['now']!r}" for f in fixes)
@@ -4381,6 +4499,20 @@ class PushNotifications:
                 out["meta"]["stored_problem"] = {
                     "message": why, "alone": True, "told": True}
                 out["meta"]["sending"] = "repaired"
+        gone = getattr(self, "_left_out", {})
+        # (it says more than that there is no destination)
+        if gone and not (out["meta"].get("stored_error") and
+                         (self.settings or {}).get("destinations")):
+            seen = self._left_out_marks()
+            names = [n for k, (n, _why) in gone.items()
+                     if seen.get(k) != "seen"]
+            if names:
+                why = i18n.t("srv.cmp.left_out.page",
+                             destinations=", ".join(names))
+                out["meta"]["stored_error"] = why
+                out["meta"]["stored_problem"] = {
+                    "message": why, "alone": True, "told": True}
+                out["meta"]["sending"] = "repaired"
         damage = self.store.damage()
         if damage and not out["meta"].get("stored_error"):
             why = i18n.t("srv.cmp.damaged.page.last"
@@ -4691,6 +4823,9 @@ class PushNotifications:
         self.store.save(s, own_only=own_only)
         self.settings = live
         self._maint_follow()
+        # (what the page said of them was read)
+        if self.__dict__.get("_left_out"):
+            self._left_out_marks(list(self._left_out), page=True)
         try:
             self._apply_options(opts)
         except ValueError as e:
@@ -18543,6 +18678,8 @@ class PushNotifications:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
         if first_ready:
             self._taken_back_late()
+            if self.store is None:
+                self._spawn(self._left_out_tell())
             if self._upgraded:
                 self._spawn(self._upgraded_tell(list(objs)))
         # (its setting is read by now)

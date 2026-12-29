@@ -456,6 +456,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   - a red button that only works after a **3-second countdown**
     ("Remove (3)"), and a green **Keep editing**/**Keep** button that has
     the focus.
+- **Turning off a security check counts as destructive** (decided 29 Dec):
+  email's **Don't check the server's certificate** asks with that modal as
+  soon as it is ticked ("Don't Check (3)", green **Keep Checking**), not at
+  Save & Apply. Unticking it asks nothing.
 - Exception: **Replace macros** is a plain dialog, green Replace macros,
   grey Keep, no countdown.
 - **Destructive changes that wait for Save & Apply are confirmed there,

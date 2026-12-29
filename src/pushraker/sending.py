@@ -82,7 +82,8 @@ def read(url: str) -> Optional[Dict[str, Any]]:
     """An address taken apart: kind, user, password, host (as it is
     written), port, netloc, fullpath, qsd (what is after the ?)."""
     m = _URL.fullmatch(str(url or "").strip())
-    if m is None:
+    if m is None or "://" in (m.group(3) or ""):
+        # (two addresses in one: the second's token would go to the first)
         return None
     netloc = m.group(2)
     login, _, place = netloc.rpartition("@")

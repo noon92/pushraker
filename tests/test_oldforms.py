@@ -106,6 +106,27 @@ FORMS = (
     ("mailtos://me:pw@example.com?to=nobody", []),
     ("ntfys://192.168.1.300/x", []),
     ("nothing", []),
+    # Several on one line: each to its own server
+    (f"ntfys://ntfy.example.com/a, tgram://{BOT}/111  gotify://g.example.com"
+     "/tokentokentok", [
+         ("https://ntfy.example.com/a'",), ("'chat_id': 111",),
+         ("http://g.example.com/message",)]),
+    (f"ntfys://ntfy.example.com/a/tgram://{BOT}/111", []),
+    # A server on this network, by its short name
+    ("mailto://localhost?to=a@x.example", [
+        ("localhost:25", "'to': ['a@x.example']", "root@localhost")]),
+    ("mailto://me:pw@localhost?from=printer@localhost", [
+        ("'from': 'printer@localhost'", "'to': ['printer@localhost']")]),
+    ("mailto://me:pw@192.168.1.3", [("'to': ['me@192.168.1.3']",)]),
+    # Without a topic or token: nowhere, least of all a public server
+    ("ntfys://h.example.com/", []),
+    ("ntfys://h.example.com", []),
+    ("ntfy://me:pw@h.example.com/", []),
+    ("gotify://g.example.com", []),
+    ("gotify://g.example.com/", []),
+    ("ntfy://h.example.com/?mode=cloud&to=u1", [("https://ntfy.sh/u1",)]),
+    ("hassios://h.example.com/a.token", [
+        ("https://h.example.com/api/services/",)]),
     # Nothing Pushraker sends to: the same
     ("ncloud://me:pw@cloud.example.com/me", []),
     ("slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/#general", []),
@@ -131,6 +152,84 @@ def good(asked):
         return 201, {"timestamp": "1"}
     return 200, {"ok": True, "code": 200, "id": "1", "ts": "1.2",
                  "room_id": "!r:example.com", "event_id": "$1"}
+
+
+async def limits(net):
+    print("How long each waits: 10 s to connect, 60 s for an answer")
+    import requests
+    from unittest import mock
+    from pushraker import oldforms
+    real = requests.Session.request
+    for form in ("ntfys://h.example.com/t", f"tgram://{BOT}/1",
+                 f"pover://{USER}@{APP}", "gotifys://h.example.com/tokentok",
+                 "jsons://h.example.com/x", "discord://" + HOOK,
+                 "barks://h.example.com/key"):
+        seen = []
+
+        def request(self, *a, **kw):
+            seen.append(kw.get("timeout"))
+            return real(self, *a, **kw)
+        ap = pn.sending.Services()
+        ap.add(oldforms.ours(form)[0])
+        with mock.patch.object(requests.Session, "request", request):
+            await ap.async_notify(title="Done", body="Benchy")
+        check(form[:20], seen and set(seen) == {
+            (pn.SEND_CONNECT_TIMEOUT, pn.SEND_READ_TIMEOUT)}, seen)
+    import smtplib
+    from pushraker import mailsend
+    seen, send = [], smtplib.SMTP.sendmail
+
+    def sendmail(self, *a, **kw):
+        seen.append((self.timeout, self.sock.gettimeout()))
+        return send(self, *a, **kw)
+    ap = pn.sending.Services()
+    ap.add("mailto://h.example.com?from=a@x.example&to=b@x.example")
+    with mock.patch.object(smtplib.SMTP, "sendmail", sendmail):
+        await ap.async_notify(title="Done", body="Benchy")
+    check("email: 15 s to connect, 60 s for an answer",
+          seen == [(mailsend.CONNECT_TIMEOUT, mailsend.MAIL_TIMEOUT)]
+          == [(15., 60.)], seen)
+
+
+async def told_once(net):
+    print("An address nothing can be sent to: told through the others, once")
+    import tempfile
+    folder = tempfile.mkdtemp(dir=tp.WORK)
+
+    def start():
+        tp.reset_world()
+        c = pn.PushNotifications(tp.Config(tp.Server(), {
+            "name": "U1", "started": "none, ntfy://10.0.0.9/x",
+            "error": "none, ntfy://10.0.0.9/x?priority=max",
+            "complete": "none, rocket://me:secretpw@r.example.com/x"}))
+        c._upgraded_path = os.path.join(folder, "upgraded")
+        pn._LEFT_OUT_TOLD.clear()
+        return c
+    net.out = []
+    c = start()
+    net.answer = lambda asked: (500, {})
+    delays, pn.SEND_RETRY_DELAYS = pn.SEND_RETRY_DELAYS, (0, 0, 0, 0)
+    later, pn.SEND_LATER_FOR = pn.SEND_LATER_FOR, 0.
+    try:
+        await c._left_out_tell()
+        check("nobody has it: still owed", net.out
+              and not c._left_out_marks(), net.out)
+        net.out, net.answer = [], good
+        c = start()
+        await c._left_out_tell()
+        said = str(net.out)
+        check("told at the next start, once, without what is secret in it",
+              len(net.out) == 1 and "10.0.0.9/x" in said
+              and "complete" in said and "rocket://" in said
+              and "secretpw" not in said, net.out)
+        net.out = []
+        c = start()
+        await c._left_out_tell()
+        check("...and not at the one after", not net.out, net.out)
+        check("...and nothing else changed", pn.ERROR_ROW not in c.rows,
+              list(c.rows))
+    finally:
+        pn.SEND_RETRY_DELAYS, pn.SEND_LATER_FOR = delays, later
 
 
 async def no_owner(net):
@@ -189,6 +288,8 @@ async def main():
             check("...said, if it isn't sent, without a token in it",
                   len(warned) == (not want) and "pw" not in str(warned)
                   and "TIiaj" not in str(warned), warned)
+        await limits(net)
+        await told_once(net)
         await no_owner(net)
         await unchecked(net)
     print(f"\n{_passes} passed, {_failures} failed")

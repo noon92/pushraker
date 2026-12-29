@@ -3700,6 +3700,48 @@ msgctxt "dest.email.none"
 msgid "None (unencrypted)"
 msgstr "pagh (So'lu'be')"
 
+#. An email destination: a checkbox under the kind of encryption, for a mail server that somebody runs themselves.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any"
+msgid "Don't check the server's certificate"
+msgstr "jabbI'ID jan chaw' yI'olQo'"
+
+#. The ? of "Don't check the server's certificate" (dest.email.any).
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any.tip"
+msgid "For self-hosted mail servers with a self-made certificate."
+msgstr "jabbI'ID janmeyvaD, nIteb chaw' chenmoHbogh."
+
+#. The title of the window that asks, once "Don't check the server's certificate" (dest.email.any) is ticked.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any.title"
+msgid "⚠️ Don't check the server's certificate?"
+msgstr "⚠️ jabbI'ID jan chaw' 'olQo''a'?"
+
+#. The text of that window.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any.text"
+msgid "For security, Pushraker checks that your mail server really is the one it says it is. A self-hosted mail server often uses a self-made certificate, which cannot be verified. Enable this only for self-hosted mail servers; use elsewhere can severely compromise security."
+msgstr "QanmeH, jabbI'ID janlIj 'ol Pushraker. pIj nIteb chenmoHlu'pu'bogh chaw' lo' jabbI'ID jan'e' vu'bogh nuv; 'ollaHbe'lu'. jabbI'ID janmeyvaD neH yIchu'; latlhDaq Qob law' lo'."
+
+#. The red button of that window: the certificate isn't checked.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any.yes"
+msgid "Don't Check"
+msgstr "'olQo'"
+
+#. The green button of that window: the box stays unticked.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any.keep"
+msgid "Keep Checking"
+msgstr "'oltaH"
+
 #. An email destination: label of the box for the mail account's username.
 # Machine translated.
 #, fuzzy
@@ -19767,6 +19809,48 @@ msgctxt "srv.cmp.restore.bad"
 msgid "Can't restore this backup: {why}"
 msgstr "velqa'vam cherqa'laHbe': {why}"
 
+#. The start of a Pushraker errors notification, before a colon and the reason: a destination's name, or "an address" (srv.cmp.left_out.address).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.left_out"
+msgid "Nothing is sent to {destination}"
+msgstr "{destination}Daq pagh ngeHlu'"
+
+#. In place of a destination's name: an address in Moonraker's settings file, by the setting it is in. Follows "Nothing is sent to".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.left_out.address"
+msgid "the address of {option} in moonraker.conf"
+msgstr "moonraker.confDaq {option} SoQ"
+
+#. Why nothing is sent to an address; after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.left_out.wrong"
+msgid "the address isn't one that can be used"
+msgstr "SoQvam lo'laHbe'lu'"
+
+#. Why nothing is sent to an address; after a colon. {kind}: how the address starts, such as slack://.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.left_out.kind"
+msgid "Pushraker doesn't send to this kind of address ({kind}...)"
+msgstr "SoQ Segh {kind}... ngeHbe' Pushraker"
+
+#. Why nothing is sent to a destination; after a colon. "Other (Apprise address)" was a type of destination in one version.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.left_out.other"
+msgid "Pushraker no longer has the type \"Other (Apprise address)\". Add a destination of another type"
+msgstr "\"Other (Apprise address)\" Segh ghajbe'choH Pushraker. latlh Segh yIchel"
+
+#. At the top of the settings page. "Other (Apprise address)" was a type of destination in one version.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.left_out.page"
+msgid "Nothing is sent to {destinations}: Pushraker no longer has the type \"Other (Apprise address)\". Add a destination of another type."
+msgstr "{destinations}Daq pagh ngeHlu': \"Other (Apprise address)\" Segh ghajbe'choH Pushraker. latlh Segh yIchel."
+
 #. The start of a Pushraker errors notification, before a colon and what was done: a settings file (its name) was damaged, for example by a power cut.
 # Machine translated.
 #, fuzzy
@@ -28922,8 +29006,8 @@ msgstr "broker chaw' voqbe' De'wI'vam"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.why.mail_certificate"
-msgid "this computer doesn't trust the mail server's certificate (self-made, expired or another server's)"
-msgstr "QIn jan chaw' voqbe' De'wI'vam (nIteb chenmoHlu'pu', qanqu', pagh latlh jan 'oH)"
+msgid "the mail server's certificate isn't trusted. If the server is your own, tick \"Don't check the server's certificate\" at this destination"
+msgstr "QIn jan chaw' voqlaHbe'lu'. janlIj 'oHchugh, naDev \"jabbI'ID jan chaw' yI'olQo'\" yIwIv"
 
 #. In red, when an MQTT destination's address is wrong.
 # Machine translated.

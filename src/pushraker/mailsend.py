@@ -25,6 +25,7 @@ import mimetypes
 import os
 import re
 import smtplib
+import socket
 import ssl
 from email.header import Header
 from email.mime.application import MIMEApplication
@@ -36,7 +37,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import requests.certs
 
-from . import addresses, arrived, email_html, sending, services
+from . import addresses, arrived, email_html, sending, services, within
 
 log = logging.getLogger(sending.LOG)
 # To connect and log in, and then for a message: a server that looks one
@@ -47,7 +48,9 @@ MAIL_TIMEOUT = 60.
 # (component.RX_REFUSED leaves the same out for the others: 408, 425, 429)
 BUSY = (421, 450, 451)
 # The server of a mail provider whose domain was entered in place of it,
-# as it always could be
+# as it always could be. This list is from Apprise's
+# (plugins/email/templates.py), Copyright (c) Chris Caron, BSD-2-Clause:
+# LICENSES-THIRD-PARTY.txt
 _FASTMAIL = (
     "123mail.org 150mail.com 150ml.com 16mail.com 2-mail.com 4email.net "
     "50mail.com airpost.net allmail.net bestmail.us cluemail.com eml.cc "
@@ -88,6 +91,11 @@ SSL_FIRST = ("smtp.mail.yahoo.com", "smtp.yandex.ru", "smtp.fastmail.com",
              "smtp.sendgrid.net", "smtp.163.com", "smtp.comcast.net")
 
 
+# What a mail server says to one thing it was asked: a few lines
+ANSWER_LINES = 200
+ANSWER_BYTES = 64 * 1024
+
+
 class Account(NamedTuple):
     server: str
     port: int
@@ -108,6 +116,19 @@ def provider(host: str) -> str:
     if m and m.group(1) not in COUNTRIES:
         m = None
     return COUNTRIES[m.group(1)] if m else PROVIDERS.get(host, "")
+
+
+def _address(text: str) -> str:
+    """An email address; also one on this network, printer@localhost or
+    root@192.168.1.3 (the settings page takes none of those)."""
+    text = addresses.seen(text)
+    good = addresses.email(text)
+    local, at, name = text.rpartition("@")
+    if good or not re.fullmatch(r"[\w.+-]{1,64}", local, re.A) or (
+            "." in name and not re.fullmatch(r"[\d.]+", name)):
+        return good
+    name = addresses.host(name)
+    return f"{local}@{name}" if name else ""
 
 
 def account(meta: Dict[str, Any]) -> Optional[Account]:
@@ -134,10 +155,13 @@ def account(meta: Dict[str, Any]) -> Optional[Account]:
                 and server in SSL_FIRST else "starttls"
     m = re.fullmatch(r"\s*(.*?)\s*<([^<>]*)>\s*", q.get("from", ""))
     name, given = m.groups() if m else ("", q.get("from", ""))
-    sender = addresses.email(given or sender)
+    if not user and not given and host.startswith("localhost"):
+        given = "root@" + host
+    sender = _address(given or sender)
     # (each once, however often it is there)
-    to = list({x.lower(): x for x in addresses.sendable(
-        q.get("to") or meta["fullpath"].strip("/") or sender)}.values())
+    to = list({x.lower(): x for x in map(_address, addresses.emails(
+        q.get("to") or meta["fullpath"].strip("/") or sender).split(", "))
+        if x}.values())
     if not sender or not to:
         return None
     port = meta["port"] or {"starttls": 587, "ssl": 465, "none": 25}[security]
@@ -255,13 +279,61 @@ def _context(verify: bool) -> ssl.SSLContext:
     return context
 
 
+class _Few:
+    """A mail server's answers, only so much of each."""
+
+    def __init__(self, file: Any) -> None:
+        self._file, self.lines, self.size = file, 0, 0
+
+    def readline(self, most: int = -1) -> bytes:
+        line: bytes = self._file.readline(most)
+        self.lines, self.size = self.lines + 1, self.size + len(line)
+        if self.lines > ANSWER_LINES or self.size > ANSWER_BYTES:
+            raise OSError("the answer is too long")
+        return line
+
+    def close(self) -> None:
+        self._file.close()
+
+
+class _Watched:
+    """smtplib's SMTP, which reads whatever the server says for as long as
+    it says something: here each answer has a size and a time in all."""
+    sock: Any
+    file: Any
+
+    def getreply(self) -> Tuple[int, bytes]:
+        if self.sock is None:
+            raise smtplib.SMTPServerDisconnected("please run connect() first")
+        if self.file is None:
+            self.file = _Few(self.sock.makefile("rb"))
+        self.file.lines = self.file.size = 0
+        with within.Limit(self.sock.gettimeout() or MAIL_TIMEOUT) as limit:
+            limit.on(self.sock)
+            try:
+                said: Tuple[int, bytes] = \
+                    super().getreply()          # type: ignore[misc]
+            except (OSError, smtplib.SMTPException):
+                if not limit.late:
+                    raise
+            if limit.late:
+                self.close()        # type: ignore[attr-defined]
+                raise socket.timeout("timed out")
+        return said
+
+
+def _watched(base: Any) -> Any:
+    return type("Smtp", (_Watched, base), {})
+
+
 def _connect(a: Account) -> smtplib.SMTP:
     smtp: smtplib.SMTP
     if a.security == "ssl":
-        smtp = smtplib.SMTP_SSL(a.server, a.port, timeout=CONNECT_TIMEOUT,
-                                context=_context(a.verify))
+        smtp = _watched(smtplib.SMTP_SSL)(
+            a.server, a.port, timeout=CONNECT_TIMEOUT, context=_context(a.verify))
     else:
-        smtp = smtplib.SMTP(a.server, a.port, timeout=CONNECT_TIMEOUT)
+        smtp = _watched(smtplib.SMTP)(a.server, a.port,
+                                      timeout=CONNECT_TIMEOUT)
     try:
         if a.security == "starttls":
             smtp.starttls(context=_context(a.verify))

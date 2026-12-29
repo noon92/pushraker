@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""In a real browser (as tests/test_dest_off_page.py): email's "Don't check
+the server's certificate", which asks as soon as it is ticked.
+
+  python3 tests/test_certificate_page.py [--shots=folder]
+
+Needs Playwright and a Chrome or Chromium; skipped, and said so, without
+them."""
+
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
+import test_import_page as I  # noqa: E402
+
+P, Q = I.P, I.Q
+check, browser, opened, shot = I.check, I.browser, I.opened, I.shot
+BOX = "#nt-email-any"
+STORED = """async () => (await (await fetch('/server/pushraker/config')).json()
+    ).result.destinations.map(d => d.email_check_certificate)"""
+# (is the window open, its title, text, buttons; which has the focus)
+ASKS = """() => { const n = i => document.getElementById(i);
+    const y = n('pr-danger-yes'), k = n('pr-danger-no');
+    return {open: n('pr-danger').classList.contains('open'),
+        title: n('pr-danger-title').textContent,
+        text: n('pr-danger-text').textContent, yes: y.textContent,
+        off: y.disabled, red: y.classList.contains('btn-discard'),
+        keep: k.textContent, green: k.classList.contains('btn-keep'),
+        focus: document.activeElement === k,
+        fits: [y, k, n('pr-danger-text')].every(x => {
+            const r = x.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth && r.top >= 0
+                && r.bottom <= innerHeight; }),
+        wide: document.documentElement.scrollWidth - innerWidth}; }"""
+TEXT = ("For security, Pushraker checks that your mail server really is the "
+        "one it says it is. A self-hosted mail server often uses a self-made "
+        "certificate, which cannot be verified. Enable this only for "
+        "self-hosted mail servers; use elsewhere can severely compromise "
+        "security.")
+
+
+def open_mail(pg):
+    pg.evaluate("document.querySelector('[data-dest]').click()")
+    settle(pg, 500)
+
+
+def test_box(url, p, width, height):
+    print(f"Don't check the server's certificate, {width} wide")
+    b = browser(p)
+    try:
+        pg = opened(b, url)
+        pg.set_viewport_size({"width": width, "height": height})
+        settle(pg, 300)
+        if not pg.evaluate("!!document.querySelector('[data-dest]')"):
+            Q.add_dest(pg, "email", "Mail")
+            check("Gmail, the first in the list: no box",
+                  not pg.is_visible(BOX))
+            pg.select_option("#nt-email-preset", "other")
+            for f, x in (("host", "mail.home"), ("username", "me"),
+                         ("password", "pw"), ("from", "me@example.org")):
+                pg.fill("#nt-email-" + f, x)
+            pg.fill("#dp-table input[data-chan-of]", "a@x.example")
+            Q.save(pg)
+        open_mail(pg)
+        check("another server: the box, not ticked", pg.is_visible(BOX)
+              and not pg.is_checked(BOX)
+              and pg.evaluate(STORED) == ["true"], pg.evaluate(STORED))
+        tip = pg.get_attribute("#nt-email-any-wrap .pr-info", "data-info")
+        check("its ?", tip == "For self-hosted mail servers with a self-made "
+              "certificate.", tip)
+        pg.select_option("#nt-email-security", "none")
+        check("no encryption: no box", not pg.is_visible(BOX))
+        pg.select_option("#nt-email-security", "starttls")
+        pg.locator(BOX).scroll_into_view_if_needed()
+        shot(pg, f"certificate-box-{width}")
+        for how in ("Keep Checking", "Escape", "a click outside"):
+            pg.click(BOX)
+            got = pg.evaluate(ASKS)
+            if how == "Keep Checking":
+                shot(pg, f"certificate-asks-{width}")
+                check("ticked: asks at once, red behind the countdown, green "
+                      "with the focus", got["open"] and got["title"]
+                      == "⚠️ Don't check the server's certificate?"
+                      and got["text"] == TEXT and got["yes"]
+                      == "Don't Check (3)" and got["off"] and got["red"]
+                      and got["keep"] == how and got["green"]
+                      and got["focus"], got)
+                check("...all of it on the screen", got["fits"]
+                      and got["wide"] <= 0, got)
+                pg.click("#pr-danger-no")
+            elif how == "Escape":
+                pg.keyboard.press("Escape")
+            else:
+                pg.mouse.click(3, 3)
+            settle(pg, 200)
+            check(f"{how}: not ticked", not pg.evaluate(ASKS)["open"]
+                  and not pg.is_checked(BOX))
+        pg.click(BOX)
+        pg.wait_for_function("!document.getElementById('pr-danger-yes')"
+                             ".disabled", timeout=8000)
+        pg.click("#pr-danger-yes")
+        settle(pg, 200)
+        check("Don't Check: ticked", pg.is_checked(BOX))
+        Q.save(pg)
+        check("...and saved", pg.evaluate(STORED) == ["false"],
+              pg.evaluate(STORED))
+        pg.reload()
+        settle(pg, 2500)
+        open_mail(pg)
+        check("opened again: ticked, nothing asked, nothing unsaved",
+              pg.is_checked(BOX) and not pg.evaluate(ASKS)["open"]
+              and not pg.is_visible("#pr-unsaved"))
+        pg.click(BOX)
+        settle(pg, 200)
+        check("unticked: nothing asked", not pg.is_checked(BOX)
+              and not pg.evaluate(ASKS)["open"])
+        Q.save(pg)
+        check("...and saved", pg.evaluate(STORED) == ["true"],
+              pg.evaluate(STORED))
+    finally:
+        b.close()
+
+
+def main():
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("skipped: needs Playwright (pip install playwright)")
+        P.must_run()
+        return
+    srv = subprocess.Popen(
+        [sys.executable, os.path.join(HERE, "serve_page.py"),
+         str(P.free_port())], stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, text=True)
+    try:
+        url = srv.stdout.readline().strip()
+        if not url.startswith("http"):
+            print("FAIL  the test server didn't start")
+            sys.exit(1)
+        with sync_playwright() as p:
+            try:
+                browser(p).close()
+            except Exception as e:
+                print(f"skipped: no Chrome or Chromium ({e})")
+                P.must_run()
+                return
+            test_box(url, p, 1200, 900)
+            test_box(url, p, 375, 667)
+    finally:
+        srv.terminate()
+        srv.wait(10)
+
+
+if __name__ == "__main__":
+    main()
+    print(f"{P._passes} passed, {P._failures} failed")
+    sys.exit(1 if P._failures else 0)

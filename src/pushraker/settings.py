@@ -827,7 +827,10 @@ DEST_PUSH_FIELDS = ("server", "topic", "auth", "username", "pushover_user",
 DEST_SERVICE_FIELDS = ("service_server", "service_user", "service_channel",
                        "service_mention")
 DEST_PUSH_FIELDS += DEST_SERVICE_FIELDS
-DEST_EMAIL_FIELDS = ("email_host", "email_security", "email_username",
+# (email_check_certificate: "true", or "false" for a mail server of one's
+# own whose certificate can't be checked)
+DEST_EMAIL_FIELDS = ("email_host", "email_security",
+                     "email_check_certificate", "email_username",
                      "email_from", "email_to")
 DEST_STRING_FIELDS = DEST_PUSH_FIELDS + DEST_EMAIL_FIELDS
 # In pushraker.secrets, never in pushraker.conf or a backup
@@ -904,7 +907,8 @@ SETTINGS_FORMAT = 3
 FACTS = ("enabled", "name", "timezone", "browser_timezone", "printer_url",
          "live_camera", "remote_host")
 # A destination's settings that have a default (the rest are its own facts)
-DEST_FOLLOW = ("auth", "email_port", "email_security")
+DEST_FOLLOW = ("auth", "email_port", "email_security",
+               "email_check_certificate")
 
 # Do not disturb, one list for the whole of Pushraker, kept with the
 # destinations ([pushraker do_not_disturb] in their file). A line each:
@@ -1596,6 +1600,7 @@ DEST_DEFAULTS: Dict[str, Any] = {
     "email_host": "",
     "email_port": 587,
     "email_security": "starttls",
+    "email_check_certificate": "true",
     "email_username": "",
     "email_password": "",
     "email_password_for": "",   # the SMTP server and account it's for
@@ -2536,6 +2541,22 @@ def _dest_sections(cfg: Any) -> Dict[str, str]:
     return out
 
 
+def other_destinations(cfg: Any) -> List[str]:
+    """The names of those of 0.5.0b3's type "Other (Apprise address)", which
+    nothing is sent to any more: they stay in the file."""
+    return [plain_name(cfg[name].get("name")) or _dest_id(name)
+            for name in cfg.sections() if name.startswith(DEST_SECTION)
+            and plain(cfg[name].get("type")).lower() == "apprise"
+            and truthy(plain(cfg[name].get("enabled", "true")))]
+
+
+def checks(text: Any) -> str:
+    """Whether the mail server's certificate is checked, "true" or "false".
+    It is, unless something plainly says that it isn't."""
+    return "false" if text is False or str(text).strip().lower() in (
+        "false", "no", "off", "0") else "true"
+
+
 def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
     """The [pushraker destination <id>] sections, in file order. One that
     can't be loaded (its type unknown) stays in the file: _save_files."""
@@ -2552,6 +2573,8 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
                 # (each is one line: a line break put into an address by
                 # hand would be another address, and its token be dropped)
                 d[key] = _string(sec, key).replace("\n", "")
+                if key == "email_check_certificate":
+                    d[key] = checks(d[key])
         # (from before the list for the whole of Pushraker: dnd_read)
         if plain(sec.get(DND_KEY, "")):
             d[DND_KEY] = plain(sec.get(DND_KEY))
@@ -2561,7 +2584,7 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
             pass
         if _format_of(sec) < 3:
             for key in DEST_FOLLOW:
-                if d[key] == old_defaults.DESTINATION[key]:
+                if d[key] == old_defaults.DESTINATION.get(key):
                     d[key] = DEST_DEFAULTS[key]
         out.append(d)
     return out
@@ -2762,6 +2785,14 @@ class _Files:
             self._worked = {self.settings_path: used[0],
                             self.secrets_path: used[1]}
         return used[0], used[1], there[0], there[1]
+
+    def others(self) -> List[str]:
+        """other_destinations, of the file that has the destinations."""
+        shared = getattr(self, "shared", None)
+        if shared is not None:
+            return shared.others()      # type: ignore[no-any-return]
+        return other_destinations(_parse_ini(_decode(
+            self._read()[0], "replace"))[0])
 
     def damage(self) -> Dict[str, bool]:
         """damaged, standalone the shared destinations' files too."""
@@ -4847,7 +4878,9 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         d["enabled"] = bool(item.get("enabled", True))
         for key in DEST_STRING_FIELDS:
             if key in item:
-                d[key] = tidy_field(dtype, key, item[key])
+                d[key] = checks(item[key]) if key == \
+                    "email_check_certificate" else \
+                    tidy_field(dtype, key, item[key])
                 if key in ("server", "gotify_server", "service_server") and \
                         addresses.has_login(d[key]):
                     # (never stored there: this file goes into backups)
@@ -6756,6 +6789,8 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
               "inline": "yes" if inline else "no"}
     if s["email_security"] != "none":
         params["mode"] = s["email_security"]
+        if checks(s.get("email_check_certificate")) == "false":
+            params["verify"] = "no"
     return (f"{scheme}://{userinfo}{s['email_host']}:{s['email_port']}"
             f"?{query(params)}")
 

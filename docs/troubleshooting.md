@@ -68,6 +68,12 @@ wrong user name or password: Gmail needs an app password, and Brevo
 needs an SMTP key. For the error `525` from Brevo, see
 [Email](destinations.md#email).
 
+**The mail server's certificate isn't trusted.** With a mail server that
+you run yourself, see
+[A mail server of your own](destinations.md#own-mail-server). With an email
+provider, check **SMTP server and port**: the certificate is for another
+server name, or somebody on the network is in between.
+
 **Telegram answers "press Start".** Open your bot in Telegram, send it
 any message, and try again.
 

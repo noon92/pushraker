@@ -48,6 +48,50 @@ def hook_url(*a):
         f":{k}={st.quote(v, safe='')}" for k, v in fields.items())
 
 
+def check_certificate_box():
+    """Email's "Don't check the server's certificate": off unless chosen, in
+    the file, a backup and the address; nowhere else."""
+    mail = dict(st.new_destination("email", "m"), enabled=True, name="Mail",
+                email_host="mail.home", email_from="a@x.example")
+    other = dict(mail, id="n", name="Other")
+    mail["email_check_certificate"] = "false"
+    with tempfile.TemporaryDirectory() as tmp:
+        store = st.Store(tmp, tmp, "U1")
+        s = st.validate(dict(enabled=True, destinations=[mail, other],
+                             dest_channels={"m": "b@x.example",
+                                            "n": "b@x.example"}),
+                        st.defaults("U1"))
+        store.save(s)
+        with open(store.settings_path, encoding="utf-8") as f:
+            text = f.read()
+        check("the certificate box: written when ticked, else a comment",
+              text.count("\nemail_check_certificate: false\n") == 1
+              and text.count("\n# email_check_certificate: true\n") == 1,
+              text)
+        got = st.Store(tmp, tmp, "U1").load()
+        urls = {v["dest_name"] if "dest_name" in v else i: st.email_url(v)
+                for i, v in enumerate(st.email_views(got))}
+        check("...in that destination's address only",
+              ["verify=no" in u for u in urls.values()] == [True, False],
+              urls)
+        view = st.email_views(got)[0]
+        check("...not without encryption", "verify" not in st.email_url(
+            dict(view, email_security="none")))
+        back = st.backup_settings(json.loads(json.dumps(
+            st.backup(got, "9", "x", ""))))
+        check("...in a backup", [
+            d["email_check_certificate"] for d in back["destinations"]]
+            == ["false", "true"], back["destinations"])
+        for typed, want in (("no", "false"), ("Off", "false"),
+                            ("yes", "true"), ("", "true"), ("x", "true")):
+            with open(store.settings_path, "w", encoding="utf-8") as f:
+                f.write(text.replace("email_check_certificate: false",
+                                     f"email_check_certificate: {typed}", 1))
+            d = st.Store(tmp, tmp, "U1").load()["destinations"][0]
+            check(f"...typed into the file, {typed!r}",
+                  d["email_check_certificate"] == want, d)
+
+
 def fresh():
     return st.defaults("U1")
 
@@ -1639,6 +1683,7 @@ def run_review2_tests():
           == [("d1", "Email"), ("d2", "NTFY"), (ids["d1"], "Email 2")]
           and ids["d5"] == "d2" and ids["d1"] not in ("d1", "d2")
           and new[1].get("server") == "https://n.example", (new, ids))
+    check_certificate_box()
     # 0.5.0b3's "Other (Apprise address)": the rest is restored without it
     old = {"id": "d3", "type": "apprise", "name": "Zulip"}
     new, ids = st.restore_destinations(
@@ -4117,6 +4162,8 @@ def run_review_25dec_tests():
 
         bad = []
         for key in st.DEST_STRING_FIELDS:
+            if key == "email_check_certificate":
+                continue        # (true or false is stored, whatever comes)
             kind = mail if key.startswith("email_") else push
             for text in ("a\n[pushraker]\nenabled: false", "a # b"):
                 got = refused({"destinations": [dict(

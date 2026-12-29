@@ -13,12 +13,15 @@ picture. The senders against stand-in servers on this computer. The minutes of t
 
 import asyncio
 import concurrent.futures
+import contextlib
 import json
 import logging
 import os
 import re
 import shutil
 import socket
+import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -376,7 +379,7 @@ async def test_telegram_two_messages():
             return (413, {"ok": False}) if path.lower().endswith(
                 "sendphoto") else (200, {"ok": True, "result": {}})
         c, got, sent = await telegram(refuse, long)
-        check(f"the picture refused: the text once, at once",
+        check("the picture refused: the text once, at once",
               sent is True and len(took(got)) == 1 and len(got) <= 3,
               (sent, [(x[0][-12:], x[1]) for x in got]))
 
@@ -452,49 +455,144 @@ async def test_too_large():
          pn.pushsend.FILE_MAX) = was
 
 
+class TlsMail(Mail):
+    """A mail server with a certificate it made itself: ssl from the start,
+    or once it is asked for (STARTTLS)."""
+
+    def __init__(self, at_once):
+        work = tempfile.mkdtemp(dir=tp.WORK)
+        key, cert = os.path.join(work, "k"), os.path.join(work, "c")
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+             "-days", "2", "-subj", "/CN=somewhere.example", "-keyout", key,
+             "-out", cert], capture_output=True, check=True)
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(cert, key)
+        self.at_once, self.logins, self.plain = at_once, [], []
+        super().__init__()
+
+    def one(self, k):
+        with contextlib.suppress(OSError, ValueError):
+            if self.at_once:
+                k = self.context.wrap_socket(k, server_side=True)
+            else:
+                k.sendall(b"220 x\r\n")
+                f = k.makefile("rb", 0)
+                while True:
+                    line = f.readline()
+                    if not line:
+                        return
+                    self.plain.append(line)
+                    if line[:8].upper() == b"STARTTLS":
+                        k.sendall(b"220 go\r\n")
+                        break
+                    k.sendall(b"250-x\r\n250 STARTTLS\r\n")
+                k = self.context.wrap_socket(k, server_side=True)
+            self.talk(k)
+
+    def talk(self, k):
+        f = k.makefile("rb")
+
+        def say(text):
+            k.sendall(text.encode() + b"\r\n")
+        if self.at_once:
+            say("220 x")
+        while True:
+            line = f.readline().decode()
+            word = line[:4].upper()
+            if not line:
+                return
+            if word == "EHLO":
+                say("250-x\r\n250 AUTH PLAIN")
+            elif word == "AUTH":
+                self.logins.append(line)
+                say("235 ok")
+            elif word == "DATA":
+                say("354 go")
+                text = b""
+                while not text.endswith(b"\r\n.\r\n"):
+                    text += f.readline()
+                self.got.append(("", time.monotonic(), text))
+                say("250 ok")
+            else:
+                say("221 x" if word == "QUIT" else "250 x")
+
+
 async def test_mail_certificate():
     print("A mail server with a certificate it made itself")
-    import ssl
-    import subprocess
-    work = tempfile.mkdtemp(dir=tp.WORK)
-    key, cert = os.path.join(work, "k"), os.path.join(work, "c")
-    made = subprocess.run(
-        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days",
-         "2", "-subj", "/CN=127.0.0.1", "-keyout", key, "-out", cert],
-        capture_output=True)
-    if made.returncode:
-        print("  (skipped: no openssl)")
-        return
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(cert, key)
-    s = socket.create_server(("127.0.0.1", 0))
+    for security in ("starttls", "ssl"):
+        for check_it in ("true", "false"):
+            what = f"{security}, " + ("checked" if check_it == "true"
+                                      else "not checked")
+            m = TlsMail(security == "ssl")
+            scaled(K)
+            _, c = mk(["complete"], {"Mail": Svc([], "email")})
+            s = dict(st.defaults("U1"), email_host="127.0.0.1",
+                     email_port=m.port, email_security=security,
+                     email_check_certificate=check_it,
+                     email_username="me", email_password="pw",
+                     email_from="a@example.org", email_to="b@example.org")
+            real(c, "Mail", "email", st.email_url(s))
+            c.errors = []
+            c._pushraker_error = lambda what, cause="", *a, **k: \
+                c.errors.append(cause)
+            sent = await c._send("complete", "U1 complete", "x", plain=True)
+            e = entry_of(c, "U1 complete")["sends"][0]
+            if check_it == "false":
+                check(f"{what}: sent, the login and the email encrypted",
+                      sent is True and len(m.got) == len(m.logins) == 1
+                      and all(x[:4].upper() in (b"EHLO", b"STAR")
+                              for x in m.plain), (e, m.plain))
+                continue
+            check(f"{what}: neither login nor email; the reason names the "
+                  "checkbox, not tried again and again", sent is False
+                  and not m.got and not m.logins
+                  and len(e["log"]) == 1 and "certificate isn't trusted"
+                  in e["cause"] and "Don't check the server's certificate"
+                  in e["cause"] and "Don't check" in " ".join(c.errors),
+                  (e, c.errors))
+            d = c.rows["complete"][1][0]
+            got = await c._test_out(
+                d.ap, "email", pn.SendLog.tag(d.ap), "Test",
+                "<!doctype html>x", None, [])
+            check("...by Send Test too", "Don't check the server's" in got[3],
+                  got)
 
-    def run():
-        while True:
+
+async def test_mail_endless():
+    print("A mail server that never stops talking")
+    from pushraker import mailsend
+    for name, line, pause in (
+            ("lines without end", b"250-hello\r\n" * 100, 0.),
+            ("a line now and then", b"220-hello\r\n", .05)):
+        s = socket.create_server(("127.0.0.1", 0))
+        sent = [0]
+
+        def run():
             k, _ = s.accept()
             try:
-                context.wrap_socket(k, server_side=True).close()
+                while sent[0] < 50 << 20:
+                    k.sendall(line)
+                    sent[0] += len(line)
+                    time.sleep(pause)
             except OSError:
-                k.close()
-    threading.Thread(target=run, daemon=True).start()
-    scaled(K)
-    _, c = mk(["complete"], {"Mail": Svc([], "email")})
-    real(c, "Mail", "email", "mailtos://me:pw@127.0.0.1:%d?mode=ssl&"
-         "from=a@x.example&to=b@x.example" % s.getsockname()[1])
-    c.errors = []
-    c._pushraker_error = lambda what, cause="", *a, **k: \
-        c.errors.append(cause)
-    sent = await c._send("complete", "U1 complete", "x", plain=True)
-    e = entry_of(c, "U1 complete")["sends"][0]
-    check("said in plain words, and not tried again and again",
-          sent is False and "doesn't trust the mail server's certificate"
-          in str(e) and len(e["log"]) == 1
-          and "certificate" in str(c.errors), (e, c.errors))
-    d = c.rows["complete"][1][0]
-    got = await c._test_out(d.ap, "email", pn.SendLog.tag(d.ap), "Test",
-                            "<!doctype html>x", None, [])
-    check("...by Send Test too", "doesn't trust the mail server's" in got[3],
-          got)
+                pass
+        threading.Thread(target=run, daemon=True).start()
+        ap = pn.sending.Services()
+        ap.add("mailto://127.0.0.1:%d?from=a@x.example&to=b@x.example"
+               % s.getsockname()[1])
+        was, mailsend.CONNECT_TIMEOUT = mailsend.CONNECT_TIMEOUT, 1.
+        t0 = time.monotonic()
+        try:
+            ok = await asyncio.wait_for(
+                ap.async_notify(title="t", body="b"), 20)
+        except asyncio.TimeoutError:
+            ok = "never ended"
+        finally:
+            mailsend.CONNECT_TIMEOUT = was
+        check(f"{name}: given up, little of it read", ok is False
+              and time.monotonic() - t0 < 5 and sent[0] < 10 << 20,
+              (ok, time.monotonic() - t0, sent))
 
 
 async def test_matrix_answer_lost():

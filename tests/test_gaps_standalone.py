@@ -251,6 +251,58 @@ async def test_selfupdate():
                   and len(pips) == 2 and restarts, (got, pips, restarts))
 
 
+async def test_other_destination():
+    """A destination of 0.5.0b3's type "Other": told once, through those
+    that are left, and on the page until it is saved; it stays in the file."""
+    from pushraker import component
+    async with standalone() as (_host, _client, p):
+        c = p.component
+        for _ in range(600):
+            if c._ready_applied:
+                break
+            await asyncio.sleep(.05)
+        sent = []
+
+        async def send(rid, title, body, **kw):
+            sent.append((rid, body))
+            return bool(took)
+        c._send = send
+        path = c.store.shared.settings_path
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n[pushraker destination d9]\ntype: apprise\n"
+                    "name: Zulip\n")
+        c.settings["enabled"] = True
+        component._LEFT_OUT_TOLD.clear()
+
+        async def look():
+            del sent[:]
+            c._left_out_look()
+            await asyncio.sleep(.3)
+            return [b for r, b in sent if r == component.ERROR_ROW]
+        took = []
+        first = await look()
+        took.append(1)
+        second, third = await look(), await look()
+        component._LEFT_OUT_TOLD.clear()        # (another start)
+        fourth = await look()
+        check("told until it arrived, then never again",
+              len(first) == len(second) == 1 and not third and not fourth
+              and "Zulip" in first[0] and "Other (Apprise address)"
+              in first[0], (first, second, third, fourth))
+        view = await c._view()
+        check("the page says it", "Zulip" in str(
+            view["meta"].get("stored_error")), view["meta"].get(
+                "stored_error"))
+        c._put(c._now())
+        view = await c._view()
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        check("...until it is saved; the file still has it",
+              "Zulip" not in str(view["meta"].get("stored_error"))
+              and "type: apprise" in text and "name: Zulip" in text,
+              (view["meta"].get("stored_error"), text))
+
+
 async def test_webhook_key_first():
     """An incoming webhook's key is looked at before what it sends"""
     from pushraker.standalone import host as hostmod
