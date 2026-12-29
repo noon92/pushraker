@@ -35,6 +35,7 @@ The full text of each license comes with them.
 
 | What | Where it is used | License |
 |---|---|---|
+| [Apprise ↗](https://github.com/caronc/apprise) | The list of mail providers' servers | [BSD-2-Clause](../LICENSES-THIRD-PARTY.txt) |
 | [CodeMirror ↗](https://codemirror.net) | The CodeMirror plugin, which colors the text in the notification editor | [MIT](../plugins/codemirror/LICENSE.txt) |
 | [FFmpeg ↗](https://ffmpeg.org) | The FFmpeg plugin, for cameras that only send video | [LGPL-3.0](../plugins/ffmpeg/LICENSES.txt) |
 | [ha-bambulab ↗](https://github.com/greghesp/ha-bambulab) | The list of Bambu Lab's error texts, in the Bambu Lab connector | [MIT](../harnesses/bambu/LICENSE-ha-bambulab.txt) |
