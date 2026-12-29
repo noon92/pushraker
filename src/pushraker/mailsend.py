@@ -472,6 +472,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         except ssl.SSLCertVerificationError as e:
             log.debug("email: %s", e)
             log.warning("email: %s", services.cause("mail_certificate"))
+            sending.UNTRUSTED.now(meta, True)
             return False
         except _Cant as e:
             log.warning("email: %s", services.cause(str(e)))
@@ -492,6 +493,8 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
                 smtp.quit()
             except (OSError, smtplib.SMTPException):
                 smtp.close()
+        if record.arrived:
+            sending.UNTRUSTED.now(meta, False)
     missing = [x for x in a.to if ("mail", x) not in done]
     if missing:
         log.warning("email: %d of %d not sent", len(missing), len(a.to))

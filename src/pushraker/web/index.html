@@ -1152,6 +1152,7 @@
     .bu-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
     .bu-name { border: 1px solid #5a5a5a; border-radius: 6px; background: #1b1b1b; padding: 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; height: 36px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; }
     .bu-box { display: flex; align-items: center; height: 36px; box-sizing: border-box; background: var(--item); border: 1px solid #555; border-radius: 6px; overflow: hidden; min-width: 0; }
+    #nt-email-any.nt-live-bad { outline: 2px solid var(--error); outline-offset: 1px; }
     .bu-box:has(input.nt-live-bad) { outline: 2px solid var(--error); }
     .bu-box input.nt-live-bad { outline: none; }
     .bu-box:focus-within, .bu-cname:focus-within { border-color: var(--accent); }
@@ -7208,9 +7209,10 @@ window.Restore = {
     let destBadLater = [];
     const PROBLEM_INPUT = { name: 'ds-name', auth: 'nt-auth', username: 'nt-username', telegram_chat: 'nt-tg-chat',
         discord_mention: 'nt-dc-mention', discord_user: 'nt-dc-user', pushover_device: 'nt-po-device',
-        email_security: 'nt-email-security' };
+        email_security: 'nt-email-security', email_check_certificate: 'nt-email-any' };
     // The box of a destination's setting
-    const destBox = (type, field) => el(field === 'secret' ? secretBox(type) : PROBLEM_INPUT[field] || (DEST_FIELDS_BAD.includes(field) && FIELD_INPUT[field]) || '');
+    // (a mail provider's has no checkbox: at its server then)
+    const destBox = (type, field) => el(field === 'email_check_certificate' && !emailAny() ? 'nt-email-host' : field === 'secret' ? secretBox(type) : PROBLEM_INPUT[field] || (DEST_FIELDS_BAD.includes(field) && FIELD_INPUT[field]) || '');
     function outlineProblem(pb, printer) {
         for (const p of (pb && (pb.problems || [pb])) || []) {
             if (!p.field) continue;
@@ -8680,7 +8682,8 @@ window.Restore = {
         ['ds-push', 'ds-webhook', 'ds-email'].forEach(id => Fields.clear(el(id)));
         if (!d) return;
         const done = new Set();
-        const mark = (box, text, still) => { if (box && !done.has(box)) { done.add(box); Fields.mark(box, text, { still }); } };
+        // (a checkbox: under its whole line, until it is ticked)
+        const mark = (box, text, still) => { if (box && !done.has(box)) { done.add(box); Fields.mark(box, text, box.type === 'checkbox' ? { still: () => !box.checked, at: box.closest('label') } : { still }); } };
         // (a server's address: the server's words, which have an example)
         const server = probs(d).find(p => p.field === 'service_server');
         destNeeds(d).filter(n => n.id !== 'nt-email-to').forEach(n => mark(el(n.id), n.id === SVC_BOX.service_server && server && d.type === (d._orig || {}).type ? server.message : n.text, () => curDest() === d && destNeeds(d).some(x => x.id === n.id)));
@@ -10607,6 +10610,7 @@ window.Restore = {
             d.problems = all;
             d.problem = all.length ? all[0].message : '';
             d.problem_field = all.length ? all[0].field : '';
+            d.problem_part = !!all.length && all.every(p => p.part);
         });
         if (uniKeep) {
             UNIVERSAL_ROWS.forEach(rid => {

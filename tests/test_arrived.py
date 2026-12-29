@@ -561,6 +561,84 @@ async def test_mail_certificate():
                   got)
 
 
+async def test_mail_untrusted_page():
+    print("A certificate that isn't trusted: the settings page says so")
+    tp.reset_world()
+    scaled(K)
+    work = tempfile.mkdtemp(prefix="untrusted_", dir=tp.WORK)
+    m = TlsMail(False)
+    kept = os.path.join(work, "mail-untrusted")
+
+    async def started():
+        """As after a restart: only what is in the files is known."""
+        pn.sending.UNTRUSTED.__init__()
+        c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+            name="U1", config_dir=work, data_dir=work)))
+        c._upgraded_path = os.path.join(work, "upgraded")
+        await c._reload("start")
+        return c
+
+    async def said(c):
+        d = (await c._view())["destinations"][0]
+        return (d.get("problem") or "", d.get("problem_field"),
+                bool(d.get("problem_part")), len(d.get("problems") or []))
+
+    async def send(c):
+        s = c.settings
+        ap = pn.sending.Services()
+        assert ap.add(st.email_url(st.view(s, s["destinations"][0])))
+        return await ap.async_notify(title="t", body="b")
+    c = await started()
+    await c._save({"enabled": True, "destinations": [dict(
+        st.new_destination("email", "m"), name="Mail", email_host="127.0.0.1",
+        email_port=m.port, email_username="me", email_password="pw",
+        email_from="a@example.org", email_to="b@example.org")]})
+    check("nothing sent yet: nothing said", await said(c) == (
+        "", None, False, 0) and not os.path.exists(kept), await said(c))
+    logins = len(m.plain)
+    ok = await send(c)
+    got = await said(c)
+    want = got[0].startswith("The mail server's certificate isn't trusted") \
+        and "Don't check the server's certificate" in got[0] \
+        and got[1:] == ("email_check_certificate", True, 1)
+    check("an email that fails for it: a problem at the checkbox, which it "
+          "names", not ok and want, (ok, got))
+    check("...not in what is stored, and the destination is still sent to",
+          not c.settings["destinations"][0].get("problem")
+          and st.dest_ready(c.settings, c.settings["destinations"][0]))
+    text = open(kept).read() if os.path.exists(kept) else ""
+    check("...neither account nor password in its file", text
+          and not any(x in text for x in ("127.0", "me", "pw", "example")),
+          text)
+    logins = len(m.plain)
+    c = await started()
+    check("started again: still said, without a connection",
+          await said(c) == got and len(m.plain) == logins, await said(c))
+
+    async def change(**k):
+        d = {x: v for x, v in c.settings["destinations"][0].items()
+             if not x.startswith("problem")}
+        await c._save({"destinations": [dict(d, **k)]})
+    await change(email_check_certificate="false")
+    check("the box ticked: no longer", (await said(c))[0] == "",
+          await said(c))
+    await change(email_check_certificate="true")
+    check("...and unticked: said again", await said(c) == got, await said(c))
+    # The server gets a certificate that is trusted
+    from pushraker import mailsend
+    with mock.patch.object(mailsend, "_context",
+                           lambda verify, real=mailsend._context: real(False)):
+        ok = await send(c)
+    check("an email arrives: no longer, nor after a restart", ok is True
+          and (await said(c))[0] == "" and not os.path.exists(kept)
+          and (await said(await started()))[0] == "", (ok, await said(c)))
+    with mock.patch.object(pn.sending.diskroom, "low", lambda *a: True):
+        ok = await send(c)
+        check("a disk that is almost full: said, not written", not ok
+              and await said(c) == got and not os.path.exists(kept))
+    pn.sending.UNTRUSTED.__init__()
+
+
 def every(kind):
     for one in kind.__subclasses__():
         yield one

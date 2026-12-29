@@ -29030,6 +29030,13 @@ msgctxt "srv.svc.why.mail_starttls"
 msgid "the mail server doesn't offer STARTTLS. Choose another encryption at this destination"
 msgstr "STARTTLS nobbe' jabbI'ID jan. latlh So'wI' yIwIv"
 
+#. An email destination: above the buttons after its name and a colon, and at the checkbox it names (dest.email.any).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.mail_untrusted"
+msgid "The mail server's certificate isn't trusted, so no email is sent. If the server is your own, tick \"Don't check the server's certificate\"."
+msgstr "jabbI'ID jan chaw' voqlaHbe'lu', vaj jabbI'ID ngeHbe'lu'. janlIj 'oHchugh, \"jabbI'ID jan chaw' yI'olQo'\" yIwIv."
+
 #. In red, when an MQTT destination's address is wrong.
 # Machine translated.
 #, fuzzy

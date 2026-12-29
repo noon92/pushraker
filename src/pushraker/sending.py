@@ -23,10 +23,13 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 import importlib
+import json
 import logging
 import os
 import re
+import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
@@ -34,7 +37,7 @@ from urllib.parse import unquote
 
 import requests
 
-from . import addresses, answers, lowprio, services
+from . import addresses, answers, diskroom, lowprio, services, wholefile
 
 LOG = "pushraker.send"
 NAME = "Pushraker"
@@ -103,6 +106,73 @@ def read(url: str) -> Optional[Dict[str, Any]]:
             "password": unquote(password), "host": host, "port": port,
             "netloc": netloc, "fullpath": unquote(m.group(3) or ""),
             "qsd": qsd}
+
+
+class _Untrusted:
+    """The email accounts whose server had a certificate that isn't trusted
+    when it was last sent to: the settings page says so, with the checkbox
+    that is the answer, also after a restart (where email is the only
+    destination, no notification can). Until an email arrives; an account
+    that is changed is another one."""
+    MOST = 20
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._path = ""
+        self._marks: List[str] = []
+
+    def at(self, path: str) -> None:
+        """The file they are kept in."""
+        with self._lock:
+            if path == self._path:
+                return
+            self._path, self._marks = path, []
+            try:
+                with open(path, encoding="utf-8") as f:
+                    self._marks = [x for x in json.load(f)
+                                   if isinstance(x, str)][-self.MOST:]
+            except (OSError, ValueError, TypeError):
+                pass
+
+    @staticmethod
+    def _mark(meta: Dict[str, Any]) -> str:
+        """(a hash, and never of the password)"""
+        q = meta["qsd"]
+        return hashlib.sha256(json.dumps([
+            meta["kind"], meta["user"], meta["host"].lower(), meta["port"],
+            q.get("mode", ""), q.get("from", ""), verified(meta)
+        ]).encode("utf-8", "replace")).hexdigest()[:16]
+
+    def has(self, url: str) -> bool:
+        meta = read(url)
+        return bool(meta) and self._mark(meta or {}) in self._marks
+
+    def now(self, meta: Dict[str, Any], bad: bool) -> None:
+        """After sending to one (in a thread)."""
+        mark = self._mark(meta)
+        with self._lock:
+            if (mark in self._marks) == bad:
+                return
+            self._marks = [x for x in self._marks if x != mark] + (
+                [mark] if bad else [])
+            del self._marks[:-self.MOST]
+            try:
+                if not self._path:
+                    pass
+                elif not self._marks:
+                    os.unlink(self._path)
+                elif not diskroom.low():
+                    os.makedirs(os.path.dirname(self._path), exist_ok=True)
+                    wholefile.put_here(self._path,
+                                       json.dumps(self._marks).encode())
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                logging.info("[pushraker] %s: %s", self._path,
+                             type(e).__name__)
+
+
+UNTRUSTED = _Untrusted()
 
 
 def server(meta: Dict[str, Any], secure: bool) -> str:

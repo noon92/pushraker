@@ -12,6 +12,7 @@ Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
 
 import os
+import re
 import subprocess
 import sys
 
@@ -128,6 +129,77 @@ def test_box(url, p, width, height):
         b.close()
 
 
+# (as the page above the buttons, and the box's own text)
+SAID = """() => { const b = document.getElementById('pr-dest-bad'),
+    a = b.querySelector('a'), i = document.getElementById('nt-email-any'),
+    m = document.getElementById(i.getAttribute('aria-describedby') || '-'),
+    r = m && m.getBoundingClientRect(),
+    w = document.getElementById('nt-email-any-wrap').getBoundingClientRect();
+    return {above: getComputedStyle(b).display === 'none' ? ''
+        : b.textContent, link: a ? a.textContent : '',
+        text: m ? m.textContent : '', red: getComputedStyle(i).outlineStyle,
+        under: !!r && r.top >= w.bottom - 1 && r.height > 0,
+        focus: document.activeElement === i,
+        seen: w.top >= 0 && w.bottom <= innerHeight,
+        wide: document.documentElement.scrollWidth - innerWidth}; }"""
+
+
+def test_untrusted(url, p, width, height):
+    """The settings as the server sends them after an email that failed for
+    the certificate (test_arrived.py: that it does)."""
+    print(f"The certificate wasn't trusted, {width} wide")
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "src"))
+    from pushraker import settings as st
+
+    def answer(route):
+        if route.request.method != "GET":
+            return route.continue_()
+        r = route.fetch()
+        got = r.json()
+        s = dict(st.defaults("U1"), enabled=True, destinations=[
+            dict(st.new_destination("email", d["id"]), **{
+                k: v for k, v in d.items() if k.startswith("email_")
+                or k in ("name", "enabled")})
+            for d in got["result"]["destinations"]])
+        st.mail_untrusted(s, got["result"]["destinations"], lambda _url: True)
+        route.fulfill(response=r, json=got)
+    b = browser(p)
+    try:
+        pg = b.new_page(viewport={"width": width, "height": height})
+        pg.route(re.compile(r"/server/pushraker/config(\?|$)"), answer)
+        pg.goto(url)
+        settle(pg, 2500)
+        got = pg.evaluate(SAID)
+        text = "The mail server's certificate isn't trusted"
+        check("above the buttons: the destination and why, as a link",
+              got["above"].startswith("Mail: " + text)
+              and "Don't check the server's certificate" in got["link"]
+              and "disabled" not in got["above"], got)
+        shot(pg, f"certificate-untrusted-{width}")
+        pg.click("#pr-dest-bad a")
+        settle(pg, 500)
+        got = pg.evaluate(SAID)
+        shot(pg, f"certificate-untrusted-box-{width}")
+        check("the link: to the checkbox, outlined, with why under it",
+              got["focus"] and got["seen"] and got["under"]
+              and got["red"] == "solid" and got["text"].startswith(text)
+              and got["wide"] <= 0, got)
+        pg.click(BOX)
+        pg.click("#pr-danger-no")
+        settle(pg, 200)
+        check("Keep Checking: still said", pg.evaluate(SAID)["text"] != "")
+        pg.click(BOX)
+        pg.wait_for_function("!document.getElementById('pr-danger-yes')"
+                             ".disabled", timeout=8000)
+        pg.click("#pr-danger-yes")
+        settle(pg, 200)
+        got = pg.evaluate(SAID)
+        check("ticked: no longer at the box", got["text"] == ""
+              and got["red"] != "solid", got)
+    finally:
+        b.close()
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -153,6 +225,8 @@ def main():
                 return
             test_box(url, p, 1200, 900)
             test_box(url, p, 375, 667)
+            test_untrusted(url, p, 1200, 900)
+            test_untrusted(url, p, 375, 667)
     finally:
         srv.terminate()
         srv.wait(10)

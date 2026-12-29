@@ -6065,6 +6065,26 @@ def email_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [v for v in dest_views(s, "email") if email_configured(v)]
 
 
+def mail_untrusted(s: Dict[str, Any], shown: List[Dict[str, Any]],
+                   bad: Callable[[str], bool]) -> None:
+    """For the page: each email destination whose server's certificate
+    wasn't trusted at the last email (bad) says so at its checkbox. It is
+    sent to all the same: the certificate can be put right on the server."""
+    stored = {d.get("id"): d for d in s.get("destinations") or []
+              if d.get("type") == "email" and d.get("enabled")
+              and d.get("email_host")}
+    for i, d in enumerate(shown):
+        own = stored.get(d.get("id"))
+        if own and bad(email_url(view(dict(s, enabled=True), own))):
+            # (not in what is stored)
+            d = shown[i] = dict(d, problems=list(d.get("problems") or []))
+            only = not d.get("problem") or bool(d.get("problem_part"))
+            _also(d, i18n.t("srv.set.mail_untrusted"),
+                  "email_check_certificate", part=True)
+            if only:
+                d["problem_part"] = True
+
+
 def webhook_views(s: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [v for v in dest_views(s, "webhook") if webhook_configured(v)]
 

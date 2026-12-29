@@ -2850,13 +2850,13 @@ class PushNotifications:
 
     # ---- what nothing is sent to any more: told once ----
 
-    def _left_out_path(self) -> str:
+    def _left_out_path(self, name: str = "left-out") -> str:
         """(standalone: one for every printer, as the destinations are)"""
         shared = getattr(self.store, "shared", None) \
             if self.store is not None else None
         return os.path.join(os.path.dirname(shared.settings_path)
                             if shared is not None else
-                            os.path.dirname(self._upgraded_path), "left-out")
+                            os.path.dirname(self._upgraded_path), name)
 
     def _left_out_add(self, ident: str, name: str, why: str) -> None:
         """ident: which it is (kept as a hash: a token can be in it)."""
@@ -3775,6 +3775,7 @@ class PushNotifications:
                        else "srv.cmp.damaged.lost"), key="damaged")
         self._damage_said = damage
         self._left_out_look()
+        sending.UNTRUSTED.at(self._left_out_path("mail-untrusted"))
         said = "; ".join(
             f"{f['field']} can't be {f['was']!r} ({f['why']}): using "
             f"{f['now']!r}" for f in fixes)
@@ -4434,6 +4435,8 @@ class PushNotifications:
         assert self.store is not None
         out = cfgmod.public_view(self.settings, self.env, self._busy(),
                                  __version__)
+        cfgmod.mail_untrusted(self.settings or {}, out["destinations"],
+                              sending.UNTRUSTED.has)
         # Each maintenance reminder's count, and whether a notification's
         # button can open them
         out["meta"]["maintenance"] = self._maint_view()
