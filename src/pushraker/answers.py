@@ -27,7 +27,7 @@ import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Iterator, Sequence
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
@@ -91,7 +91,10 @@ def limited(stay: bool = False) -> Iterator[None]:
 def _wrap() -> None:
     with _lock:
         real = HTTPAdapter.send
-        if getattr(real, "pushraker", None) is _here:
+        # (not "pushraker", an earlier version's own mark: put back in the
+        # same process, it would take this wrap for its own, and its
+        # answers would have no limit)
+        if getattr(real, "pushraker_thread", None) is _here:
             return
         # (an earlier version's, whose place this one took in the same
         # process (start.py): it no longer hears which thread is sending)
@@ -111,7 +114,7 @@ def _wrap() -> None:
             say_wait(answer.status_code, answer.headers.get("Retry-After"))
             _cut(answer)
             return answer
-        send.pushraker = _here      # type: ignore[attr-defined]
+        send.pushraker_thread = _here   # type: ignore[attr-defined]
         HTTPAdapter.send = send     # type: ignore[method-assign]
         begin = _own(HTTPConnection.getresponse)
 
@@ -144,14 +147,14 @@ def _own(method: Any) -> Any:
 
 
 def _elsewhere(request: Any, answer: Any) -> bool:
-    """Sent on to another host with Gotify's token: it is in a header of its
-    own, which requests would take along (a login it takes off itself)."""
+    """Sent on to another server, or without encryption, with Gotify's
+    token: it is in a header of its own, which requests would take along (a
+    login it takes off itself)."""
     to = answer.headers.get("Location")
     if not to or "X-Gotify-Key" not in request.headers:
         return False
     try:
-        return urlsplit(urljoin(request.url, to)).hostname != \
-            urlsplit(request.url).hostname
+        return not within.same_server(request.url, urljoin(request.url, to))
     except ValueError:
         return True
 

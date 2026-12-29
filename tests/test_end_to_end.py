@@ -198,11 +198,12 @@ async def test_sent_on(p):
                           for _m, h, b in there.got[n:]), there.got[n:])
             lost = [m for m, h, b in there.got if m == "GET"
                     and "Gotify" in str(h)]
-            check(f"{code}: " + ("the message goes along, and it is sent"
+            # (another port is another server: not with Gotify's key)
+            check(f"{code}: " + ("ntfy's message goes along, and it is sent"
                   if arrives else "nothing arrives at ntfy and Gotify, and "
                   "it isn't said to be sent; no token goes along"),
                   got.get("N") is arrives
-                  and got.get("G") is arrives and not lost,
+                  and got.get("G") is False and not lost,
                   (got, [m for m, _h, _b in there.got]))
     finally:
         comp.SEND_LATER_FOR = was
