@@ -6,8 +6,8 @@
 # component. Kiln OS loads it from the plugin's moonraker/components; on
 # Zmod the installer links it into Moonraker's components. It puts the
 # plugin's python/ (pushraker and the pure-Python packages it needs) at the
-# END of sys.path, so what Moonraker's own Python already has (Apprise,
-# Pillow, Jinja2) wins, and hands over to the package.
+# END of sys.path, so what Moonraker's own Python already has (Pillow,
+# Jinja2) wins, and hands over to the package.
 import os
 import sys
 

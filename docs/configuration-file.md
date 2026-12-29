@@ -232,7 +232,7 @@ complete_limit: 5
 # token or password is in pushraker.secrets, as <id>.secret,
 # <id>.email_password or <id>.webhook_url)
 [pushraker destination push]
-type: ntfy                   # discord_dm, discord, email, homeassistant, ntfy, telegram, webhook, bark, gotify, matrix, mqtt, pushover, signal, slack, apprise
+type: ntfy                   # discord_dm, discord, email, homeassistant, ntfy, telegram, webhook, bark, gotify, matrix, mqtt, pushover, signal, slack
 name: ntfy
 enabled: true
 server: https://ntfy.example.com

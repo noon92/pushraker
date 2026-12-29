@@ -216,7 +216,7 @@ sec printer;     get http://127.0.0.1:7125/printer/info
 sec objects;     get http://127.0.0.1:7125/printer/objects/list
 sec webcams;     get http://127.0.0.1:7125/server/webcams/list
 sec python;      for p in $(mpids); do pyof $p; done | sort -u | while read -r p; do echo "$p: $($p -V 2>&1)"; $p -c "
-for m in ('apprise','jinja2','requests','PIL','tornado'):
+for m in ('jinja2','requests','PIL','tornado'):
     try:
         x=__import__(m); print(m, getattr(x,'__version__','?'))
     except Exception as e: print(m, 'MISSING', e)"; done
@@ -371,12 +371,11 @@ What `compat.py` covers on old Moonraker:
 | Package | Needed | If missing or older |
 |---|---|---|
 | Python | ≥ 3.7 | not supported |
-| apprise | ≥ 1.2 | install.py refuses and names it; never add or upgrade it yourself |
-| Jinja2 | ≥ 3.0 | same |
+| Jinja2 | ≥ 3.0 | install.py refuses and names it; never add or upgrade it yourself |
 | requests | any | same |
 | Pillow | optional, ≥ 8.2 | without: no spool pictures or preview images |
 
-Apprise 1.2.x works, with two quirks Pushraker handles (§8). Verify with `check_deps.py` on the printer's own Python (§6.1).
+Every service has a sender of Pushraker's own (`sending.py` and the files it names), so nothing else is needed to send. Verify with `check_deps.py` on the printer's own Python (§6.1).
 
 ### 4.3 Camera
 
@@ -757,7 +756,7 @@ scp -r src/pushraker tests/check_deps.py <user>@<printer>:/tmp/prk/
 ssh <user>@<printer> '<moonraker python> /tmp/prk/check_deps.py /tmp/prk; rm -rf /tmp/prk'
 ```
 
-It builds every service's request through the installed Apprise with the network replaced by recorders (nothing leaves the printer), and asserts, per service:
+It builds every service's request with the network replaced by recorders (nothing leaves the printer), and asserts, per service:
 - the request was built;
 - **it carries what the server needs** (auth header or credentials, topic or chat, …);
 - priority high and a picture attached where the service supports them;
@@ -807,7 +806,7 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 
 What it detects and does:
 - finds the running Moonraker from `/proc` (several: `--pid <pid>`): its Python, components folder (flat or packaged), `moonraker.conf`, data path, restart method;
-- checks Python ≥ 3.7, `job_state`, apprise ≥ 1.2, Jinja2 ≥ 3.0, requests; refuses and names what's missing; never adds, upgrades or removes a package;
+- checks Python ≥ 3.7, `job_state`, Jinja2 ≥ 3.0, requests; refuses and names what's missing; never adds, upgrades or removes a package;
 - gets the wheel from PyPI (sha256-checked) or `--wheel <file>`; unpacks into `pushraker-install/lib` next to the data folder, atomically;
 - has the package write the component file and `[pushraker]` (`moonraker.conf` backed up as `moonraker.conf.bak-pushraker`);
 - restarts Moonraker (never while printing), waits for Pushraker to load, **rolls back** if it doesn't, prints the page URL.
@@ -835,9 +834,6 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| a Discord-webhook URL "not supported" on an old printer | Apprise 1.2 custom schema names must be 2–9 characters | Pushraker's schemas are `discordwh://`, `discorddm://`, `pntfy://` |
-| ntfy 401/403 with a token that works elsewhere | Apprise 1.2's ntfy has no access-token support | `ntfy.py` sends ntfy itself when the installed Apprise can't take a token |
-| a send fails and the log only says "(failed)" | Apprise logs the reason at its own level | Pushraker captures Apprise's messages per service and shows the reason on the console |
 | ETAs or log times an hour off | the printer's clock or zone differs from the user's | the page's **Time zone** setting; convert vendor log times when reporting |
 | "Unknown" slicer, no render or estimate | old Moonraker's metadata doesn't parse the Orca family | `gmeta.py`/`thumbs.py` read the file (already on) |
 | a restored backup's links open the old printer | UI link restored from another model | restore keeps this printer's UI link and camera when the backup's "from" model differs |
@@ -869,7 +865,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | Topic | Found | Done |
 |---|---|---|
 | Moonraker | 1.0.5-era flat layout in the firmware (`/usr/share/moonraker`), data in `/mnt/UDISK/printer_data`, procd init script | `compat.py`; install.py edits the firmware's `moonraker.conf` (backed up), code in `/mnt/UDISK/pushraker-install` |
-| Python | 3.9, apprise 1.2.0, Pillow 8.2, no pip, no curl | the ntfy sender; `urllib` everywhere |
+| Python | 3.9, Pillow 8.2, no pip, no curl | `urllib` everywhere but in the senders |
 | Harness | objects `box`, `filament_rack` | `harnesses/creality/` |
 | Layers | `virtual_sdcard.layer`/`layer_count` (counted at layer markers); `layer_count` 0 for Orca files | generic `adjust_status`; total from the file (`gmeta`) |
 | Camera | USB UVC camera encoding H.264; `cam_app` sends every frame to up to 6 clients of `/var/run/h264_uds`; live page on `:8000` (WebRTC) | `snapshot()` reads one keyframe from the socket (≤ 2.5 s), decodes with the firmware's ffmpeg; fallback: Creality's `capture`, with its timelapse file restored unless that would cut Creality's own frame; stream `":8000/"` for Live Camera |

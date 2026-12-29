@@ -16,8 +16,8 @@ What it does:
     its components folder (flat or packaged layout), moonraker.conf, the
     data path, how it is restarted;
   * checks what pushraker needs: Python 3.7+, Moonraker's job_state
-    component, apprise >= 1.2, Jinja2 >= 3.0, requests (it never adds,
-    upgrades or removes a package of Moonraker's Python);
+    component, Jinja2 >= 3.0, requests (it never adds, upgrades or
+    removes a package of Moonraker's Python);
   * downloads the pushraker wheel from PyPI (checked against the sha256
     PyPI gives) and unpacks it into <data path>/../pushraker-install/lib,
     outside
@@ -68,7 +68,7 @@ MARKER = ".pushraker-install.json"
 # Where an install folder is looked for when Moonraker isn't running
 SEARCH = ("/mnt/UDISK", "/usr/data", "~", "/home/*", "/root")
 MIN_PYTHON = (3, 7)
-NEEDS = (("apprise", (1, 2)), ("jinja2", (3, 0)), ("requests", None))
+NEEDS = (("jinja2", (3, 0)), ("requests", None))
 OPTIONAL = (("PIL", "Pillow", (8, 2)),)
 HEALTHY_WAIT = 60.
 # A version that can't be imported is refused before anything changes: how
@@ -544,7 +544,7 @@ def python_run(python, code, env=None):
 PROBE = r"""
 import json, sys, importlib
 out = {"python": list(sys.version_info[:3])}
-for name in ("apprise", "jinja2", "requests", "PIL", "pushraker"):
+for name in ("jinja2", "requests", "PIL", "pushraker"):
     try:
         mod = importlib.import_module(name)
         out[name] = {"version": str(getattr(mod, "__version__", "?")),

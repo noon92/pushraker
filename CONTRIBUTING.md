@@ -64,7 +64,7 @@ what failed. While working:
 - `python3 tests/run.py restarts bambu`: these files. Each is still a
   script of its own too (`python3 tests/test_restarts.py`).
 
-They need apprise and Pillow; those of the settings page also need
+They need requests and Pillow; those of the settings page also need
 Playwright, and say so when it isn't there. New behaviour comes with a test.
 Wait for what is to happen, not for a fixed time (`tests/pages.py` for a
 page, `tests/parts.py` for the rest), and use no fixed port: other tests run

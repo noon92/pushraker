@@ -40,12 +40,10 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 
-# Apprise's requirements, plus requests'. Pillow and Jinja2 (pushraker's
-# other two) come with Kiln's, Zmod's and the T1's Moonraker Python: they
-# aren't pure Python, so they can't come from here anyway.
-PURE = ["apprise", "requests", "urllib3", "certifi", "idna",
-        "charset_normalizer", "click", "markdown", "requests_oauthlib",
-        "oauthlib"]
+# requests and what it needs. Pillow and Jinja2 (pushraker's other two) come
+# with Kiln's, Zmod's and the T1's Moonraker Python: they aren't pure
+# Python, so they can't come from here anyway.
+PURE = ["requests", "urllib3", "certifi", "idna", "charset_normalizer"]
 
 # (source under install/plugin/, path in the plugin); executables keep +x
 FILES = [
@@ -81,11 +79,11 @@ BUNDLED = ["moonraker", "flashforge", "flsun_t1"]
 DEFAULT_ORIGIN = "https://github.com/noon92/pushraker-install-plugins.git"
 
 
-def pip(*args: str, env=None) -> None:
+def pip(*args: str) -> None:
     cmd = [sys.executable, "-m", "pip", "--disable-pip-version-check",
            "-q", *args]
     print("+", " ".join(cmd[3:]))
-    subprocess.run(cmd, check=True, env=env)
+    subprocess.run(cmd, check=True)
 
 
 def clean(tree: str) -> None:
@@ -126,10 +124,6 @@ def build(out: str, wheel: str = "", source: str = "", deps: bool = True,
         pip("install", "--target", py, "--no-deps", "--only-binary=:all:",
             "--platform", "any", "--implementation", "py",
             "--python-version", "3.9", *PURE)
-        # PyYAML (Apprise) has no pure wheel: built from source, C off
-        env = dict(os.environ, PYYAML_FORCE_LIBYAML="0")
-        pip("install", "--target", py, "--no-deps", "--no-binary", "pyyaml",
-            "pyyaml", env=env)
     bundle(py)
     clean(py)
     version = version or version_of(py)
