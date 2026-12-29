@@ -329,7 +329,7 @@ def run_install_tests():
     # The floor, worded exactly
     m = {"python": "/x/python"}
     hi = {"python": [3, 9, 12], "jinja2": {"version": "3.1.2"},
-          "requests": {"version": "2.32.3"},
+          "certifi": None,
           "PIL": {"version": "8.2.0"}}
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -337,17 +337,24 @@ def run_install_tests():
     check("the Hi's packages pass, no warning", problems == []
           and not out.getvalue(), (problems, out.getvalue()))
     old = dict(hi, python=[3, 6, 9], jinja2={"version": "2.11.0"},
-               requests=None, PIL=None)
+               PIL=None)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         problems = inst.check_python(m, old)
     text = "\n".join(problems)
     check("refusals say exactly what is missing",
           "Python 3.6.9" in text and "jinja2 2.11.0" in text
-          and "3.0 or newer" in text and "no 'requests' package" in text
-          and len(problems) == 3, problems)
+          and "3.0 or newer" in text
+          and len(problems) == 2, problems)
     check("no Pillow: a warning, not a refusal",
           "Pillow" in out.getvalue())
+    for has, said in ((True, False), (False, True)):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            problems = inst.check_python(m, dict(hi, certificates=has))
+        check(f"a list of certificates: {has}", not problems and (
+            "no list of certificates" in out.getvalue()) is said,
+              (problems, out.getvalue()))
 
     # The wheel
     meta = {"urls": [

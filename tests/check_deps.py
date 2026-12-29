@@ -3,9 +3,9 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Whether pushraker works with the requests, Pillow and Jinja2 of the
+"""Whether pushraker works with the Pillow and Jinja2 of the
 Python it runs with: every service's request is built as for a real send,
-but requests and smtplib are replaced by recorders, so nothing
+but web.py and smtplib are replaced by recorders, so nothing
 leaves the machine. Run it with the Python Moonraker runs with, e.g. on a
 printer with old packages:
 
@@ -29,8 +29,9 @@ else:
 
 import jinja2  # noqa: E402
 import PIL  # noqa: E402
-import requests  # noqa: E402
 import smtplib  # noqa: E402
+
+from pushraker import web  # noqa: E402
 
 failures = 0
 
@@ -45,7 +46,7 @@ def check(name, ok, detail=""):
 
 print(f"python {sys.version.split()[0]}, "
       f"Pillow {PIL.__version__}, Jinja2 {jinja2.__version__}, "
-      f"requests {requests.__version__}")
+      "certificates: " + (web.certificates() or "this computer's own"))
 
 # ---- recorders instead of the network --------------------------------------
 
@@ -61,7 +62,7 @@ class FakeResponse:
     def __init__(self, url):
         self.url = url
         # Telegram wants ok/result; Discord a message or channel id
-        self.content = json.dumps({"ok": True, "result": {"message_id": 1},
+        self.content = json.dumps({"ok": True, "result": {"message_id": 1}, "status": 1,
                                    "id": "1"}).encode()
         self.text = self.content.decode()
 
@@ -103,11 +104,9 @@ def fake_request(method):
 
 
 for m in ("get", "post", "put", "patch", "delete"):
-    setattr(requests, m, fake_request(m))
-requests.request = lambda method, url, *a, **kw: fake_request(method)(
+    setattr(web, m, fake_request(m))
+web.request = lambda method, url, *a, **kw: fake_request(method)(
     url, *a, **kw)
-requests.Session.request = lambda self, method, url, *a, **kw: \
-    fake_request(method)(url, *a, **kw)
 
 
 class FakeSMTP:

@@ -343,8 +343,7 @@ changes a package of Moonraker's Python.
 
 - **Moonraker** from November 2021 or newer.
 - **Python** 3.7 or newer (3.9 or newer to install with pip or as the
-  FLSUN T1's plugin), with the Python packages Jinja2 3.0 or newer and
-  requests.
+  FLSUN T1's plugin), with the Python package Jinja2 3.0 or newer.
 - **Pillow** 8.2 or newer, a Python package for pictures. Pushraker uses it
   to draw the spool pictures and to prepare model previews.
 

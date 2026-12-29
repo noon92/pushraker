@@ -14,9 +14,9 @@ packages when Pushraker is installed, unless the printer already has them.
 
 | Library | What Pushraker uses it for | License |
 |---|---|---|
+| [certifi ↗](https://github.com/certifi/python-certifi) | Checking that a web service is the one it says it is: Mozilla's list of certificate authorities | MPL-2.0 |
 | [Jinja2 ↗](https://github.com/pallets/jinja) | The text of notifications | BSD-3-Clause |
 | [Pillow ↗](https://github.com/python-pillow/Pillow) | Pictures | MIT-CMU |
-| [Requests ↗](https://github.com/psf/requests) | Sending notifications and reaching web services | Apache-2.0 |
 | [Tornado ↗](https://github.com/tornadoweb/tornado) (standalone only) | The settings page and connections to printers | Apache-2.0 |
 
 ## Installed with some printers

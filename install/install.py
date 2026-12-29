@@ -16,7 +16,7 @@ What it does:
     its components folder (flat or packaged layout), moonraker.conf, the
     data path, how it is restarted;
   * checks what pushraker needs: Python 3.7+, Moonraker's job_state
-    component, Jinja2 >= 3.0, requests (it never adds, upgrades or
+    component, Jinja2 >= 3.0 (it never adds, upgrades or
     removes a package of Moonraker's Python);
   * downloads the pushraker wheel from PyPI (checked against the sha256
     PyPI gives) and unpacks it into <data path>/../pushraker-install/lib,
@@ -68,7 +68,7 @@ MARKER = ".pushraker-install.json"
 # Where an install folder is looked for when Moonraker isn't running
 SEARCH = ("/mnt/UDISK", "/usr/data", "~", "/home/*", "/root")
 MIN_PYTHON = (3, 7)
-NEEDS = (("jinja2", (3, 0)), ("requests", None))
+NEEDS = (("jinja2", (3, 0)),)
 OPTIONAL = (("PIL", "Pillow", (8, 2)),)
 HEALTHY_WAIT = 60.
 # A version that can't be imported is refused before anything changes: how
@@ -544,13 +544,21 @@ def python_run(python, code, env=None):
 PROBE = r"""
 import json, sys, importlib
 out = {"python": list(sys.version_info[:3])}
-for name in ("jinja2", "requests", "PIL", "pushraker"):
+for name in ("jinja2", "certifi", "PIL", "pushraker"):
     try:
         mod = importlib.import_module(name)
         out[name] = {"version": str(getattr(mod, "__version__", "?")),
                      "file": getattr(mod, "__file__", "") or ""}
     except Exception as e:
         out[name] = None
+try:
+    import ssl
+    c = ssl.create_default_context()
+    out["certificates"] = bool(out["certifi"] or c.cert_store_stats()["x509"]
+        or [x for x in (ssl.get_default_verify_paths().capath or "",)
+            if x and __import__("os").listdir(x)])
+except Exception:
+    out["certificates"] = bool(out["certifi"])
 print(json.dumps(out))
 """
 
@@ -583,6 +591,10 @@ def check_python(m, probe):
                 f"Moonraker's Python has {name} {got['version']}; "
                 f"Pushraker needs {'.'.join(map(str, least))} or newer. "
                 f"install.py doesn't upgrade it.")
+    if probe.get("certificates") is False:
+        warn("This printer has no list of certificates, neither its own nor "
+             "Python's certifi: nothing can be sent to an address with "
+             "https://, which most services have.")
     for name, label, least in OPTIONAL:
         got = probe.get(name)
         if got is None:
