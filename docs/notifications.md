@@ -771,8 +771,7 @@ not disturb** lets only faults and errors through.
 - **Long messages:** a notification about spools or filament that is too
   long for the destination is split into several messages. A toolhead's
   lines are never split across two messages. Any other text that is too
-  long for a push service is cut, and ends with "…". A destination of the
-  type **Other** gets a long text in several messages instead.
+  long for a push service is cut, and ends with "…".
 - **A picture that a service refuses** never holds the text up. Slack,
   Matrix, Signal and Home Assistant then get the text at once, and
   **History** shows no picture for that destination.
@@ -877,12 +876,15 @@ meant for looking into a notification that arrived late or not at all.
   gets the notification, for example because the mail server doesn't know
   the address, **History** says who and why, and **Pushraker errors** says
   that the notification didn't reach everyone.
+- **A server that takes a notification but never answers** may have
+  delivered it already. Pushraker sends it three times at most, so that you
+  don't get many copies.
 - **A server that says when to try again** (the answers 429, 408, 425
   and those that begin with 5, with a `Retry-After` header) is given that
   long before the next attempt, but no longer than Pushraker keeps trying.
 - **A wrong password or token** (the server answers 401 or 403, an
   email login is refused, Pushover answers 400, or a Discord webhook was
-  deleted) isn't retried, because trying again can't
+  deleted), or a mail server's certificate that isn't trusted, isn't retried, because trying again can't
   succeed. Pushraker reports it at once with **Pushraker errors**.
 - **No internet.** When a service on the internet can't be reached,
   Pushraker checks whether there is an internet connection at all, by

@@ -211,6 +211,8 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"bind_dn|base_dn|ldap_host|allowed_users|notify_groups|"
                  r"service_channel)")
 _WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
+# "email", but nothing private: how it is sent (support needs them)
+_EMAIL_OPEN = ("email_port", "email_security", "email_check_certificate")
 # ...and the ones whose value is a secret whatever it looks like
 _STRONGSET = frozenset((
     "pass", "password", "passwd", "passphrase", "passcode", "pw", "pwd",
@@ -238,6 +240,8 @@ def _kind(name: str) -> str:
     millions of times: remembered.)"""
     # ("accessToken", "clientSecret": as access_token, client_secret)
     name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name.strip("_.-"))
+    if name.endswith(_EMAIL_OPEN):
+        return ""
     parts = [p.rstrip("0123456789") or p
              for p in re.split(r"[_.-]", name.lower())]
     if not all(parts) or parts[-1] == "pin":

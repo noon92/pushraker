@@ -855,6 +855,11 @@ def run_scrub_tests():
         "variable_wifi_password": "'Quoted-Secret-77'"}})
     check("a macro's password without the quotes it is written in",
           "Quoted-Secret-77" in got, got)
+    out = S.scrub_text("email_check_certificate: false\nemail_port: 465\n"
+                       "email_security: ssl\nemail_from: me@x.example\n")
+    check("how email is sent stays in, who sends it doesn't",
+          "certificate: false" in out and "465" in out
+          and "security: ssl" in out and "me@x" not in out, out)
     own = S._OWN_VERSION
     out = S.scrub_text('{"pushraker": "%s+arch1", "host": "192.0.2.9"}'
                        % own)

@@ -32,7 +32,14 @@ PAGE = "/server/pushraker/page"
 # What the b2 process does: loaded, its files replaced, asked for the page
 B2 = """
 import asyncio, os, shutil, sys
+from unittest import mock
 sys.path.insert(0, sys.argv[1])
+try:
+    import apprise
+except ImportError:     # (it needed it; this version doesn't bring it)
+    for m in ("apprise", "apprise.common", "apprise.plugins",
+              "apprise.plugins.base", "apprise.logger"):
+        sys.modules[m] = mock.MagicMock()
 from pushraker import component as c
 shutil.copy(sys.argv[2], os.path.join(os.path.dirname(c.__file__), "web",
                                       "index.html"))

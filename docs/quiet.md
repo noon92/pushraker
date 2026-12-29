@@ -66,8 +66,8 @@ For both:
     High and Max both become normal priority. On Telegram, a
     notification with a sound arrives without one. On Discord, a
     notification with a mention arrives without the mention, and one
-    with a sound arrives silently. Email, webhooks, Signal
-    and **Other** have no priority and aren't changed.
+    with a sound arrives silently. Email, webhooks and
+    Signal have no priority and aren't changed.
   - **Only faults and errors** sends only the notifications that report
     a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
     loss recovery**, **Driver running hot**, **Disk almost full**,

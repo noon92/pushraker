@@ -90,6 +90,21 @@ def check_certificate_box():
             d = st.Store(tmp, tmp, "U1").load()["destinations"][0]
             check(f"...typed into the file, {typed!r}",
                   d["email_check_certificate"] == want, d)
+        # Gmail and Brevo: the page has no box for them, so it's never off
+        for host in ("smtp.gmail.com", "SMTP-Relay.Brevo.com"):
+            gmail = dict(mail, email_host=host)
+            d = st.validate(dict(enabled=True, destinations=[gmail]),
+                            st.defaults("U1"))["destinations"][0]
+            with open(store.settings_path, "w", encoding="utf-8") as f:
+                f.write(text.replace("email_host: mail.home",
+                                     f"email_host: {host}"))
+            by_hand = st.Store(tmp, tmp, "U1").load()["destinations"][0]
+            check(f"...always checked for {host}",
+                  d["email_check_certificate"] == "true"
+                  and by_hand["email_check_certificate"] == "true"
+                  and "verify" not in st.email_url(dict(
+                      view, email_host=host,
+                      email_check_certificate="false")), (d, by_hand))
 
 
 def fresh():

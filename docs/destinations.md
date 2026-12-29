@@ -260,6 +260,19 @@ under
 [Authorised IPs ↗](https://app.brevo.com/security/authorised_ips) in
 Brevo, or turn the blocking off on the same page.
 
+<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<sub>The Not enough filament notification, by email</sub>
+
+Pushraker groups emails into conversations, so that your inbox stays
+readable:
+
+- Each print job has its own conversation. It holds every email about
+  that print, from **Print started** to **Print complete** or **Print
+  cancelled**, and **Bed cooled**.
+- Each printer has one general conversation for everything else,
+  including Pushraker's own notifications and filament dryer
+  notifications, even when they are sent during a print.
+
 <a id="own-mail-server"></a>
 
 ### A mail server of your own
@@ -284,19 +297,6 @@ box is there when **Email provider** is **Other (SMTP)** and the encryption
 isn't **None**. The connection is still encrypted. Only tick the box for a
 server of your own that you trust: somebody on the network in between could
 pretend to be your server, and read your password and your emails.
-
-<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
-<sub>The Not enough filament notification, by email</sub>
-
-Pushraker groups emails into conversations, so that your inbox stays
-readable:
-
-- Each print job has its own conversation. It holds every email about
-  that print, from **Print started** to **Print complete** or **Print
-  cancelled**, and **Bed cooled**.
-- Each printer has one general conversation for everything else,
-  including Pushraker's own notifications and filament dryer
-  notifications, even when they are sent during a print.
 
 ## Gotify
 
@@ -894,7 +894,7 @@ To send one printer's notifications to another place than the others':
 - **ntfy, Telegram, email and the other types with a channel:** enter the
   other topic, chat or address in that printer's **Channel**, in the
   **Destinations** table on its **General** tab.
-- **Bark, Discord server channels, Gotify, Pushover, webhooks and Other**
+- **Bark, Discord server channels, Gotify, Pushover and webhooks**
   have no channel. Add a second destination, for example with another
   Discord webhook. In the table on its tab, press the button beside each
   of the other printers until it says **None**. On the first destination's

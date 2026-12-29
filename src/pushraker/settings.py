@@ -2557,6 +2557,13 @@ def checks(text: Any) -> str:
         "false", "no", "off", "0") else "true"
 
 
+def checks_for(host: Any, text: Any) -> str:
+    """...of this mail server: Gmail's and Brevo's always is. The page has
+    no checkbox for them, so it couldn't show that it's off."""
+    return "true" if str(host).strip().lower() in {
+        p["host"] for p in EMAIL_PRESETS.values()} else checks(text)
+
+
 def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
     """The [pushraker destination <id>] sections, in file order. One that
     can't be loaded (its type unknown) stays in the file: _save_files."""
@@ -2573,8 +2580,8 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
                 # (each is one line: a line break put into an address by
                 # hand would be another address, and its token be dropped)
                 d[key] = _string(sec, key).replace("\n", "")
-                if key == "email_check_certificate":
-                    d[key] = checks(d[key])
+        d["email_check_certificate"] = checks_for(
+            d["email_host"], d["email_check_certificate"])
         # (from before the list for the whole of Pushraker: dnd_read)
         if plain(sec.get(DND_KEY, "")):
             d[DND_KEY] = plain(sec.get(DND_KEY))
@@ -4896,6 +4903,8 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                 elif plain(d[key], key) != d[key]:
                     found.append(_dest_error(
                         d, i18n.t("srv.set.dest.hash"), key))
+        d["email_check_certificate"] = checks_for(
+            d["email_host"], d["email_check_certificate"])
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
@@ -6810,7 +6819,8 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
               "inline": "yes" if inline else "no"}
     if s["email_security"] != "none":
         params["mode"] = s["email_security"]
-        if checks(s.get("email_check_certificate")) == "false":
+        if checks_for(s["email_host"],
+                      s.get("email_check_certificate")) == "false":
             params["verify"] = "no"
     return (f"{scheme}://{userinfo}{s['email_host']}:{s['email_port']}"
             f"?{query(params)}")
