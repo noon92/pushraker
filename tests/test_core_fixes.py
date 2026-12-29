@@ -128,6 +128,38 @@ async def test_damaged_settings():
           in (await c._view())["meta"]["stored_error"], c.said)
 
 
+async def test_damaged_destinations():
+    print("Standalone: the destinations' file damaged, with no copy of it")
+    for what, data in (("empty", b""), ("only zeros", b"\0" * 300),
+                       ("of something else", b"\x8f\x12\xffxx yy\nzz\n")):
+        tp.reset_world()
+        shared = tempfile.mkdtemp(prefix="shared_", dir=tp.WORK)
+        c = printer("A", shared)
+        await c._reload("start")
+        await c._save({"enabled": True, "destinations": [dict(
+            st.new_destination("ntfy", "d"), name="Phone", topic="t",
+            server="https://ntfy.example.com", auth="token",
+            secret="tk_one")]})
+        with open(os.path.join(shared, "destinations.conf"), "wb") as f:
+            f.write(data)
+        paths = c.store.settings_path, c.store.secrets_path
+        c = printer("A", shared)
+        c.store.settings_path, c.store.secrets_path = paths
+        said = []
+        c._pushraker_error = lambda what, cause="", **k: said.append(what)
+        await c._reload("start")
+        meta = (await c._view())["meta"]
+        check(f"{what}: the page says that, not only that there are no "
+              "destinations", "destinations.conf was damaged"
+              in str(meta["stored_error"]) and meta["sending"] == "nothing"
+              and said == ["destinations.conf damaged"], (meta["stored_error"],
+                                                          said))
+    shared = tempfile.mkdtemp(prefix="shared_", dir=tp.WORK)
+    c = printer("A", shared)
+    await c._reload("start")
+    check("none yet: nothing is damaged", not c.store.damage())
+
+
 async def test_plugin_link():
     print("A plugin's link, on a printer whose settings were read earlier")
     tp.reset_world()

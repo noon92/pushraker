@@ -2747,9 +2747,10 @@ class _Files:
         if b"\0" in raw and raw[:2] not in (b"\xff\xfe", b"\xfe\xff"):
             return True
         text = _decode(raw, "replace").strip()
-        if not text:
-            # Empty: Pushraker never writes that. With nothing beside it
-            # there is nothing to lose: a new install
+        if not re.search(r"(?m)^\s*[#;\[]|[=:]", text):
+            # Empty, or nothing in it is a setting: Pushraker never writes
+            # that. With nothing beside it there is nothing to lose: a new
+            # install
             return bool(self._worked.get(path) or self._bytes(path + LAST)
                         or self._bytes(self.secrets_path
                                        if path == self.settings_path

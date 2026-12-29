@@ -4520,14 +4520,16 @@ class PushNotifications:
                     "message": why, "alone": True, "told": True}
                 out["meta"]["sending"] = "repaired"
         damage = self.store.damage()
-        if damage and not out["meta"].get("stored_error"):
+        # (that there are no destinations is then for this: said instead)
+        if damage and (not out["meta"].get("stored_error") or not (
+                self.settings or {}).get("destinations")):
             why = i18n.t("srv.cmp.damaged.page.last"
                          if all(damage.values())
                          else "srv.cmp.damaged.page.lost",
                          file=", ".join(damage))
             out["meta"]["stored_error"] = why
             out["meta"]["stored_problem"] = {"message": why, "alone": True}
-            out["meta"]["sending"] = "repaired"
+            out["meta"]["sending"] = "repaired" if self.rows else "nothing"
         return out
 
     def _no_web_page(self) -> bool:
