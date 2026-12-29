@@ -28,9 +28,11 @@ dependencies = [
 
 [project.optional-dependencies]
 # pushraker off the printer: python -m pushraker standalone
-# (Tornado: the web server and every connection to a printer. 6.5.8 limits
-# what a stranger can have it work on; the newest for Python 3.9 is 6.5.10)
-standalone = ["tornado>=6.5.8"]
+# (Tornado: the web server and every connection to a printer. No upper limit:
+# a new install, an update and the Docker image take the newest. 6.6 needs
+# Python 3.11. host.TORNADO says the same)
+standalone = ["tornado>=6.6.2; python_version >= '3.11'",
+              "tornado>=6.5.10; python_version < '3.11'"]
 
 [project.urls]
 Homepage = "https://github.com/noon92/pushraker"

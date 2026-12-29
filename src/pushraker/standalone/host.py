@@ -40,6 +40,7 @@ import urllib.parse
 import secrets
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -115,6 +116,8 @@ def connector(name: str = CONNECTOR) -> Any:
 log = logging.getLogger(__name__)
 
 PORT = 4665
+# The oldest Tornado standalone is made for (pyproject.toml)
+TORNADO = (6, 6, 2) if sys.version_info >= (3, 11) else (6, 5, 10)
 CONFIG = "standalone.json"     # Pushraker's own record (printers, password)
 # The settings a person edits by hand: the same name as on a printer
 HAND_CONF = "pushraker.conf"
@@ -5166,11 +5169,26 @@ def forget_password(data_dir: str) -> str:
     return "The password was removed. Start Pushraker again."
 
 
+def old_tornado() -> str:
+    """What to say of a Tornado older than TORNADO ("" when it isn't):
+    installed by hand, as pip brings the right one."""
+    import tornado
+    if tuple(tornado.version_info[:3]) >= TORNADO:
+        return ""
+    return (f"Tornado {tornado.version} is older than Pushraker needs "
+            f"({'.'.join(map(str, TORNADO))}): some connections may fail or "
+            f"never end. To update it: {sys.executable} -m pip install "
+            "--upgrade tornado")
+
+
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
     # glibc keeping less freed memory (resources.lean_malloc)
     resources.lean_malloc()
     hostlog.setup(data_dir)
+    old = old_tornado()
+    if old:
+        log.warning("[pushraker] %s", old)
     host = Host(data_dir, port)
     try:
         host.save()

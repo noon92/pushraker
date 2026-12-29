@@ -866,6 +866,32 @@ async def test_socket_letters():
     srv.close()
 
 
+def test_requirement():
+    """pyproject.toml and what the start says of an older one."""
+    print("The oldest Tornado")
+    import re
+    from pushraker.standalone import host as hm
+    with open(os.path.join(HERE, "..", "pyproject.toml"),
+              encoding="utf-8") as f:
+        asked = re.findall(r'"tornado>=([\d.]+); python_version '
+                           r"(>=|<) '3\.11'\"", f.read())
+    check("the same in both places, with no upper limit", dict(
+        (b, a) for a, b in asked)[">=" if sys.version_info >= (3, 11)
+                                  else "<"] == ".".join(
+        map(str, hm.TORNADO)) and len(asked) == 2, (asked, hm.TORNADO))
+    was = tornado.version_info, tornado.version
+    try:
+        tornado.version_info, tornado.version = (6, 4, 2, 0), "6.4.2"
+        said = hm.old_tornado()
+        check("an older one: one line that says which, and what to do",
+              "6.4.2" in said and "pip install" in said
+              and "\n" not in said, said)
+        tornado.version_info = hm.TORNADO + (0,)
+        check("one that is new enough: nothing", hm.old_tornado() == "")
+    finally:
+        tornado.version_info, tornado.version = was
+
+
 def test_earlier():
     print("Harnesses that still import aiohttp")
     code = r'''
