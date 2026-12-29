@@ -370,6 +370,47 @@ async def test_settings():
             == was)
 
 
+async def test_read_only():
+    """A disk that has become read-only: said plainly, no number, no path"""
+    with disk(DATA, 64):
+        tp.reset_world()
+        tp.printer_chosen()
+        os.makedirs(os.path.join(DATA, "config"), exist_ok=True)
+        server = tp.Server()
+        c = pn.PushNotifications(tp.Config(server, dict(name="U1")))
+        c.settings = c.store.load()
+        save = server.endpoints["/server/pushraker/config"]
+        await save(Request("POST", {"name": "Before"}))
+        subprocess.run(["mount", "-o", "remount,ro", DATA], check=True)
+        dr.forget()
+
+        async def tried():
+            try:
+                await save(Request("POST", {"name": "After"}))
+                return ""
+            except Exception as e:
+                return str(e)
+        said = await tried()
+        check("settings: read-only, and nothing was saved",
+              "is read-only: nothing was saved" in said
+              and "Errno" not in said and DATA not in said, said)
+        # (it can become so in the middle of a save)
+        real = dr.need_save
+        dr.need_save = lambda *_a: None
+        try:
+            said = await tried()
+        finally:
+            dr.need_save = real
+        check("...in the middle of one too", "the disk is read-only" in said
+              and "Nothing was saved" in said and "Errno" not in said
+              and DATA not in said, said)
+        check("...and the settings in use stay",
+              c.settings["name"] == "Before", c.settings["name"])
+        check("no permission: without its number and path", str(dr.why(
+            PermissionError(13, "Permission denied", "/a/b"))) ==
+            "Permission denied")
+
+
 async def test_what_waits():
     """Downloads, updates, diagnostics and macros wait for room"""
     with disk(DATA, 64):

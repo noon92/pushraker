@@ -63,11 +63,11 @@ class Space(NamedTuple):
 
 
 class Full(OSError):
-    """Not written: too little room on the disk. Its text is for the
-    user."""
+    """Not written: too little room on the disk (or it is read-only). Its
+    text is for the user."""
 
-    def __init__(self, said: str) -> None:
-        super().__init__(errno.ENOSPC, said)
+    def __init__(self, said: str, number: int = errno.ENOSPC) -> None:
+        super().__init__(number, said)
         self.said = said
 
     def __str__(self) -> str:
@@ -183,9 +183,19 @@ def need(folder: str = "") -> None:
 def need_save(folder: str = "") -> None:
     """Before settings are saved. Full: nothing was saved."""
     folder = folder or _home
+    if folder and _read_only(folder):
+        raise Full(i18n.t("srv.disk.not_saved_read_only"), errno.EROFS)
     sp = read(folder) if folder else None
     if sp is not None and sp.free < SAVE_ROOM:
         raise Full(i18n.t("srv.disk.not_saved"))
+
+
+def _read_only(folder: str) -> bool:
+    """A disk that only gives (an SD card that fails is made so)."""
+    try:
+        return bool(os.statvfs(_there(folder)).f_flag & os.ST_RDONLY)
+    except (OSError, AttributeError, ValueError):   # (Windows has none)
+        return False
 
 
 def full(e: BaseException) -> bool:
@@ -195,9 +205,18 @@ def full(e: BaseException) -> bool:
 
 
 def why(e: BaseException) -> Any:
-    """An error's words: a full disk's plainly."""
-    return i18n.t("srv.disk.full") if full(e) and not isinstance(e, Full) \
-        else e
+    """An error's words: a full or read-only disk's plainly, and none with
+    a number and the file's path in it."""
+    if isinstance(e, Full):
+        return e
+    if full(e):
+        return i18n.t("srv.disk.full")
+    if isinstance(e, OSError) and e.errno == errno.EROFS:
+        return i18n.t("srv.disk.read_only")
+    if type(e) in (OSError, PermissionError, FileNotFoundError,
+                   NotADirectoryError, IsADirectoryError) and e.errno:
+        return e.strerror or e      # type: ignore[attr-defined]
+    return e
 
 
 def size_text(n: float) -> str:

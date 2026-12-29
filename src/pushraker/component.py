@@ -2694,7 +2694,7 @@ class PushNotifications:
                 await lowprio.run(i18n.write_file, self._lang_dir, code)
             except OSError as e:
                 raise self.server.error(
-                    i18n.t("srv.cmp.language_unsaved", why=e.strerror or e),
+                    i18n.t("srv.cmp.language_unsaved", why=diskroom.why(e)),
                     500)
             i18n.set_language(code)
         return {"language": i18n.language()}
@@ -7366,7 +7366,8 @@ class PushNotifications:
                     raise self.server.error(str(e), 400)
                 except OSError as e:
                     raise self.server.error(
-                        i18n.t("srv.hist.keep_unsaved", why=e), 500)
+                        i18n.t("srv.hist.keep_unsaved",
+                               why=diskroom.why(e)), 500)
             else:
                 raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         args = web_request.get_args()

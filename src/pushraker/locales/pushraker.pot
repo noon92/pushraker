@@ -14109,9 +14109,19 @@ msgctxt "srv.disk.not_saved"
 msgid "The disk is full: nothing was saved. Delete some files, then save again."
 msgstr ""
 
+#. An error when settings are saved.
+msgctxt "srv.disk.not_saved_read_only"
+msgid "The disk is read-only: nothing was saved. A memory card or disk that is failing can become read-only."
+msgstr ""
+
 #. Why something couldn't be saved; in the middle of a sentence, after a colon.
 msgctxt "srv.disk.full"
 msgid "the disk is full"
+msgstr ""
+
+#. Why something couldn't be saved; in the middle of a sentence, after a colon.
+msgctxt "srv.disk.read_only"
+msgid "the disk is read-only: nothing can be written to it"
 msgstr ""
 
 #. In the notification Disk almost full: what fills the disk, before a size (Timelapses: 4.1 GB). Videos of finished prints.
