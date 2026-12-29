@@ -256,6 +256,11 @@ async def test_webhook_key_first():
     from pushraker.standalone import host as hostmod
     async with standalone() as (_host, client, p):
         path = f"/p/{p.id}/server/pushraker/hook"
+        # (once the settings were read: that replaces them)
+        for _ in range(600):
+            if p.component._ready_applied:
+                break
+            await asyncio.sleep(.05)
         p.component.settings["hooks"] = [{"name": "Obico", "key": "k" * 40}]
 
         async def announced(query, size):
