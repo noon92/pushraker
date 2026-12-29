@@ -17,11 +17,6 @@ import re
 from typing import Any, List, Optional
 from urllib.parse import SplitResult, urlsplit
 
-try:
-    import idna                 # (comes with requests)
-except ImportError:
-    idna = None  # type: ignore[assignment]
-
 # (an underscore isn't in the standard, and is in many a Docker name)
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
 # A path as it goes into an address
@@ -61,6 +56,7 @@ def host(name: Any) -> str:
         # (by today's rules, as browsers do. By Python's own, older ones
         # straße.example is strasse.example: somebody else's)
         try:
+            import idna         # (few have such a name)
             name = idna.encode(name, uts46=True).decode("ascii")
         except Exception:
             return ""

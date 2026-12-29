@@ -8453,7 +8453,7 @@ async def test_print_by_object():
 async def test_no_secrets_in_logs():
     print("No tokens in the log")
     import logging
-    import requests
+    from pushraker import web
     import pushraker.discord as dc
     token = "SECRET_webhook_token_0123456789abcdef"
 
@@ -8464,13 +8464,13 @@ async def test_no_secrets_in_logs():
             Capture.lines.append(record.getMessage())
     h = Capture()
     logging.getLogger("pushraker.send").addHandler(h)
-    real_post, real_get = requests.post, requests.get
+    real_post, real_get = web.post, web.get
 
     def boom(url, **_kw):
-        raise requests.ConnectionError(
+        raise web.ConnectionError(
             f"HTTPSConnectionPool(host='discord.com'): Max retries exceeded "
             f"with url: {url}")
-    requests.post = requests.get = boom
+    web.post = web.get = boom
     try:
         dc.send_webhook("text", "title", "info", None,
                         {"host": "1234567890", "fullpath": "/" + token,
@@ -8479,7 +8479,7 @@ async def test_no_secrets_in_logs():
                    {"user": token, "host": "555", "qsd": {}})
         _, why = dc.bot_info(token)
     finally:
-        requests.post, requests.get = real_post, real_get
+        web.post, web.get = real_post, real_get
         logging.getLogger("pushraker.send").removeHandler(h)
     logged = "\n".join(Capture.lines) + "\n" + why
     check("a failed Discord request is logged", "connection failed" in logged,

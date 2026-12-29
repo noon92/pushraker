@@ -39,9 +39,7 @@ import re
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
-import requests
-
-from . import answers, i18n, sending, services
+from . import answers, i18n, sending, services, web
 
 API = "https://discord.com/api/v10"
 USER_AGENT = ("DiscordBot (https://github.com/paxx12-snapmaker-u1/"
@@ -111,14 +109,14 @@ def _why(e: Exception) -> str:
     """A failed request, without its URL: requests puts the URL (which
     holds the webhook token) in the exception's text, so only the kind of
     failure is logged."""
-    if isinstance(e, requests.Timeout):
+    if isinstance(e, web.Timeout):
         return "timed out"
-    if isinstance(e, requests.ConnectionError):
+    if isinstance(e, web.ConnectionError):
         return "connection failed"
     return type(e).__name__
 
 
-def _error(r: requests.Response) -> Tuple[int, str]:
+def _error(r: web.Response) -> Tuple[int, str]:
     try:
         data = r.json()
         code = int(data.get("code") or 0)
@@ -131,13 +129,13 @@ def _error(r: requests.Response) -> Tuple[int, str]:
 
 
 def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
-          attach: Any) -> requests.Response:
+          attach: Any) -> web.Response:
     """Post a message, with the first attachment shown inside the embed
     (a picture) or under it (a file)."""
     path = sending.picture(attach)
     headers = dict(headers, **{"User-Agent": USER_AGENT})
     if not path:
-        return requests.post(url, headers=headers, json=payload,
+        return web.post(url, headers=headers, json=payload,
                              timeout=TIMEOUT)
     ext = os.path.splitext(path)[1].lower()
     if ext in (".json", ".txt"):
@@ -148,7 +146,7 @@ def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
         payload["embeds"][0]["image"] = {"url": f"attachment://{name}"}
     payload["attachments"] = [{"id": 0, "filename": name}]
     with open(path, "rb") as f:
-        return requests.post(
+        return web.post(
             url, headers=headers, timeout=TIMEOUT,
             data={"payload_json": json.dumps(payload)},
             files={"files[0]": (name, f, mime)})
@@ -336,7 +334,7 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
         r = _post(f"{API}/webhooks/{hook_id}/{token}?wait=true"
                   + (f"&thread_id={thread}" if thread else ""), {},
                   payload, attach)
-    except requests.RequestException as e:
+    except web.RequestException as e:
         log.warning("Discord: could not connect (%s)", _why(e))
         return False
     if r.status_code in (200, 204):
@@ -360,10 +358,10 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
 def bot_info(token: str) -> Tuple[Optional[Dict[str, Any]], str]:
     """The bot's application (id, owner), or (None, reason)."""
     try:
-        r = requests.get(f"{API}/applications/@me", timeout=TIMEOUT,
+        r = web.get(f"{API}/applications/@me", timeout=TIMEOUT,
                          headers={"Authorization": f"Bot {token}",
                                   "User-Agent": USER_AGENT})
-    except requests.RequestException as e:
+    except web.RequestException as e:
         return None, i18n.t("srv.set.discord.lost", why=_why(e))
     if r.status_code == 401:
         return None, i18n.t("srv.set.discord.refused")
@@ -390,11 +388,11 @@ def owner_id(app: Dict[str, Any]) -> str:
 def bot_servers(token: str) -> Optional[int]:
     """How many servers the bot is in (None if unknown)."""
     try:
-        r = requests.get(f"{API}/users/@me/guilds", timeout=TIMEOUT,
+        r = web.get(f"{API}/users/@me/guilds", timeout=TIMEOUT,
                          headers={"Authorization": f"Bot {token}",
                                   "User-Agent": USER_AGENT})
         return len(r.json()) if r.status_code == 200 else None
-    except (requests.RequestException, ValueError, TypeError):
+    except (web.RequestException, ValueError, TypeError):
         return None
 
 
@@ -412,7 +410,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
     try:
         channel = _dm_channels.get((token, user_id))
         if channel is None:
-            r = requests.post(f"{API}/users/@me/channels", timeout=TIMEOUT,
+            r = web.post(f"{API}/users/@me/channels", timeout=TIMEOUT,
                               headers=dict(auth, **{"User-Agent": USER_AGENT}),
                               json={"recipient_id": user_id})
             if r.status_code != 200:
@@ -434,7 +432,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
         r = _post(f"{API}/channels/{channel}/messages", auth,
                   _payload(body, title, notify_type, meta["qsd"]),
                   attach)
-    except (requests.RequestException, KeyError, ValueError) as e:
+    except (web.RequestException, KeyError, ValueError) as e:
         log.warning("Discord: could not send (%s)", _why(e))
         return False
     if r.status_code == 200:

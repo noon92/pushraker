@@ -597,7 +597,7 @@ class Answer:
 
 async def test_refusals():
     print("What each service answers when it refuses")
-    import requests
+    from pushraker import web
     _log, _server, c = world()
     calls, answer = [], [None]
 
@@ -611,9 +611,9 @@ async def test_refusals():
     image = os.path.join(tempfile.mkdtemp(prefix="plugfix_"), "p.jpg")
     with open(image, "wb") as f:
         f.write(b"\xff\xd8\xff\xe0" + b"0" * 64)
-    with mock.patch.object(requests, "post", fake), \
-            mock.patch.object(requests, "get", fake), \
-            mock.patch.object(requests, "request", fake), \
+    with mock.patch.object(web, "post", fake), \
+            mock.patch.object(web, "get", fake), \
+            mock.patch.object(web, "request", fake), \
             mock.patch.object(pn, "SEND_RETRY_DELAYS", (0, 0, 0, 0)):
         for ch, url, code, data, picture, tries, cause in (
                 ("discord", hook, 401, {"code": 50027}, None, 1,
@@ -704,13 +704,13 @@ class Server(threading.Thread):
 
 async def test_huge_answers():
     print("A destination that answers with 50 MB: only its start is read")
-    import requests
+    from pushraker import web
     big = Server(50 << 20)
     kept = []
-    real = requests.Session.send
+    real = web.request
 
-    def send(self, *a, **k):
-        r = real(self, *a, **k)
+    def send(*a, **k):
+        r = real(*a, **k)
         kept.append(len(r.content))
         return r
     # As the component makes them, from its settings' addresses
@@ -725,7 +725,7 @@ async def test_huge_answers():
         error="\n".join(f"none, {u}" for u in urls.values()))))
     dests = c.rows["error"][1]
     check("the four destinations are there", len(dests) == 4, dests)
-    with mock.patch.object(requests.Session, "send", send):
+    with mock.patch.object(web, "request", send):
         for name, dest in zip(urls, dests):
             kept.clear()
             await dest.ap.async_notify(title="t", body="b")
@@ -733,13 +733,6 @@ async def test_huge_answers():
             check(f"{name}: 64 kB kept, the rest never fetched",
                   kept == [65536] and big.sent < 20 << 20,
                   (kept, big.sent))
-        # Moonraker's own [notifier]: the same requests, in the same process
-        few = Server(1 << 20)
-        kept.clear()
-        await asyncio.get_running_loop().run_in_executor(
-            None, lambda: requests.post(f"http://127.0.0.1:{few.port}/hook"))
-        check("whoever else sends with requests gets its answers whole",
-              kept == [1 << 20], kept)
         # A short answer is as it was
         small = Server(20)
         kept.clear()
@@ -756,62 +749,16 @@ async def test_huge_answers():
     done(c)
 
 
-async def test_two_versions():
-    print("Two versions of Pushraker one after the other in one process")
-    import types
-    import requests
-    from requests.adapters import HTTPAdapter
-    from pushraker import answers
-    source = open(answers.__file__, encoding="utf-8").read()
-
-    def version(marks):
-        """answers.py as another version has it, loaded anew."""
-        m = types.ModuleType("pushraker.answers")
-        m.__package__, m.__file__ = "pushraker", answers.__file__
-        text = source
-        if marks == "old":
-            # (up to 0.5.0b4: its mark is "pushraker", and what has it is
-            # taken for its own)
-            text = source.replace(
-                'getattr(real, "pushraker_thread", None) is _here',
-                'getattr(real, "pushraker", False)').replace(
-                "send.pushraker_thread = _here", "send.pushraker = True"
-                ).replace("real = _own(real)", "pass").replace(
-                "begin = _own(HTTPConnection.getresponse)",
-                "begin = HTTPConnection.getresponse")
-            assert text != source
-        exec(compile(text, answers.__file__, "exec"), m.__dict__)
-        return m
-    big = Server(4 << 20)
-    was = HTTPAdapter.send
-
-    def kept(m):
-        with m.limited():
-            return len(requests.post(f"http://127.0.0.1:{big.port}/").content)
-    loop = asyncio.get_running_loop()
-    try:
-        for order in (("old", "new", "old", "new"), ("new", "old", "new")):
-            for n, which in enumerate(order):
-                got = await loop.run_in_executor(None, kept, version(which))
-                check(f"{' > '.join(order[:n + 1])}: 64 kB kept",
-                      got == 65536, got)
-    finally:
-        HTTPAdapter.send = was
-
-
 async def test_elsewhere():
     print("Gotify's key goes to its own server only, encrypted as it was")
     from pushraker import answers
-    import types
     for at, to, there in (
             ("https://g.example/message", "/x", False),
             ("http://g.example/message", "https://g.example/message", False),
             ("https://g.example/message", "http://g.example/message", True),
             ("https://g.example/message", "https://g.example:81/x", True),
             ("https://g.example/message", "https://h.example/x", True)):
-        got = answers._elsewhere(
-            types.SimpleNamespace(url=at, headers={"X-Gotify-Key": "k"}),
-            types.SimpleNamespace(headers={"Location": to}))
+        got = answers.stays(307, at, to, {"X-Gotify-Key": "k"})
         check(f"{at} to {to}: {'not ' if there else ''}followed",
               got is there, got)
 
@@ -877,7 +824,7 @@ async def run_async():
               test_dryer_gates,
               test_loose_cable,
               test_no_answer, test_preview_zone, test_refusals, test_huge_answers,
-              test_two_versions, test_elsewhere):
+              test_elsewhere):
         try:
             await t()
         except Exception as e:

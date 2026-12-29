@@ -370,6 +370,7 @@ def test_ending():
     with dribbler(BODY) as url:
         threading.Timer(.5, within.soon, (.5,)).start()
         got = quick("...", ask, url, most=5)
+        within.on_again()
         check("...over soon, not after its half minute",
               isinstance(got, within.TooLong), repr(got))
 
@@ -402,18 +403,18 @@ def test_files_and_tls_that_trickle():
 
 def test_destination_that_trickles():
     print("A destination whose answer trickles")
-    import requests
+    from pushraker import web
     was = answers.WITHIN
     answers.WITHIN = 1.
     try:
         with dribbler() as url, answers.limited():
-            got = quick("the send is over", lambda: requests.post(
+            got = quick("the send is over", lambda: web.post(
                 url, data=b"x", timeout=4), most=4)
             check("...as one that had no answer",
-                  isinstance(got, requests.exceptions.Timeout), repr(got))
+                  isinstance(got, web.Timeout), repr(got))
         with server(lambda h: b"fine") as url, answers.limited():
             check("one that answers: as ever",
-                  requests.post(url, data=b"x", timeout=4).text == "fine")
+                  web.post(url, data=b"x", timeout=4).text == "fine")
     finally:
         answers.WITHIN = was
 

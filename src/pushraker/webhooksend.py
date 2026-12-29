@@ -23,9 +23,7 @@ import os
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
-import requests
-
-from . import addresses, sending
+from . import addresses, sending, web
 from .webhook import SCHEMA, unpack
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
@@ -93,13 +91,13 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     where = f"{at.scheme}://{name}" + (f":{at.port}" if at.port else "") + (
         at.path or "/") + (f"?{at.query}" if at.query else "")
     try:
-        r = requests.request(
+        r = web.request(
             (meta["qsd"].get("method") or "POST").upper(), where,
             data=json.dumps(data), auth=auth, timeout=TIMEOUT,
             **sending.tls(meta),
             headers=dict(sending.AGENT, **dict(
                 {"Content-Type": "application/json"}, **headers)))
-    except (requests.RequestException, UnicodeError) as e:
+    except (web.RequestException, UnicodeError) as e:
         log.warning("json webhook: %s", sending.why(e))
         return False
     if 200 <= r.status_code < 300:

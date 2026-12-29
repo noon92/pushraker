@@ -262,7 +262,7 @@ def test_name_kept():
 @contextlib.contextmanager
 def outbox(sent):
     """What Pushraker sends to each service, kept instead of sent."""
-    import requests
+    from pushraker import web
     import smtplib
 
     class Answer:
@@ -290,14 +290,14 @@ def outbox(sent):
 
         def __getattr__(self, what):
             return lambda *_a, **_k: (250, b"ok")
-    old = (requests.post, requests.request, smtplib.SMTP, smtplib.SMTP_SSL)
-    requests.post = post
-    requests.request = lambda _m, url, **kw: post(url, **kw)
+    old = (web.post, web.request, smtplib.SMTP, smtplib.SMTP_SSL)
+    web.post = post
+    web.request = lambda _m, url, **kw: post(url, **kw)
     smtplib.SMTP = smtplib.SMTP_SSL = SMTP
     try:
         yield
     finally:
-        (requests.post, requests.request, smtplib.SMTP,
+        (web.post, web.request, smtplib.SMTP,
          smtplib.SMTP_SSL) = old
 
 

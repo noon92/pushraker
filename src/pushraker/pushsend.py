@@ -22,9 +22,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-import requests
-
-from . import answers, arrived, i18n, sending, services
+from . import answers, arrived, i18n, sending, services, web
 from .sending import why
 
 log = logging.getLogger(sending.LOG)
@@ -38,8 +36,8 @@ def _post(label: str, url: str, move: bool = False,
     that would hand the token to it. good: what its own answer has."""
     kw["headers"] = dict(sending.AGENT, **kw.get("headers", {}))
     try:
-        r = requests.post(url, timeout=TIMEOUT, allow_redirects=move, **kw)
-    except requests.RequestException as e:
+        r = web.post(url, timeout=TIMEOUT, allow_redirects=move, **kw)
+    except web.RequestException as e:
         log.warning("%s: %s", label, why(e))
         return False
     no = ""
@@ -101,13 +99,13 @@ def _owner(token: str) -> str:
     always done for an address without a chat; "": nobody."""
     if token not in _owners:
         try:
-            r = requests.get(f"{TELEGRAM}{token}/getUpdates",
+            r = web.get(f"{TELEGRAM}{token}/getUpdates",
                              params={"limit": 10},
                              headers=sending.AGENT, timeout=TIMEOUT,
                              allow_redirects=False)
             found = [x["message"]["from"]["id"] for x in r.json()["result"]
                      if "from" in (x.get("message") or {})]
-        except requests.RequestException as e:
+        except web.RequestException as e:
             log.warning("Telegram: %s", why(e))
             return ""
         except (ValueError, KeyError, TypeError, AttributeError):

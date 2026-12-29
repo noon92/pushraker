@@ -31,9 +31,7 @@ import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote, urlsplit
 
-import requests
-
-from . import answers, arrived, i18n, mqtt, sending, services
+from . import answers, arrived, i18n, mqtt, sending, services, web
 from .sending import why
 from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
                        _slack_escape, matrix_room, people, slack_channel)
@@ -95,11 +93,11 @@ class Job(NamedTuple):
 
 
 def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
-          **kw: Any) -> requests.Response:
+          **kw: Any) -> web.Response:
     """A request. Never sent on to another address: that would hand the
     token to it (or turn a POST into a GET)."""
     with answers.limited():
-        r = requests.request(
+        r = web.request(
             method, url, headers=dict({"User-Agent": "pushraker"},
                                       **(headers or {})),
             timeout=TIMEOUT, allow_redirects=False,
@@ -113,19 +111,19 @@ def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
     return r
 
 
-def _json(r: requests.Response) -> Any:
+def _json(r: web.Response) -> Any:
     try:
         return r.json()
     except ValueError:
         return None
 
 
-def _data(r: requests.Response) -> Dict[str, Any]:
+def _data(r: web.Response) -> Dict[str, Any]:
     got = _json(r)
     return got if isinstance(got, dict) else {}
 
 
-def _answer(r: requests.Response) -> Dict[str, Any]:
+def _answer(r: web.Response) -> Dict[str, Any]:
     """A good answer's JSON ({}: it stopped partway, or was empty). Something
     that isn't JSON came from another program: the address is wrong, or a
     hotspot's page answers for every address."""
@@ -295,7 +293,7 @@ def _matrix(job: Job) -> None:
                             "url": address,
                             "info": {"mimetype": _mime(job.picture),
                                      "size": os.path.getsize(job.picture)}})
-        except (Fail, requests.RequestException) as e:
+        except (Fail, web.RequestException) as e:
             # The text is there: not all of it again for the picture
             log.warning("Matrix: %s (%s)", NO_PICTURE, e.said if isinstance(
                 e, Fail) else why(e))
@@ -543,7 +541,7 @@ def _apart(job: Job) -> None:
             if not e.again:
                 record.missed[who] = i18n.t(
                     CAUSES[e.cause], i18n.ENGLISH) if e.cause else str(e.code)
-        except requests.RequestException as e:
+        except web.RequestException as e:
             fails.append(e)
             break
         else:
@@ -589,7 +587,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         else:
             deliver(job)
         return True
-    except requests.RequestException as e:
+    except web.RequestException as e:
         log.warning("%s: %s", label, why(e))
     except OSError as e:
         # (MQTT: a connection of its own)

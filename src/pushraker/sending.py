@@ -34,9 +34,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 from urllib.parse import unquote
 
-import requests
-
-from . import addresses, answers, diskroom, lowprio, services, wholefile
+from . import addresses, answers, diskroom, lowprio, services, web, wholefile
 
 LOG = "pushraker.send"
 NAME = "Pushraker"
@@ -191,23 +189,23 @@ def verified(meta: Dict[str, Any]) -> bool:
 
 
 def tls(meta: Dict[str, Any]) -> Dict[str, Any]:
-    """The same as an argument for requests."""
+    """The same as an argument for web.request."""
     return {} if verified(meta) else {"verify": False}
 
 
 def why(e: Exception) -> str:
     """A request that failed, in the words component.short_cause knows
-    (requests puts the address, and so a token, in the exception's)."""
+    (never with the address: a token can be in it)."""
     low = str(e).lower()
-    if isinstance(e, requests.Timeout):
+    if isinstance(e, web.Timeout):
         return "timed out"
-    if isinstance(e, requests.exceptions.SSLError):
+    if isinstance(e, web.SSLError):
         return "SSL error"
     if "refused" in low:
         return "connection refused"
     if "resolve" in low or "getaddrinfo" in low or "not known" in low:
         return "failed to resolve"
-    if isinstance(e, requests.ConnectionError):
+    if isinstance(e, web.ConnectionError):
         return "could not connect"
     return type(e).__name__
 

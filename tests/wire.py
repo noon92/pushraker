@@ -8,7 +8,7 @@ server, whatever its address is. Used by test_wire.py.
 
   with wire.Net() as net:
       net.answer = lambda request: (200, {"ok": True})
-      ... anything that sends with requests or smtplib ...
+      ... anything that sends with web.py or smtplib ...
       net.out             # every request and email, as plain data
 
 A request keeps its real address (its Host header); only the connection
@@ -30,9 +30,6 @@ from email.header import decode_header, make_header
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import parse_qsl, urlsplit
-
-import urllib3.connection
-import urllib3.connectionpool
 
 # Not the sender's choice, or different each time
 PLAIN_HEADERS = {"host", "content-length", "accept", "accept-encoding",
@@ -134,7 +131,7 @@ class Net:
         self._stack = contextlib.ExitStack()
 
     def __enter__(self):
-        from pushraker import mailsend
+        from pushraker import mailsend, web
         ports = {s: self._web(s) for s in ("http", "https")}
         post = self._post()
         net = self
@@ -144,24 +141,10 @@ class Net:
                 raise ConnectionRefusedError(111, "Connection refused")
             return socket.create_connection(("127.0.0.1", port), timeout)
 
-        class Http(urllib3.connection.HTTPConnection):
-            def _new_conn(self):
-                try:
-                    return dial(ports["http"], 10)
-                except OSError as e:
-                    raise urllib3.exceptions.NewConnectionError(
-                        self, f"Failed to establish a new connection: {e}")
-
-        class Https(urllib3.connection.HTTPSConnection):
-            is_verified = True
-
-            def connect(self):
-                net.verify = self.cert_reqs
-                try:
-                    self.sock = dial(ports["https"], 10)
-                except OSError as e:
-                    raise urllib3.exceptions.NewConnectionError(
-                        self, f"Failed to establish a new connection: {e}")
+        def connect(at, proxy, timeout, verify):
+            if at.scheme == "https":
+                net.verify = web._context(verify).verify_mode
+            return dial(ports[at.scheme], 10)
 
         def mail_socket(smtp, host, port, timeout):
             context = getattr(smtp, "context", None) \
@@ -178,10 +161,8 @@ class Net:
             smtp.ehlo_resp = smtp.helo_resp = None
             smtp.esmtp_features = {}
             return 220, b"ready"
-        pools = urllib3.connectionpool
         for what, name, new in (
-                (pools.HTTPConnectionPool, "ConnectionCls", Http),
-                (pools.HTTPSConnectionPool, "ConnectionCls", Https),
+                (web, "_connect", connect),
                 (mailsend, "_dial", mail_socket),
                 (smtplib.SMTP_SSL, "_get_socket", mail_socket),
                 (smtplib.SMTP, "starttls", starttls)):

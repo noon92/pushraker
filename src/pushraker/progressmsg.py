@@ -30,9 +30,7 @@ import os
 import urllib.parse
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
-import requests
-
-from . import answers, discord, settings
+from . import answers, discord, settings, web
 
 TIMEOUT = (10., 40.)        # connect, read
 SCHEMES = ("tgram", "discordwh", "discorddm")
@@ -86,19 +84,19 @@ def key(a: Address) -> str:
 
 
 def _request(method: str, url: str, token: str, **kw: Any
-             ) -> Tuple[Optional[requests.Response], str]:
+             ) -> Tuple[Optional[web.Response], str]:
     headers = {"User-Agent": discord.USER_AGENT}
     if token:
         headers["Authorization"] = f"Bot {token}"
     try:
         with answers.limited():
-            return requests.request(method, url, headers=headers,
+            return web.request(method, url, headers=headers,
                                     timeout=TIMEOUT, **kw), ""
-    except requests.RequestException as e:
+    except web.RequestException as e:
         return None, discord._why(e)
 
 
-def _json(r: requests.Response) -> Dict[str, Any]:
+def _json(r: web.Response) -> Dict[str, Any]:
     try:
         data = r.json()
     except ValueError:
@@ -140,7 +138,7 @@ def _discord_place(a: Address) -> Tuple[str, str, Result]:
     return f"{discord.API}/channels/{channel}/messages", a.token, Result()
 
 
-def _discord_failed(r: requests.Response) -> Result:
+def _discord_failed(r: web.Response) -> Result:
     data = _json(r)
     code = int(_seconds(data.get("code")))
     cause = f"HTTP {r.status_code}, {data.get('message') or 'error'}"
