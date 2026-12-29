@@ -145,7 +145,7 @@ def _connect(sock: Any, user: str, password: str) -> None:
 
 
 def send(server: str, user: str, password: str,
-         messages: List[Tuple[str, bytes]]) -> None:
+         messages: List[Tuple[str, bytes]], verify: bool = True) -> None:
     """All of them, in order; returns when the broker has each. Raises
     Refused, or an OSError."""
     at = urlsplit(server)
@@ -155,7 +155,11 @@ def send(server: str, user: str, password: str,
     try:
         if at.scheme == "mqtts":
             sock.settimeout(CONNECT_TIMEOUT)
-            sock = ssl.create_default_context().wrap_socket(
+            context = ssl.create_default_context()
+            if not verify:
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+            sock = context.wrap_socket(
                 sock, server_hostname=host)
         try:
             _connect(sock, user, password)

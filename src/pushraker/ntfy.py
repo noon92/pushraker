@@ -82,9 +82,11 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     try:
         if path:
             with open(path, "rb") as f:
-                r = requests.request(method, data=f, timeout=TIMEOUT, **req)
+                r = requests.request(method, data=f, timeout=TIMEOUT,
+                                     **sending.tls(meta), **req)
         else:
-            r = requests.request(method, timeout=TIMEOUT, **req)
+            r = requests.request(method, timeout=TIMEOUT,
+                                 **sending.tls(meta), **req)
     except requests.RequestException as e:
         log.warning("ntfy: %s", sending.why(e))
         return False

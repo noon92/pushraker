@@ -52,7 +52,7 @@ FORMS = (
          "'tokentokentok'", "'priority': 8")]),
     ("mailtos://me:pw@gmail.com", [
         ("smtp.gmail.com:587", "'starttls'", "['me@gmail.com', 'pw']",
-         "'to': ['me@gmail.com']", "Apprise <me@gmail.com>")]),
+         "'to': ['me@gmail.com']", "Pushraker <me@gmail.com>")]),
     ("mailtos://me:pw@yahoo.com", [("smtp.mail.yahoo.com:465", "'ssl'")]),
     ("mailtos://me:pw@example.com?smtp=mail.example.com&mode=ssl"
      "&to=a@x.example&cc=b@x.example&reply=c@x.example&from=U1", [
@@ -79,7 +79,34 @@ FORMS = (
          "Bearer a.token")]),
     ("barks://b.example.com/devicekey", [
         ("https://b.example.com/push", "'device_key': 'devicekey'")]),
-    # Nothing Pushraker sends to: only that one isn't sent
+    # A + is one (nothing after the ? has it for a space); each gets one
+    ("mailtos://me:pw@example.com?to=me+print@example.com", [
+        ("'to': ['me+print@example.com']",)]),
+    ("mailtos://me:pw@example.com?to=a@x.example%20b@x.example,A@x.example"
+     "&cc=a@x.example&bcc=c@x.example", [
+         ("'login'",), ("'to': ['b@x.example']",),
+         ("'to': ['c@x.example']",)]),
+    ("jsons://h.example.com/x?:a=b+c&+X-Key=k+l", [
+        ("'a': 'b+c'", "'x-key': 'k+l'")]),
+    # A channel with or without its @; a number stays one
+    (f"tgram://{BOT}/mychannel/@other/@12345/mychan:7/my.chan", [
+        ("'chat_id': '@mychannel'",), ("'chat_id': '@other'",),
+        ("'chat_id': 12345",), ("'chat_id': '@mychan'",
+                                "'message_thread_id': 7")]),
+    # No chat: the bot's owner, looked up once (then sent to again)
+    (f"tgram://{BOT}/", [("/getUpdates",), ("'chat_id': 777",)]),
+    (f"tgram://{BOT}/?silent=yes", [("'chat_id': 777",)]),
+    (f"tgram://{BOT}/my.chan", []),
+    # A thread
+    ("https://discord.com/api/webhooks/" + HOOK + "?thread_id=4567", [
+        ("('thread_id', '4567')",)]),
+    ("discord://U1@" + HOOK + "?thread=4567", [
+        ("('thread_id', '4567')", "'username': 'U1'")]),
+    # An address that can't be one: only that one isn't sent
+    ("mailtos://me:pw@example.com?to=nobody", []),
+    ("ntfys://192.168.1.300/x", []),
+    ("nothing", []),
+    # Nothing Pushraker sends to: the same
     ("ncloud://me:pw@cloud.example.com/me", []),
     ("slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/#general", []),
 )
@@ -96,10 +123,45 @@ def check(name, ok, detail=""):
 
 
 def good(asked):
+    if "getUpdates" in asked["to"]:
+        return 200, {"ok": True, "result": [
+            {"my_chat_member": {}}, {"message": {"from": {"id": 777}}},
+            {"message": {"from": {"id": 888}}}]}
     if "/v2/send" in asked["to"]:
         return 201, {"timestamp": "1"}
     return 200, {"ok": True, "code": 200, "id": "1", "ts": "1.2",
                  "room_id": "!r:example.com", "event_id": "$1"}
+
+
+async def no_owner(net):
+    print("Telegram without a chat, and nobody has written to the bot")
+    pn.pushsend._owners.clear()
+    net.out, net.answer = [], lambda a: (200, {"ok": True, "result": []})
+    ap = pn.sending.Services()
+    ap.add(f"tgram://{BOT}/")
+    ok = await ap.async_notify(title="Done", body="Benchy")
+    check("not said to be sent", ok is False and len(net.out) == 1, net.out)
+    net.answer = good
+
+
+async def unchecked(net):
+    print("verify=no: no certificate is checked, for that address only")
+    for form, want in (
+            ("ntfys://h.example.com/t?", 1),
+            ("gotifys://h.example.com/tokentokentok?", 1),
+            ("jsons://h.example.com/x?", 1),
+            ("barks://h.example.com/key?", 1),
+            ("mailtos://me:pw@h.example.com?to=a@x.example&", 0)):
+        for no in (True, False):
+            line = pn.sending.Services()
+            from pushraker import oldforms
+            line.add(oldforms.ours(form + ("verify=no" if no else "x=y"))[0])
+            net.out, net.verify = [], None
+            ok = await line.async_notify(title="Done", body="Benchy")
+            got = net.verify == "CERT_NONE" or net.verify == 0 if want else \
+                "unchecked" in net.out[0]["security"]
+            check(f"{form[:30]} {'verify=no' if no else 'without'}",
+                  ok and got is no, (ok, net.verify, net.out))
 
 
 async def main():
@@ -108,8 +170,12 @@ async def main():
         net.answer = good
         for form, want in FORMS:
             tp.reset_world()
+            warned = []
+            server = tp.Server()
+            server.host = type("Moonraker", (), {
+                "add_warning": lambda _me, text: warned.append(text)})()
             key = "complete_email" if form.startswith("mailto") else "complete"
-            c = pn.PushNotifications(tp.Config(tp.Server(), {
+            c = pn.PushNotifications(tp.Config(server, {
                 "name": "U1", "started": "none, ntfy://10.0.0.9/x",
                 key: "none, " + form}))
             net.out = []
@@ -120,6 +186,11 @@ async def main():
             check(form[:60], all(sent) and len(out) == len(want) and all(
                 part in o for parts, o in zip(want, out) for part in parts)
                 and "started" in c.rows, (sent, out))
+            check("...said, if it isn't sent, without a token in it",
+                  len(warned) == (not want) and "pw" not in str(warned)
+                  and "TIiaj" not in str(warned), warned)
+        await no_owner(net)
+        await unchecked(net)
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 

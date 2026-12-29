@@ -105,6 +105,7 @@ CAUSES = {
     "thread": "srv.svc.why.thread",
     "login": "srv.svc.why.login",
     "certificate": "srv.svc.why.certificate",
+    "mail_certificate": "srv.svc.why.mail_certificate",
     "scope": "srv.svc.why.scope",
     "channel": "srv.svc.why.channel",
     "join": "srv.svc.why.join",
@@ -119,7 +120,7 @@ CAUSES = {
     "odd": "srv.svc.why.odd"}
 # Those that waiting doesn't put right: not tried again
 FINAL = frozenset(("token", "expired", "address", "thread", "login",
-                   "certificate", "scope", "channel", "join", "invite",
+                   "certificate", "mail_certificate", "scope", "channel", "join", "invite",
                    "number", "recipient", "action", "device", "moved"))
 
 

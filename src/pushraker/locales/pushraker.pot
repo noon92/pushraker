@@ -20701,6 +20701,11 @@ msgctxt "srv.svc.why.certificate"
 msgid "this computer doesn't trust the broker's certificate"
 msgstr ""
 
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.mail_certificate"
+msgid "this computer doesn't trust the mail server's certificate (self-made, expired or another server's)"
+msgstr ""
+
 #. In red, when an MQTT destination's address is wrong.
 msgctxt "srv.svc.bad.broker"
 msgid "Enter the MQTT broker's address, for example 192.168.1.30."

@@ -328,6 +328,18 @@ def expected(channel, name, was, version):
     was = json.loads(json.dumps(was))
     if channel in pn.services.TYPES or channel == "discord":
         return same_words(was, False)   # (Pushraker's own already)
+    for asked in was["sent"]:
+        # It says who it is
+        if channel == "email":
+            asked["email"]["headers"]["X-Application"] = "Pushraker"
+        elif asked["headers"]["user-agent"] == "Apprise" \
+                and channel != "ntfy":
+            asked["headers"]["user-agent"] = "pushraker"
+        # A picture on a low priority arrives without a sound too
+        if channel == "telegram" and ("low" in name or ": min" in name) \
+                and "parts" in asked["body"]:
+            asked["body"]["parts"].append(
+                ["disable_notification", None, None, "True"])
     if channel == "ntfy" and version == "2.4.0":
         for asked in was["sent"]:
             if asked["headers"]["user-agent"] != "pushraker":

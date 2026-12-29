@@ -23,6 +23,8 @@ from . import sending
 _HOOK = re.compile(r"https://discord(?:app)?\.com/api/webhooks/(\d+)/([\w-]+)"
                    r"/?(?:\?(.*))?", re.I)
 _NTFY = re.compile(r"https?://ntfy\.sh(/[^?]*)?(\?.*)?", re.I)
+_CHAT = re.compile(r"(@?-?\d{1,32}|@?[a-z_-][a-z0-9_-]+)(:\d+)?", re.I)
+_MAIL = re.compile(r"[^\s,;<>\"]+@[^\s,;<>\"]+")
 _LIST = re.compile(r"[\s,;]+")
 PRIORITIES = {"1": "min", "2": "low", "3": "default", "4": "high",
               "5": "max"}
@@ -38,12 +40,9 @@ def line(value: str) -> str:
 
 
 def ours(url: str) -> List[str]:
-    base, mark, more = url.partition("?")
-    # (a + after the ? is a space, but for the one before a header's name)
-    url = base + mark + re.sub(r"(?<=[^?&])\+", "%20", more)
     m = _HOOK.fullmatch(url)
     if m:
-        return [_url("discord", m.group(1), m.group(2), {})]
+        url = f"discord://{m.group(1)}/{m.group(2)}?{m.group(3) or ''}"
     m = _NTFY.fullmatch(url)
     if m:
         url = f"ntfys://ntfy.sh{m.group(1) or ''}{m.group(2) or ''}"
@@ -101,18 +100,28 @@ def _ntfy(meta: Dict[str, Any], url: str) -> List[str]:
         login, secure=secure, priority=level,
         tags=q.get("xtags") or q.get("tags"),
         **{k: q.get(k) for k in ("actions", "click", "attach", "delay",
-                                 "email")})) for t in topics]
+                                 "email", "verify")})) for t in topics]
+
+
+def _discord(meta: Dict[str, Any], url: str) -> List[str]:
+    q = meta["qsd"]
+    return [_url("discord", meta["host"], meta["fullpath"].strip("/"), {
+        "name": meta["user"], "ping": q.get("ping"),
+        "thread": q.get("thread") or q.get("thread_id")})]
 
 
 def _telegram(meta: Dict[str, Any], url: str) -> List[str]:
+    """A channel is written with or without its @. Without any chat it is
+    the bot's owner (pushsend._owner), but not for one that can't be one."""
     q = meta["qsd"]
     topic = q.get("topic") or q.get("thread") or ""
     bot = re.sub(r"^bot(?=\d)", "", unquote(meta["netloc"]), flags=re.I)
     who = [x if ":" in x or not topic else f"{x}:{topic}"
-           for x in _parts(meta)]
+           for x in _parts(meta) if _CHAT.fullmatch(x)]
     return [_url("tgram", bot, "/".join(quote(x, safe="@-:") for x in who), {
         "silent": q.get("silent"), "preview": q.get("preview"),
-        "content": q.get("content") or "before"})] if who else [url]
+        "content": q.get("content") or "before",
+        "detect": "" if who or not _parts(meta) else "no"})]
 
 
 def _pushover(meta: Dict[str, Any], url: str) -> List[str]:
@@ -147,14 +156,17 @@ def _mail(meta: Dict[str, Any], url: str) -> List[str]:
     elif mode:
         kind = "mailtos"
     # Those who get a copy get an email of their own
-    to = [x for x in [q.get(k, "") for k in ("to", "cc", "bcc")]
-          + meta["fullpath"].split("/") if x]
+    to = _MAIL.findall(" ".join(
+        [q.get(k, "") for k in ("to", "cc", "bcc")]
+        + meta["fullpath"].split("/")))
+    if not to and (q.get("to") or meta["fullpath"].strip("/")):
+        return [url]        # (nobody it can go to: not to oneself then)
     login = f"{quote(user, safe='')}:{quote(word, safe='')}@" if user else ""
     return [_url(kind, login + (q.get("smtp") or host) + (
         f":{meta['port']}" if meta["port"] else ""), "", dict(
             {k: v for k, v in q.items() if k[:1] == "+"},
             to=",".join(to), name=name, mode=mode, inline=q.get("inline"),
-            reply=q.get("reply"), **{"from": sender}))]
+            reply=q.get("reply"), verify=q.get("verify"), **{"from": sender}))]
 
 
 def _slack(meta: Dict[str, Any], url: str) -> List[str]:
@@ -163,7 +175,7 @@ def _slack(meta: Dict[str, Any], url: str) -> List[str]:
     token = meta["host"]
     if not token.lower().startswith("xox"):
         return [url]
-    return [_service("slack", "https://slack.com", key=token,
+    return [_service("slack", "https://slack.com", meta, key=token,
                      to=x.lstrip("#+@") if re.fullmatch(
                          r"[#+@]?[CDGU][A-Z0-9]{8,}", x) else x)
             for x in _parts(meta)]
@@ -174,29 +186,29 @@ def _matrix(meta: Dict[str, Any], url: str) -> List[str]:
     token = meta["qsd"].get("token") or (
         "" if meta["user"] and meta["password"] else
         meta["user"] or meta["password"])
-    return [_service("matrix", _web(meta), key=token, to=x)
+    return [_service("matrix", _web(meta), meta, key=token, to=x)
             for x in _parts(meta)] if token else [url]
 
 
 def _signal(meta: Dict[str, Any], url: str) -> List[str]:
     who, *to = _parts(meta)
     # (none: a message to oneself)
-    return [_service("signal", _web(meta), who=who, to=",".join(to or [who]))]
+    return [_service("signal", _web(meta), meta, who=who, to=",".join(to or [who]))]
 
 
 def _home(meta: Dict[str, Any], url: str) -> List[str]:
     """Home Assistant's own Notifications panel."""
     *path, token = _parts(meta)
     at = _web(dict(meta, port=meta["port"] or 8123))
-    return [_service("homeassistant", "/".join([at] + path), key=token,
-                     to="notify.persistent_notification")]
+    return [_service("homeassistant", "/".join([at] + path), meta,
+                     key=token, to="notify.persistent_notification")]
 
 
 def _bark(meta: Dict[str, Any], url: str) -> List[str]:
     q = meta["qsd"]
     level = {"p": "low", "a": "default", "t": "high", "c": "max"}.get(
         (q.get("level") or " ")[0].lower(), "default")
-    return [_service("bark", _web(meta), key=x, prio=level,
+    return [_service("bark", _web(meta), meta, key=x, prio=level,
                      group=q.get("group")) for x in _parts(meta)]
 
 
@@ -204,7 +216,8 @@ def _mqtt(meta: Dict[str, Any], url: str) -> List[str]:
     secure = meta["kind"] == "mqtts"
     at = f"{meta['kind']}://{meta['host']}:" \
         f"{meta['port'] or (8883 if secure else 1883)}"
-    return [_service("mqtt", at, key=meta["password"], who=meta["user"], to=x)
+    return [_service("mqtt", at, meta, key=meta["password"], who=meta["user"],
+                     to=x)
             for x in [meta["fullpath"].strip("/")] + _LIST.split(
                 meta["qsd"].get("to", "")) if x]
 
@@ -213,11 +226,12 @@ def _web(meta: Dict[str, Any]) -> str:
     return sending.server(meta, meta["kind"][-1:] == "s")
 
 
-def _service(kind: str, at: str, **q: Any) -> str:
-    q = dict({"at": at, "prio": "default"}, **q)
+def _service(kind: str, at: str, meta: Dict[str, Any], **q: Any) -> str:
+    q = dict({"at": at, "prio": "default",
+              "verify": meta["qsd"].get("verify")}, **q)
     return _url("psvc", at.partition("://")[2].partition("/")[0], kind, q)
 
 
-_MAKE = {"ntfy": _ntfy, "tgram": _telegram, "pover": _pushover,
+_MAKE = {"ntfy": _ntfy, "discord": _discord, "tgram": _telegram, "pover": _pushover,
          "mailto": _mail, "slack": _slack, "matrix": _matrix,
          "signal": _signal, "hassio": _home, "bark": _bark, "mqtt": _mqtt}

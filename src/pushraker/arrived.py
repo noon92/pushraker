@@ -56,10 +56,13 @@ class Record:
         # "later", "never" or "picture" (the message was refused, perhaps
         # for its picture)
         self.failures: List[str] = []
+        # Telegram: one of its chats has no picture yet, and wouldn't take it
+        self.picture_missed = False
 
     def attempt(self, ap: Any, pictured: bool) -> None:
         """The next sends of these services are this notification's."""
         self.pictured, self.failures = pictured, []
+        self.picture_missed = False
         try:
             services = list(ap)
         except Exception:
@@ -88,8 +91,8 @@ class Record:
     @property
     def picture_there(self) -> bool:
         """Telegram's picture arrived as a message of its own (a long
-        text's)."""
-        return any(k[0] == "picture" for s in self._services.values()
+        text's), in every chat that still waits for its text."""
+        return not self.picture_missed and any(k[0] == "picture" for s in self._services.values()
                    for k in s.done)
 
 

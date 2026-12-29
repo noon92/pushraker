@@ -2811,6 +2811,30 @@ class PushNotifications:
                             oldforms.line(v)
         return out
 
+    def _unusable(self, what: str, why: str, name: str,
+                  key: str = "") -> None:
+        """An address nothing can be sent to: only it is left out, and that
+        is said once. One in moonraker.conf has no settings page to say it
+        on: Moonraker's own warnings do, which Fluidd and Mainsail show.
+        (Never the address: a token can be in it)"""
+        said = self.__dict__.setdefault("_unusable_said", set())
+        if (what, why) in said:
+            return
+        said.add((what, why))
+        text = "nothing is sent to %s: %s" % (
+            name or (f"the {what.partition('://')[0]}:// address of {key}"
+                     if "://" in what else f"the address of {key or what}"),
+            why)
+        logging.warning("[pushraker] %s", text)
+        if getattr(self, "store", None) is None:
+            warn = getattr(getattr(self.server, "host", None),
+                           "add_warning", None)
+            if warn is not None:
+                try:
+                    warn(f"[pushraker] in moonraker.conf: {text}")
+                except Exception:
+                    logging.exception("[pushraker] Moonraker's warnings")
+
     def _apply_options(self, opts: Dict[str, str]) -> None:
         """Set everything that depends on the settings (the options the
         generated Moonraker config used to hold). Safe to call again: a
@@ -2855,31 +2879,19 @@ class PushNotifications:
                 kind, _, url = value.partition(",")
                 kind, url = kind.strip(), url.strip()
                 if kind not in IMAGE_KINDS or not url:
-                    raise ValueError(
-                        f"{key}: expected '<render|snapshot|spool|none>, "
-                        "<url>'")
+                    self._unusable(key, "it isn't '<render|snapshot|spool|"
+                                   "none>, <address>'", dname)
+                    continue
                 had = free.get((key, url))
                 if had:
                     ap = had.pop()
                 else:
                     ap = sending.Services()
                     if not ap.add(url):
-                        if getattr(self, "store", None) is None and (
-                                sending.known(url)
-                                or sending.read(url) is None):
-                            raise ValueError(
-                                f"{key}: invalid notification URL")
-                        # (only this one isn't sent: the others go on. The
-                        # checks of what is typed say it on the page; this is
-                        # for what they let through)
-                        said = self.__dict__.setdefault("_unusable", set())
-                        if url not in said:
-                            said.add(url)
-                            logging.warning(
-                                "[pushraker] nothing is sent to %s: its "
-                                "address can't be used", dname or
-                                f"the {url.partition('://')[0]}:// address "
-                                f"of {key}")
+                        # (the checks of what is typed say it on the page;
+                        # this is for what they let through)
+                        self._unusable(url, "its address can't be used",
+                                       dname, key)
                         continue
                 used.setdefault((key, url), []).append(ap)
                 channel = "email" if email else \
@@ -13510,7 +13522,7 @@ class PushNotifications:
     @staticmethod
     def _people(dest: Destination) -> int:
         """How many a destination's messages go to, one after the other."""
-        if dest.email:
+        if dest.email or dest.channel == "telegram":
             return max([1] + [getattr(srv, "people", 1) for srv in dest.ap])
         if dest.channel == "signal":
             to = parse_qs(urlparse(dest.url).query).get("to") or [""]

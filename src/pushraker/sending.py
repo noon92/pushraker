@@ -37,11 +37,8 @@ import requests
 from . import addresses, answers, lowprio, services
 
 LOG = "pushraker.send"
-# What Telegram, Pushover, Gotify, webhooks and emails have always been told
-# the sender is (the program that sent them up to 0.5.0b4): a server's own
-# rules may go by it
-NAME = "Apprise"
-AGENT = {"User-Agent": NAME}
+NAME = "Pushraker"
+AGENT = {"User-Agent": "pushraker"}
 log = logging.getLogger(LOG)
 # Those whose file is only loaded once somebody has a destination of theirs
 # (a printer is short on memory)
@@ -115,6 +112,19 @@ def server(meta: Dict[str, Any], secure: bool) -> str:
         f":{meta['port']}" if meta["port"] else "")
 
 
+def verified(meta: Dict[str, Any]) -> bool:
+    """Whether its server's certificate is checked: always, but for an
+    address written by hand in moonraker.conf with verify=no in it."""
+    return meta["qsd"].get("verify", "").strip().lower() not in (
+        "no", "n", "false", "f", "0", "off", "never", "deny", "disable",
+        "disabled")
+
+
+def tls(meta: Dict[str, Any]) -> Dict[str, Any]:
+    """The same as an argument for requests."""
+    return {} if verified(meta) else {"verify": False}
+
+
 def why(e: Exception) -> str:
     """A request that failed, in the words component.short_cause knows
     (requests puts the address, and so a token, in the exception's)."""
@@ -150,7 +160,9 @@ class Service:
 
     @property
     def people(self) -> int:
-        """How many get an email of their own, one after the other."""
+        """How many get a message of their own, one after the other."""
+        if self.kind == "tgram":
+            return len(self.meta["fullpath"].strip("/").split("/"))
         return max(1, len(addresses.emails(self.meta["qsd"].get("to", ""))
                           .split(","))) if "mailto" in self.kind else 1
 

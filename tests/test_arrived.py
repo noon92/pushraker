@@ -16,9 +16,11 @@ import concurrent.futures
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -336,12 +338,12 @@ async def test_signal():
           (len(got), c.errors))
 
 
-async def telegram(answer, body, image=True):
+async def telegram(answer, body, image=True, chats="42"):
     scaled(K)
     base, got = web(answer)
     _, c = mk(["complete"], {"T": Svc([], "telegram")}, image="snapshot")
     real(c, "T", "telegram", "tgram://123456789:abcdefghijklmnopqrstuvwx"
-              "yz_ABCDEFG/42?format=html&image=no&content=after")
+              f"yz_ABCDEFG/{chats}?format=html&silent=yes")
     pn.pushsend.TELEGRAM = base + "/bot"
     snap = tp.snapshot_file() if image else None
     sent = await c._send("complete", "U1 complete", body, plain=True,
@@ -377,6 +379,122 @@ async def test_telegram_two_messages():
         check(f"the picture refused: the text once, at once",
               sent is True and len(took(got)) == 1 and len(got) <= 3,
               (sent, [(x[0][-12:], x[1]) for x in got]))
+
+
+def said(body):
+    """What a Telegram request has: (chat, whether it makes no sound)."""
+    text = body.decode("utf-8", "replace")
+    chat = re.search(r'chat_id"(?:: |\r\n\r\n)(-?\d+)', text)
+    return chat and chat.group(1), bool(re.search(
+        r'disable_notification"(?:: true|\r\n\r\nTrue)', text))
+
+
+async def test_telegram_chats():
+    print("Telegram: several chats, one of them in trouble")
+    for size, long in (("short", "x"), ("long", "word " * 400)):
+        for what, bad in (("no answer for a while", 502),
+                          ("no pictures there", 400)):
+            n = [0]
+
+            def answer(path, body):
+                if said(body)[0] == "43" and path.endswith("sendPhoto"):
+                    n[0] += 1
+                    if bad == 400 or n[0] < 3:
+                        return bad, {"ok": False}
+                return 200, {"ok": True, "result": {}}
+            _c, got, sent = await telegram(answer, long, chats="42/43/44")
+            # (who still waits doesn't hold up the notification's end)
+            await tp.came(lambda: [1 for _p, code, body in got if code == 200
+                                   and said(body)[0] == "43"], 10.)
+            await parts.pause(.3)
+            each = {x: [p.rpartition("/")[2] for p, code, body in got
+                        if code == 200 and said(body)[0] == x]
+                    for x in ("42", "43", "44")}
+            full = ["sendPhoto"] + ["sendMessage"] * (size == "long")
+            check(f"{size}, {what}: each has it once", sent is True
+                  and each["42"] == each["44"] == full
+                  and each["43"] == (["sendMessage"] if bad == 400 else full),
+                  each)
+    c, got, sent = await telegram(lambda path, body: (
+        (403, {"ok": False}) if said(body)[0] == "43" else
+        (200, {"ok": True})), "x", chats="42/43")
+    e = entry_of(c, "U1 complete")["sends"][0]
+    check("one blocked the bot: the other has it once, and it is said",
+          sent is True and len(took(got)) == 1
+          and "Not everyone has it" in str(e["log"]), (len(got), e))
+
+
+async def test_too_large():
+    print("A picture too large for the service: the text at once")
+    was = pn.pushsend.PUSHOVER, pn.pushsend.PICTURE_MAX, pn.pushsend.FILE_MAX
+    pn.pushsend.PICTURE_MAX = pn.pushsend.FILE_MAX = 10
+    try:
+        for name, url in (
+                ("telegram", "tgram://123456789:abcdefghijklmnopqrstuvwxyz_"
+                 "ABCDEFG/42"), ("pushover", "pover://%s@%s" % (
+                     "u" * 30, "a" * 30))):
+            scaled(K)
+            base, got = web(lambda path, body: (200, {"ok": True}))
+            pn.pushsend.TELEGRAM = base + "/bot"
+            pn.pushsend.PUSHOVER = base + "/1"
+            _, c = mk(["complete"], {"T": Svc([], name)}, image="snapshot")
+            real(c, "T", name, url)
+            snap = tp.snapshot_file()
+            sent = await c._send("complete", "U1 complete", "x", plain=True,
+                                 snapshot=snap, snapshot_ready=True)
+            e = entry_of(c, "U1 complete")["sends"][0]
+            check(f"{name}: one request, and History says without the "
+                  "picture", sent is True and len(got) == 1
+                  and len(e["log"]) == 1 and not e["picture"]
+                  and "without the picture" in str(e["log"]), (len(got), e))
+    finally:
+        (pn.pushsend.PUSHOVER, pn.pushsend.PICTURE_MAX,
+         pn.pushsend.FILE_MAX) = was
+
+
+async def test_mail_certificate():
+    print("A mail server with a certificate it made itself")
+    import ssl
+    import subprocess
+    work = tempfile.mkdtemp(dir=tp.WORK)
+    key, cert = os.path.join(work, "k"), os.path.join(work, "c")
+    made = subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days",
+         "2", "-subj", "/CN=127.0.0.1", "-keyout", key, "-out", cert],
+        capture_output=True)
+    if made.returncode:
+        print("  (skipped: no openssl)")
+        return
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    s = socket.create_server(("127.0.0.1", 0))
+
+    def run():
+        while True:
+            k, _ = s.accept()
+            try:
+                context.wrap_socket(k, server_side=True).close()
+            except OSError:
+                k.close()
+    threading.Thread(target=run, daemon=True).start()
+    scaled(K)
+    _, c = mk(["complete"], {"Mail": Svc([], "email")})
+    real(c, "Mail", "email", "mailtos://me:pw@127.0.0.1:%d?mode=ssl&"
+         "from=a@x.example&to=b@x.example" % s.getsockname()[1])
+    c.errors = []
+    c._pushraker_error = lambda what, cause="", *a, **k: \
+        c.errors.append(cause)
+    sent = await c._send("complete", "U1 complete", "x", plain=True)
+    e = entry_of(c, "U1 complete")["sends"][0]
+    check("said in plain words, and not tried again and again",
+          sent is False and "doesn't trust the mail server's certificate"
+          in str(e) and len(e["log"]) == 1
+          and "certificate" in str(c.errors), (e, c.errors))
+    d = c.rows["complete"][1][0]
+    got = await c._test_out(d.ap, "email", pn.SendLog.tag(d.ap), "Test",
+                            "<!doctype html>x", None, [])
+    check("...by Send Test too", "doesn't trust the mail server's" in got[3],
+          got)
 
 
 async def test_matrix_answer_lost():

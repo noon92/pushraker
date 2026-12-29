@@ -96,6 +96,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         r = requests.request(
             (meta["qsd"].get("method") or "POST").upper(), where,
             data=json.dumps(data), auth=auth, timeout=TIMEOUT,
+            **sending.tls(meta),
             headers=dict(sending.AGENT, **dict(
                 {"Content-Type": "application/json"}, **headers)))
     except (requests.RequestException, UnicodeError) as e:

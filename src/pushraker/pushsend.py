@@ -5,7 +5,7 @@
 """Sends to Telegram, Pushover and Gotify, as each one's own documentation
 says (settings.row_url makes the addresses):
 
-  tgram://<bot token>/<chat[:topic]>?silent=yes
+  tgram://<bot token>/<chat[:topic]>[/<chat>...]?silent=yes
   pover://<user key>@<app token>[/<device>]?priority=1&url=...&url_title=...
   gotify://<server[:port]>[/<path>]/<app token>?priority=high
       &format=markdown                                      (gotifys: https)
@@ -20,11 +20,11 @@ import logging
 import mimetypes
 import os
 import re
-from typing import Any, Dict, Union
+from typing import Any, Dict, List, Optional, Union
 
 import requests
 
-from . import answers, arrived, sending
+from . import answers, arrived, i18n, sending, services
 from .sending import why
 
 log = logging.getLogger(sending.LOG)
@@ -81,26 +81,78 @@ def visible(text: str) -> int:
         "utf-16-le")) // 2
 
 
-@sending.sender("tgram")
+# The chat of a bot's owner, for an address without one: {token: chat}
+_owners: Dict[str, int] = {}
+
+
+def _places(meta: Dict[str, Any]) -> List[str]:
+    return [x for x in meta["fullpath"].split("/") if x]
+
+
+def _owner(token: str) -> str:
+    """Whoever wrote to the bot first of those it still knows, as it was
+    always done for an address without a chat; "": nobody."""
+    if token not in _owners:
+        try:
+            r = requests.get(f"{TELEGRAM}{token}/getUpdates",
+                             params={"limit": 10},
+                             headers=sending.AGENT, timeout=TIMEOUT,
+                             allow_redirects=False)
+            found = [x["message"]["from"]["id"] for x in r.json()["result"]
+                     if "from" in (x.get("message") or {})]
+        except requests.RequestException as e:
+            log.warning("Telegram: %s", why(e))
+            return ""
+        except (ValueError, KeyError, TypeError, AttributeError):
+            log.warning("Telegram: the bot's messages can't be read: "
+                        "error=%d", r.status_code)
+            return ""
+        if not found:
+            log.warning("Telegram: there is no chat to send to: send the bot "
+                        "a message, or put the chat's number in the address")
+            return ""
+        _owners[token] = int(found[0])
+    return str(_owners[token])
+
+
+def _at(meta: Dict[str, Any]) -> Optional[str]:
+    """(detect=no: oldforms.py, where none of its chats can be one)"""
+    return "" if meta["netloc"] and (
+        _places(meta) or meta["qsd"].get("detect") != "no") else None
+
+
+def _too_large(label: str) -> str:
+    """The line under a text whose picture its service wouldn't take."""
+    log.warning("%s: %s (%s)", label, services.NO_PICTURE,
+                services.cause("large"))
+    return "\n" + i18n.t("srv.cmp.no_image")
+
+
+@sending.sender("tgram", at=_at)
 def telegram(body: str, title: str, notify_type: Any, attach: Any,
              meta: Dict[str, Any]) -> bool:
     """title and body are HTML (component._telegram_prepare). A text too
     long for a picture's comes after the picture, as a message of its own."""
-    text = re.sub(r"\r*\n[\r\n]+", "\r\n",
-                  f"<b>{title}</b>\r\n{body}" if title else body)
     path = sending.picture(attach)
     size = os.path.getsize(path) if path else 0
     if size > FILE_MAX:
-        log.warning("Telegram: the picture is too large")
-        return False
+        path, body = None, body + html.escape(_too_large("Telegram"), False)
+    text = re.sub(r"\r*\n[\r\n]+", "\r\n",
+                  f"<b>{title}</b>\r\n{body}" if title else body)
     q = meta["qsd"]
+    silent = q.get("silent") == "yes"
+    places = _places(meta) or [x for x in [_owner(meta["netloc"])] if x]
     sent = arrived.current()
     done = sent.done if sent else set()
+    if sent and len(places) > 1:
+        sent.record.apart = True
 
     def ask(what: str, **kw: Any) -> bool:
         return _post("Telegram", f"{TELEGRAM}{meta['netloc']}/{what}", **kw)
-    ok = True
-    for place in filter(None, meta["fullpath"].split("/")):
+    ok = bool(places)
+    for place in places:
+        if ("text", place) in done:
+            continue
         chat, _, topic = place.partition(":")
         to: Dict[str, Any] = {"chat_id": _number(chat)}
         if topic:
@@ -112,6 +164,8 @@ def telegram(body: str, title: str, notify_type: Any, attach: Any,
             if what == "sendPhoto" and size > PHOTO_MAX:
                 what, field = WAYS[-1][1:]
             data = dict(to, title=os.path.basename(path))
+            if silent:
+                data["disable_notification"] = True
             if short:
                 data.update(caption=text, parse_mode="HTML",
                             show_caption_above_media=q.get(
@@ -121,25 +175,31 @@ def telegram(body: str, title: str, notify_type: Any, attach: Any,
                     field: (os.path.basename(path), f)})
             if not there:
                 ok = False
+                if sent:
+                    sent.record.picture_missed = True
                 continue
-            if short:
-                continue
-            # (not again when only the text fails)
-            done.add(("picture", place))
-        if ("text", place) not in done:
-            if ask("sendMessage", json=dict(
-                    to, text=text, parse_mode="HTML",
-                    disable_notification=q.get("silent") == "yes",
-                    disable_web_page_preview=q.get("preview") != "yes")):
-                done.add(("text", place))
-            else:
-                ok = False
+            if not short:
+                # (not again when only the text fails)
+                done.add(("picture", place))
+        else:
+            short = False
+        if short or ask("sendMessage", json=dict(
+                to, text=text, parse_mode="HTML",
+                disable_notification=silent,
+                disable_web_page_preview=q.get("preview") != "yes")):
+            done.add(("text", place))
+            if sent:
+                sent.record.arrived = True
+        else:
+            ok = False
     return ok
 
 
 def _number(text: str) -> Union[int, str]:
-    """A chat's or topic's number; a channel's name stays one."""
-    return int(text) if re.fullmatch(r"-?\d+", text) else text
+    """A chat's or topic's number; a channel's name has an @. (@12345 is a
+    number too: no channel's name starts with a digit)"""
+    text = text.lstrip("@")
+    return int(text) if re.fullmatch(r"-?\d+", text) else "@" + text
 
 
 # ---- Pushover --------------------------------------------------------------
@@ -174,13 +234,13 @@ def pushover(body: str, title: str, notify_type: Any, attach: Any,
     kind = str(mimetypes.guess_type(path or "")[0])
     if path and not kind.startswith("image/"):
         path = None             # (it takes pictures only)
+    if path and not 0 < os.path.getsize(path) <= PICTURE_MAX:
+        path = None
+        data["message"] = body + _too_large("Pushover")
     # (the token is in the form too: that is the one its API documents)
     auth = (meta["host"], "")
     if path is None:
         return _post("Pushover", PUSHOVER, auth=auth, data=data)
-    if not 0 < os.path.getsize(path) <= PICTURE_MAX:
-        log.warning("Pushover: the picture is too large")
-        return False
     with open(path, "rb") as f:
         return _post("Pushover", PUSHOVER, auth=auth, data=data, files={
             "attachment": (os.path.basename(path), f)})
@@ -208,5 +268,5 @@ def gotify(body: str, title: str, notify_type: Any, attach: Any,
             "client::display": {"contentType": "text/markdown"}}
     return _post(
         "Gotify", sending.server(meta, meta["kind"] == "gotifys")
-        + f"{path.rstrip('/')}/message", move=True,
+        + f"{path.rstrip('/')}/message", move=True, **sending.tls(meta),
         headers={"X-Gotify-Key": token}, json=said)

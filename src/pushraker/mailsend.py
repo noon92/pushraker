@@ -36,7 +36,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import requests.certs
 
-from . import addresses, arrived, email_html, sending
+from . import addresses, arrived, email_html, sending, services
 
 log = logging.getLogger(sending.LOG)
 # To connect and log in, and then for a message: a server that looks one
@@ -98,6 +98,7 @@ class Account(NamedTuple):
     to: List[str]
     inline: bool
     headers: Dict[str, str]     # of its own
+    verify: bool
 
 
 def provider(host: str) -> str:
@@ -134,8 +135,9 @@ def account(meta: Dict[str, Any]) -> Optional[Account]:
     m = re.fullmatch(r"\s*(.*?)\s*<([^<>]*)>\s*", q.get("from", ""))
     name, given = m.groups() if m else ("", q.get("from", ""))
     sender = addresses.email(given or sender)
-    to = addresses.sendable(q.get("to") or meta["fullpath"].strip("/")
-                            or sender)
+    # (each once, however often it is there)
+    to = list({x.lower(): x for x in addresses.sendable(
+        q.get("to") or meta["fullpath"].strip("/") or sender)}.values())
     if not sender or not to:
         return None
     port = meta["port"] or {"starttls": 587, "ssl": 465, "none": 25}[security]
@@ -144,7 +146,7 @@ def account(meta: Dict[str, Any]) -> Optional[Account]:
                    q.get("inline") == "yes", dict(
                        {k[1:]: v for k, v in q.items() if k[:1] == "+"},
                        **({"Reply-To": q["reply"]} if q.get("reply")
-                          else {})))
+                          else {})), sending.verified(meta))
 
 
 def _at(meta: Dict[str, Any]) -> Optional[str]:
@@ -238,11 +240,14 @@ def message(a: Account, title: str, body: str, path: Optional[str],
 
 # ---- sending it ------------------------------------------------------------
 
-def _context() -> ssl.SSLContext:
+def _context(verify: bool) -> ssl.SSLContext:
     """What a server's certificate is checked by: this computer's list of
     who may sign one, and the one requests brings along (a printer often has
     none)."""
     context = ssl.create_default_context()
+    if not verify:
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        return context
     try:
         context.load_verify_locations(requests.certs.where())
     except OSError:
@@ -254,12 +259,12 @@ def _connect(a: Account) -> smtplib.SMTP:
     smtp: smtplib.SMTP
     if a.security == "ssl":
         smtp = smtplib.SMTP_SSL(a.server, a.port, timeout=CONNECT_TIMEOUT,
-                                context=_context())
+                                context=_context(a.verify))
     else:
         smtp = smtplib.SMTP(a.server, a.port, timeout=CONNECT_TIMEOUT)
     try:
         if a.security == "starttls":
-            smtp.starttls(context=_context())
+            smtp.starttls(context=_context(a.verify))
         if a.user and a.password:
             smtp.login(a.user, a.password)
         if smtp.sock is not None:
@@ -345,6 +350,10 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     if left:
         try:
             smtp = _connect(a)
+        except ssl.SSLCertVerificationError as e:
+            log.debug("email: %s", e)
+            log.warning("email: %s", services.cause("mail_certificate"))
+            return False
         except (OSError, ValueError, smtplib.SMTPException) as e:
             # (what a server says of a login can have it in it: not above
             # debug, which goes to no log)

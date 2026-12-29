@@ -25,6 +25,7 @@ import os
 import re
 import socket
 import ssl
+import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
@@ -39,6 +40,8 @@ from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
 log = logging.getLogger(sending.LOG)
+# This thread's address says that no certificate is checked (sending.tls)
+_unchecked = threading.local()
 
 
 class Fail(Exception):
@@ -99,7 +102,8 @@ def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
         r = requests.request(
             method, url, headers=dict({"User-Agent": "pushraker"},
                                       **(headers or {})),
-            timeout=TIMEOUT, allow_redirects=False, **kw)
+            timeout=TIMEOUT, allow_redirects=False,
+            **getattr(_unchecked, "tls", {}), **kw)
     if 300 <= r.status_code < 400:
         raise Fail("moved")
     if r.status_code == 429:
@@ -450,7 +454,7 @@ def _mqtt(job: Job) -> None:
     try:
         mqtt.send(job.at, job.who, job.key,
                   ([(f"{job.to}/picture", shot)] if shot else [])
-                  + [(job.to, text)])
+                  + [(job.to, text)], **getattr(_unchecked, "tls", {}))
     except mqtt.Refused as e:
         raise Fail(e.why, again=e.why == "busy")
     except ssl.SSLCertVerificationError:
@@ -558,6 +562,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
               prio if prio in LEVELS else "default",
               q.get("group") or "", buttons, title or "", body or "",
               sending.picture(attach))
+    _unchecked.tls = sending.tls(meta)
     try:
         if kind == "signal" and len(people(job.to)) > 1:
             _apart(job)
@@ -579,4 +584,6 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         else:
             # (short_cause reads the number)
             log.warning("%s: error=%d", label, e.code)
+    finally:
+        _unchecked.tls = {}
     return False
