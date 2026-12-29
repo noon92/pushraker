@@ -203,6 +203,55 @@ async def test_port_of_links():
           "opened at", got == [8080, 8090], got)
 
 
+async def test_no_host_header():
+    print("A request that doesn't say what address it was sent to")
+    from fakeweb import TestServer
+    from pushraker.standalone import host as hm, webserver
+
+    async def opened(at, docker=False):
+        """The address saved after one request that came in by `at` (None:
+        by the real one, a loopback)."""
+        class Same:
+            """The connection, but for the address it came in by."""
+            def __init__(self, thing):
+                self.thing = thing
+
+            def __getattr__(self, name):
+                got = getattr(self.thing, name)
+                return Same(got) if name in ("stream", "socket") else got
+
+            def getsockname(self):
+                return at, 4665
+        real = webserver.Request.__init__
+
+        def init(self, app, conn, *a):
+            real(self, app, conn if at is None else Same(conn), *a)
+        with tempfile.TemporaryDirectory() as d, \
+                patched(hm, in_docker=lambda: docker), \
+                patched(webserver.Request, __init__=init):
+            host = hm.Host(d)
+            srv = TestServer(host.app())
+            await srv.start_server()
+            try:
+                r, w = await asyncio.open_connection("127.0.0.1", srv.port)
+                w.write(b"GET /api/printers HTTP/1.0\r\n\r\n")
+                got = await asyncio.wait_for(r.read(), 10)
+                w.close()
+            finally:
+                await srv.close()
+            check("answered", b" 200 " in got[:20], got[:200])
+            return host.conf.get("address") or ""
+    for at, want in ((None, ""), ("192.168.7.5", "192.168.7.5"),
+                     ("::ffff:192.168.7.5", "192.168.7.5"),
+                     ("fd00::5", "fd00::5"), ("fe80::1%eth0", ""),
+                     ("", "")):
+        got = await opened(at)
+        check(f"by {at}: the address saved is {want or 'none'}, never this "
+              "computer's name", got == want, got)
+    got = await opened("172.17.0.2", True)
+    check("in Docker: not the container's", got == "", got)
+
+
 async def test_stop_with_camera():
     print("Pushraker stopped with a camera page open")
     from fakeweb import ClientSession, web

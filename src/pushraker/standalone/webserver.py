@@ -45,6 +45,7 @@ import errno
 import http
 import http.cookies
 import inspect
+import ipaddress
 import json
 import logging
 import os
@@ -271,7 +272,19 @@ class Request:
 
     @property
     def host(self) -> str:
-        return self.headers.get("Host") or socket.gethostname()
+        """The address it was sent to; without a Host header (HTTP/1.0),
+        this computer's own that it came in by. "": not known."""
+        said = self.headers.get("Host")
+        if said:
+            return said
+        try:
+            at = str(self.conn.stream.socket.getsockname()[0])
+            ip = ipaddress.ip_address(at)
+        except (AttributeError, OSError, ValueError, IndexError, TypeError):
+            return ""       # (gone already, or not by the network)
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        return "" if ip.is_link_local and ip.version == 6 else \
+            f"[{ip}]" if ip.version == 6 else str(ip)
 
     @property
     def cookies(self) -> Dict[str, str]:

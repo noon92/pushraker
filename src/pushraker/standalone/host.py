@@ -2284,11 +2284,18 @@ class Host:
             self.save()
         return web.json_response({"agreed": bool(self.conf.get("agreed"))})
 
+    @staticmethod
+    def _opened_at(request: web.Request) -> str:
+        """The address a browser used. (Docker: not the container's own,
+        which nothing else can reach.)"""
+        return "" if in_docker() and not request.headers.get("Host") else \
+            request.host
+
     async def _network(self, request: web.Request) -> str:
         """The network Scan looks through."""
-        await scan.learn_name(request.host or "")
+        await scan.learn_name(self._opened_at(request))
         return scan.network_guess(
-            request.host or "", str(self.conf.get("address") or ""),
+            self._opened_at(request), str(self.conf.get("address") or ""),
             in_docker())
 
     # The page was opened at the Pushraker address since Pushraker started
@@ -2301,20 +2308,21 @@ class Host:
         One seen at another address can be an SSH tunnel's or a proxy's: it
         counts only in Docker, until the page was opened at the Pushraker
         address (public_port_at), and when it's Pushraker's own port."""
-        seen = browser_port(request.host or "")
+        opened = self._opened_at(request)
+        seen = browser_port(opened)
         if not seen or request.headers.get(
                 "X-Forwarded-Proto", "").lower() == "https":
             return          # (the links are http://)
         addr = str(self.conf.get("address") or "").lower()
         there = bool(addr) and \
-            browser_host(request.host or "").lower() == addr
+            browser_host(opened).lower() == addr
         if not there:
             if in_docker():
                 # (known from before this start: a container made anew can
                 # have another -p. A tunnel ends at this computer)
                 if addr and self.conf.get("public_port_at") == addr and (
                         self._port_seen
-                        or not browser_host(request.host or "")):
+                        or not browser_host(opened)):
                     return
             elif seen != int(self.conf.get("port") or PORT):
                 return
@@ -2330,7 +2338,7 @@ class Host:
         if not self.conf.get("address"):
             # The pushraker address, by default: the one this browser used
             # (not a loopback: a printer can't reach that)
-            guess = browser_host(request.host or "")
+            guess = browser_host(self._opened_at(request))
             if guess:
                 self.conf["address"] = guess
                 changed = True
