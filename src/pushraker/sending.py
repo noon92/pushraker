@@ -22,7 +22,6 @@ priority, never on the event loop."""
 from __future__ import annotations
 
 import asyncio
-import functools
 import hashlib
 import importlib
 import json
@@ -31,7 +30,7 @@ import os
 import re
 import threading
 import traceback
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 from urllib.parse import unquote
 
@@ -263,10 +262,8 @@ class Services(List[Service]):
 
     async def async_notify(self, **note: Any) -> bool:
         note = _note(**note)
-        loop = asyncio.get_running_loop()
         return bool(self) and all(await asyncio.gather(*(
-            loop.run_in_executor(_pool, functools.partial(_one, x, note))
-            for x in self)))
+            _in_thread(x, note) for x in self)))
 
 
 def known(url: str) -> bool:
@@ -307,6 +304,36 @@ def _one(service: Service, note: Dict[str, Any]) -> bool:
         log.warning("%s: %s%s", service.kind, type(e).__name__, "".join(
             f" ({os.path.basename(x.filename)}:{x.lineno})" for x in at))
         return False
+
+
+async def _in_thread(service: Service, note: Dict[str, Any]) -> bool:
+    # (its own Future, not the pool's: a computer that is out of threads
+    # makes submit() fail, with the job in the pool's queue all the same. It
+    # would be sent whenever a thread is there, besides the next attempt)
+    job: "Future[bool]" = Future()
+
+    def run() -> None:
+        if job.set_running_or_notify_cancel():
+            job.set_result(_one(service, note))
+    try:
+        _pool.submit(run)
+    except RuntimeError as e:
+        if job.cancel():
+            # (SendLog wraps send(), so what is logged here would be nobody's)
+            _tell(service, "%s: not sent: %s", service.kind, e)
+            return False
+    # (cancelling this wait doesn't take back what is being sent; what hasn't
+    # begun is taken back)
+    return await asyncio.wrap_future(job)
+
+
+def _tell(service: Service, text: str, *a: Any) -> None:
+    """A warning from outside a send, for that send's own list of messages
+    (component.SendLog.tag) too."""
+    log.warning(text, *a)
+    mine = getattr(service, "_pushraker_msgs", None)
+    if mine is not None:
+        mine.append(text % a)
 
 
 def _threads(most: int) -> ThreadPoolExecutor:

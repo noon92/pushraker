@@ -43,7 +43,7 @@ class Limit:
         self._end = time.monotonic() + seconds
 
     def __enter__(self) -> "Limit":
-        self._timer.start()
+        self._begin()
         _going.add(self)
         return self
 
@@ -77,7 +77,14 @@ class Limit:
         self._timer.cancel()
         self._timer = threading.Timer(seconds, self._cut)
         self._timer.daemon = True
-        self._timer.start()
+        self._begin()
+
+    def _begin(self) -> None:
+        # (no thread to be had: without a limit then, but for the socket's
+        # own. The message may be out already, and an error here would have
+        # it sent again)
+        with contextlib.suppress(RuntimeError):
+            self._timer.start()
 
     def _cut(self) -> None:
         with self._lock:
