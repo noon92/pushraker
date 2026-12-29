@@ -14,12 +14,16 @@ the service's own part.
 import os
 import re
 import socket
+import ssl
 import sys
+import tempfile
 import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, HERE)
+import mqtt_broker  # noqa: E402
 from pushraker import arrived, sending, services, web, webhooksend  # noqa: E402
 
 _passes = _failures = 0
@@ -35,7 +39,7 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
 
 
-def server(each):
+def server(each, tls=None):
     s = socket.create_server(("127.0.0.1", 0))
 
     def run():
@@ -44,10 +48,15 @@ def server(each):
                 c, _ = s.accept()
             except OSError:
                 return
-            each(c)
-            c.close()
+            try:
+                if tls:
+                    c = tls.wrap_socket(c, server_side=True)
+                each(c)
+            except OSError:
+                pass
+            c.close()       # (TLS: without its own goodbye, as a crash is)
     threading.Thread(target=run, daemon=True).start()
-    return s, f"http://127.0.0.1:{s.getsockname()[1]}/x"
+    return s, f"http{'s' if tls else ''}://127.0.0.1:{s.getsockname()[1]}/x"
 
 
 def whole(c):
@@ -67,6 +76,10 @@ def partly(c):
 
 def hung_up():
     told = []
+    with tempfile.TemporaryDirectory() as tmp:
+        cert, key = mqtt_broker.certificate(tmp)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(cert, key)
     was, arrived.no_answer = arrived.no_answer, lambda *a: told.append(1)
     try:
         for name, each, there in (
@@ -75,16 +88,20 @@ def hung_up():
                  lambda c: time.sleep(.05), False),
                 ("reads it, then hangs up", whole, True),
                 ("begins to answer, then hangs up", partly, True)):
-            for size in (5, 300000):
-                s, url = server(each)
+            for size, over in ((5, None), (300000, None), (5, tls),
+                               (300000, tls)):
+                if over and not there:
+                    continue    # (no TLS with a server that isn't up yet)
+                s, url = server(each, over)
                 del told[:]
                 for _ in range(6):
                     try:
-                        web.post(url, data=b"x" * size, timeout=5)
+                        web.post(url, data=b"x" * size, timeout=5,
+                                 verify=False)
                     except web.RequestException:
                         pass
                 s.close()
-                check(f"a server that {name}, {size} bytes: may be there: "
+                check(f"a server that {name}, {url[:5]} {size} bytes: may be there: "
                       f"{there}", len(told) == (6 if there else 0), told)
     finally:
         arrived.no_answer = was

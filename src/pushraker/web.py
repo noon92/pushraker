@@ -702,7 +702,8 @@ def _once(method: str, at: _At, headers: Dict[str, str],
         sock.settimeout(timeout[1])
         return answers.read(line, method, at.url)
     except (OSError, http.client.HTTPException) as e:
-        if there and not harmless and (within.late() or not _unread(sock, e)):
+        if there and not harmless and (within.late() or not (
+                line.reset or _unread(sock, e))):
             arrived.no_answer()
         raise
     finally:
@@ -717,7 +718,10 @@ def _unread(sock: Any, e: Exception) -> bool:
     if isinstance(e, (BrokenPipeError, ConnectionResetError)) and \
             not isinstance(e, http.client.RemoteDisconnected):
         return True
-    if isinstance(e, (socket.timeout, TimeoutError)):
+    if isinstance(e, (socket.timeout, TimeoutError)) or \
+            isinstance(sock, ssl.SSLSocket):
+        # (behind TLS somebody was there to talk to; and OpenSSL answers the
+        # end of a connection, which then looks like a reset)
         return False
     for _n in range(10):
         try:
@@ -737,7 +741,7 @@ class _Line(io.RawIOBase):
     def __init__(self, sock: Any, timeout: float) -> None:
         self.sock, self._timeout = sock, timeout
         self.early = b""
-        self._over = False
+        self._over = self.reset = False
 
     def refused(self) -> bool:
         """Whether it has said no already: the rest needn't be sent."""
@@ -745,7 +749,10 @@ class _Line(io.RawIOBase):
             try:
                 self.sock.settimeout(0)
                 piece = self.sock.recv(PIECE)
-            except OSError:     # (nothing yet; or what sending will run into)
+            except OSError as e:
+                # (nothing yet; or what sending will run into)
+                self.reset = self.reset or isinstance(
+                    e, ConnectionResetError)
                 break
             finally:
                 self.sock.settimeout(self._timeout)

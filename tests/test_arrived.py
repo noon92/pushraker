@@ -788,9 +788,9 @@ async def test_mail_untrusted_page():
     await change(email_check_certificate="true")
     check("...and unticked: said again", await said(c) == got, await said(c))
     # The server gets a certificate that is trusted
-    from pushraker import mailsend
-    with mock.patch.object(mailsend, "_context",
-                           lambda verify, real=mailsend._context: real(False)):
+    from pushraker import web as sender_web
+    with mock.patch.object(sender_web, "context",
+                           lambda verify, real=sender_web.context: real(False)):
         ok = await send(c)
     check("an email arrives: no longer, nor after a restart", ok is True
           and (await said(c))[0] == "" and not os.path.exists(kept)
@@ -808,8 +808,8 @@ async def test_mail_untrusted_page():
           not r["ok"] and r["untrusted"] == {"m": got[0]}
           and await said(c) == got, r)
     m.login = "535 no"
-    with mock.patch.object(mailsend, "_context",
-                           lambda verify, real=mailsend._context: real(False)):
+    with mock.patch.object(sender_web, "context",
+                           lambda verify, real=sender_web.context: real(False)):
         r = await c._ep_test(Test())
     check("the certificate accepted, the login refused: no longer",
           not r["ok"] and "535" in str(r["lines"]) and r["untrusted"] == {}
