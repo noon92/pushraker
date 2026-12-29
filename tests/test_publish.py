@@ -11,6 +11,7 @@ scripts, run here in a made-up repository, with a stand-in for gh.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -192,6 +193,139 @@ def test_image_names(folder):
           isinstance(got, tuple) and "503" in got[0] and got[1] == [], got)
 
 
+INSPECT = """#!/bin/sh
+echo "docker $*" >> "$CALLS"
+case "$*" in
+  "login "*) cat > /dev/null;;
+  *"inspect ghcr.io/noon92/pushraker:latest "*) say=$LATEST;;
+  *"inspect ghcr.io/noon92/pushraker:beta "*) say=$BETA;;
+  "run "*) echo 6.6.3; exit 0;;
+  *" -") cat >> "$CALLS";;
+esac
+case "$say" in
+  broken) echo "ERROR: 503" >&2; exit 1;;
+  none) echo "ERROR: not found" >&2; exit 1;;
+esac
+for x in $say; do echo "$x"; done
+"""
+
+
+def test_newer_tornado():
+    print("Is there a newer Tornado")
+    sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+    import newer_tornado as nt
+
+    def there(**more):
+        f = {"yanked": False, "requires_python": ">=3.11"}
+        return {"releases": dict({"6.5.10": [dict(
+            f, requires_python=">=3.9")], "6.6.2": [f, f]}, **{
+                k.replace("_", "."): v for k, v in more.items()})}
+    ok = {"yanked": False, "requires_python": ">=3.11"}
+    for what, more, want in (
+            ("the newest", {"6_6_10": [ok]}, "6.6.10"),
+            ("not a beta", {"6_7_0b1": [ok], "6_7_0rc1": [ok],
+                            "7_0_dev1": [ok]}, "6.6.2"),
+            ("not one that was withdrawn", {"6_6_3": [dict(
+                ok, yanked=True)]}, "6.6.2"),
+            ("one with a file left", {"6_6_3": [dict(
+                ok, yanked=True), ok]}, "6.6.3"),
+            ("not one without files", {"6_6_3": []}, "6.6.2"),
+            ("not one for a newer Python", {"6_7_0": [dict(
+                ok, requires_python=">=3.13")]}, "6.6.2"),
+            ("one corrected after it", {"6_6_2_post1": [ok]},
+             "6.6.2.post1")):
+        got = nt.newest(there(**more), (3, 12))
+        check(what, got == want, got)
+    check("an older Python: its newest",
+          nt.newest(there(), (3, 10)) == "6.5.10")
+    check("what a Python has to be", nt.runs_on("!=3.0.*, >=3.6,<4", (3, 12))
+          and not nt.runs_on("!=3.12.*", (3, 12))
+          and not nt.runs_on("~=3.12", (3, 12)) and nt.runs_on(None, (3, 12)))
+    check("the images that have an older one, or don't say",
+          nt.old(["0.5.0=6.6.1", "0.5.0=6.6.2", "0.5.1b1=6.6.3",
+                  "0.4.9="], "6.6.2") == ["v0.5.0", "v0.4.9"])
+    check("both names on one release: once", nt.old(
+        ["0.5.0=6.6.1", "0.5.0=6.6.1"], "6.6.2") == ["v0.5.0"])
+    try:
+        nt.old(['0.5.0"];x=6'], "6.6.2")
+        e = None
+    except ValueError as x:
+        e = x
+    check("a label that is no release: refused", e is not None)
+
+
+def test_daily(folder):
+    print("The Docker image, once a day")
+    flow = os.path.join(os.path.dirname(WORKFLOW), "docker.yml")
+    write(os.path.join(folder, "bin", "docker"), INSPECT)
+    os.chmod(os.path.join(folder, "bin", "docker"), 0o755)
+    ok = [{"yanked": False, "requires_python": ">=3.11"}]
+    write(os.path.join(folder, "pypi.json"), json.dumps(
+        {"releases": {"6.6.2": ok, "6.6.3": ok}}))
+    with open(os.path.join(HERE, "..", "tools", "newer_tornado.py"),
+              encoding="utf-8") as f:
+        text = f.read()
+    there = "https://pypi.org/pypi/tornado/json"
+    assert there in text
+    write(os.path.join(folder, ".now", "tools", "newer_tornado.py"),
+          text.replace(there, "file://" + os.path.join(folder,
+                                                       "pypi.json")))
+    shutil.copy(os.path.join(HERE, "..", "Dockerfile"),
+                os.path.join(folder, ".now", "Dockerfile"))
+    calls, out = (os.path.join(folder, n) for n in ("calls", "out"))
+
+    def go(step, **env):
+        write(calls, "")
+        write(out, "")
+        r = run(step, folder, flow, PATH=os.path.join(folder, "bin") + ":"
+                + os.environ["PATH"], CALLS=calls, GITHUB_OUTPUT=out,
+                TOKEN="x", GITHUB_ACTOR="someone", GITHUB_REPOSITORY="a/b",
+                IMAGE="ghcr.io/noon92/pushraker", HAS="tornado", **env)
+        with open(out) as f, open(calls) as g:
+            return r, f.read().strip(), g.read()
+    for what, latest, beta, want in (
+            ("both have it", "0.5.0=6.6.3", "0.5.1b1=6.6.3", "[]"),
+            ("one is older", "0.5.0=6.6.2", "0.5.1b1=6.6.3", '["v0.5.0"]'),
+            ("both are the same release", "0.5.0=6.6.2", "0.5.0=6.6.2",
+             '["v0.5.0"]'),
+            ("two releases", "0.5.0=6.6.2", "0.5.1b1=6.6.2",
+             '["v0.5.0", "v0.5.1b1"]'),
+            ("one kind of computer is older", "0.5.0=6.6.3 0.5.0=6.6.2",
+             "0.5.0=6.6.3", '["v0.5.0"]'),
+            ("no finished release yet, and it doesn't say", "none",
+             "0.5.0b4=", '["v0.5.0b4"]')):
+        r, got, _c = go("Which releases", DAILY="true", TAG="",
+                        LATEST=latest, BETA=beta)
+        check(f"{what}: {want}", r.returncode == 0 and got == "tags=" + want,
+              (r.stdout, got))
+    r, got, _c = go("Which releases", DAILY="true", TAG="", LATEST="broken",
+                    BETA="0.5.0=6.6.2")
+    check("the registry doesn't answer: red, nothing is built",
+          r.returncode != 0 and not got, (r.stdout, got))
+    for tag, good in (("v0.5.0", True), ("", True), ("v0.5.0b4", True),
+                      ('x"]', False), ("main", False)):
+        r, got, c = go("Which releases", DAILY="false", TAG=tag)
+        check(f"asked for {tag or 'by a push'}: "
+              f"{'that one' if good else 'refused'}", (
+                  r.returncode == 0 and got == f'tags=["{tag}"]' if good
+                  else r.returncode != 0 and not got) and not c,
+              (r.stdout, got))
+    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64")
+    lines = c.splitlines()
+    check("built anew, and its Tornado is on its label", r.returncode == 0
+          and "--no-cache" in lines[0] and any(
+              "--label tornado=6.6.3 -" in x and "0.5.0-amd64" in x
+              for x in lines) and lines[-1]
+          == "FROM ghcr.io/noon92/pushraker:0.5.0-amd64", (r.stdout, c))
+    with open(flow, encoding="utf-8") as f:
+        text = f.read()
+    check("only here, not in forks; every action by its commit",
+          "github.event_name != 'schedule' || github.repository == "
+          "'noon92/pushraker'" in text and all(
+              re.search(r"@[0-9a-f]{40} ", x) for x in text.splitlines()
+              if "uses:" in x))
+
+
 if __name__ == "__main__":
     if os.name == "nt" or not shutil.which("bash") or \
             not shutil.which("git"):
@@ -201,5 +335,8 @@ if __name__ == "__main__":
     test_notes()
     with tempfile.TemporaryDirectory() as tmp:
         test_image_names(tmp)
+    test_newer_tornado()
+    with tempfile.TemporaryDirectory() as tmp:
+        test_daily(tmp)
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
