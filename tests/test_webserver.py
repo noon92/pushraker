@@ -599,6 +599,8 @@ async def test_many_connections():
               2 <= tries[0] <= 7 and len(said) == 1, (tries, log.lines))
         site._listening = [real]
         site._paused.clear()
+        # (it can be in one of its tries just then)
+        IOLoop.current().remove_handler(real)
         IOLoop.current().add_handler(real, site._accept, IOLoop.READ)
         await asyncio.sleep(.3)
         got = await raw(srv.port, ask("GET", "/hi"))
