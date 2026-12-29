@@ -118,7 +118,7 @@ def run_facts_tests():
     guide = read("docs", "porting-guide.md")
     page = read("docs", "third-party.md").lower()
     pips = re.findall(r'^    "([A-Za-z0-9-]+)', read("pyproject.toml").split(
-        "\ndependencies = [")[1].split("]")[0], re.M) + ["aiohttp", "tornado"]
+        "\ndependencies = [")[1].split("]")[0], re.M) + ["tornado"]
     for f in glob.glob(os.path.join(ROOT, "*", "*", "*.json")):
         pips += re.findall(r'"pip": "([A-Za-z0-9-]+)', open(
             f, encoding="utf-8").read())

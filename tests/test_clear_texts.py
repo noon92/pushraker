@@ -460,7 +460,7 @@ def test_printer_page(p):
 
 def serve_empty():
     """Standalone without a printer: this file started with --empty."""
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host
 
     async def run():

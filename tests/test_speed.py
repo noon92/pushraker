@@ -427,8 +427,8 @@ async def test_start_hands_back():
 async def test_download_paced():
     print("A download is held up while its reader is behind")
     import importlib.util
-    from aiohttp import web
-    from aiohttp.test_utils import TestServer
+    from fakeweb import web
+    from fakeweb import TestServer
     # (under a name of its own: test_pushraker has a stand-in "moonraker")
     folder = os.path.join(HERE, "..", "harnesses", "moonraker")
     spec = importlib.util.spec_from_file_location(
@@ -437,7 +437,7 @@ async def test_download_paced():
     sys.modules["speed_moonraker"] = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sys.modules["speed_moonraker"])
     from speed_moonraker import client as cl
-    from speed_moonraker import tornado_http as th
+    from pushraker import webclient as th
     data = os.urandom(1 << 20) * 24
     sent = [0]
 

@@ -163,9 +163,9 @@ def run_hostlog_tests():
               [os.path.basename(p) for p in hostlog.files()] ==
               ["pushraker.log.1", "pushraker.log"])
 
-        # A request's line (aiohttp's access log) never holds an incoming
+        # A request's line (the web server's log) never holds an incoming
         # webhook's key
-        logging.getLogger("aiohttp.access").info(
+        logging.getLogger("pushraker.access").info(
             '%s "%s" 200', "10.0.0.7",
             "POST /p/u1/server/pushraker/hook?key=SECRETKEY123&x=1 HTTP/1.1")
         for h in root.handlers:
@@ -183,7 +183,7 @@ def run_hostlog_tests():
                      "MUTEKEY12345 HTTP/1.1",
                      "POST /p/u1/server/pushraker/test?pk=PAGEKEY12345&a=1 "
                      "HTTP/1.1"):
-            logging.getLogger("aiohttp.access").info(
+            logging.getLogger("pushraker.access").info(
                 '%s "%s" 200', "10.0.0.7", line)
         for h in root.handlers:
             h.flush()

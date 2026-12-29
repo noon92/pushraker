@@ -6,7 +6,7 @@
 """What going through the whole of Pushraker by a list, with sixteen
 printers, found on 26 Dec 2026: each with the case that went wrong.
 
-  python3 tests/test_check_fixes.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_check_fixes.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -419,7 +419,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

@@ -8,7 +8,7 @@ closed, on a printer and standalone, by one rule (door.known_name); and
 every way its owner opens it stays open. With what the same review found
 in what the printer's Moonraker passes on, and in the login behind a proxy.
 
-  python3 tests/test_opened_by_name.py      (standalone's needs aiohttp)
+  python3 tests/test_opened_by_name.py      (standalone's needs tornado)
 """
 
 import asyncio
@@ -464,7 +464,7 @@ async def test_standalone():
     print("Standalone")
     import test_standalone as ts
     if ts.web is None:
-        print("  skipped: needs aiohttp")
+        print("  skipped: needs tornado")
         return
     from pushraker.standalone import host as hostmod
     real, door.RESOLV = door.RESOLV, "/nonexistent"

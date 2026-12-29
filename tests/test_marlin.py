@@ -14,7 +14,7 @@ standalone as it runs (host, connector, component), against
 
 Only the last step of a send is replaced (test_restarts.py's).
 
-  python3 tests/test_marlin.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_marlin.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -693,7 +693,7 @@ async def test_no_serial():
 async def test_redirects():
     """OctoPrint's key and login stay with OctoPrint."""
     print("Redirects")
-    from aiohttp import web
+    from fakeweb import web
     seen = []
 
     async def any_(r):
@@ -822,13 +822,13 @@ async def test_new_address():
 
 async def test_scan():
     print("Finding OctoPrint")
-    import aiohttp
+    from pushraker import webclient
     from pushraker.standalone import scan
     octo, fake = Octo(), ts.FakeMoonraker()
     await octo.start()
     mr = ts.TestServer(fake.app())
     await mr.start_server()
-    async with aiohttp.ClientSession() as s:
+    async with webclient.ClientSession() as s:
         r = await scan.probe(s, f"127.0.0.1:{octo.srv.port}")
         check("found without a key", r.get("kind") == "marlin" and
               r["harness"] == "marlin_generic" and "key_ok" not in r, r)
@@ -1276,7 +1276,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

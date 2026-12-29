@@ -35,6 +35,8 @@ import time
 import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
+from pushraker import webclient
+
 from . import protocol
 from .moonraker import moonraker
 from .protocol import BadAnswer, Status
@@ -246,8 +248,7 @@ class PrusaClient:
         if self._session is not None:
             return self._session
         if self._own_session is None:
-            import aiohttp
-            self._own_session = aiohttp.ClientSession()
+            self._own_session = webclient.ClientSession()
         return self._own_session
 
     def start(self) -> None:
@@ -397,13 +398,12 @@ class PrusaClient:
             raise Refused
 
     async def _get(self, path: str, most: int) -> Tuple[int, bytes, str]:
-        import yarl
         headers = {"Accept": "application/json"} if path in GETS else {}
         if self._nonce:
             headers["Authorization"] = protocol.digest(
                 self.password, self._nonce, path)
         async with self.session.get(
-                yarl.URL(self.base + path, encoded=True), headers=headers,
+                self.base + path, headers=headers,
                 allow_redirects=False) as r:
             body = b""
             async for chunk in r.content.iter_chunked(16384):

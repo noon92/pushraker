@@ -7,7 +7,7 @@
 printer reached through a stand-in Moonraker (its websocket API and
 files), the Klipper macros installed only on request, the password.
 
-  python3 tests/test_standalone.py      (needs aiohttp)
+  python3 tests/test_standalone.py      (needs tornado)
 """
 
 import asyncio
@@ -46,8 +46,8 @@ def check(name, ok, detail=""):
 
 
 try:
-    from aiohttp import web
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import web
+    from fakeweb import TestClient, TestServer
 except ImportError:
     web = None
 
@@ -198,7 +198,7 @@ class FakeMoonraker:
         f = form["file"]
         sub = form.get("path") or ""
         self.files[f"{form['root']}/{sub + '/' if sub else ''}{f.filename}"] \
-            = f.file.read()
+            = f.body
         return web.json_response({"result": {"item": {"path": f.filename}}})
 
     async def h_ws(self, request):
@@ -2253,8 +2253,7 @@ async def test_port_move():
     """Saving a new port moves the page there while running; the old
     port closes shortly after."""
     import socket
-    import aiohttp
-    from aiohttp import web
+    from fakeweb import ClientSession, web
     from pushraker.standalone import host as hostmod
 
     def free():
@@ -2272,7 +2271,7 @@ async def test_port_move():
         host.site = web.TCPSite(host.runner, "127.0.0.1", old)
         await host.site.start()
         try:
-            async with aiohttp.ClientSession() as s:
+            async with ClientSession() as s:
                 # Started with --port: the page can't change it
                 async with s.get(f"http://127.0.0.1:{old}/api/printers") as r:
                     fixed = (await r.json()).get("port_fixed")
@@ -2298,11 +2297,11 @@ async def test_port_move():
                 await parts.pause(3.5)
                 try:
                     # A new connection (an open keep-alive one may linger)
-                    async with aiohttp.ClientSession() as s2:
+                    async with ClientSession() as s2:
                         async with s2.get(
                                 f"http://127.0.0.1:{old}/api/printers"):
                             closed = False
-                except aiohttp.ClientError:
+                except OSError:
                     closed = True
                 check("...and the old port is closed", closed)
                 with open(os.path.join(data, hostmod.CONFIG)) as f:
@@ -2316,7 +2315,7 @@ async def test_scan_strangers():
     """A scan finds printers, not routers: a sign-in page is not Moonraker
     asking for a key; an announcement's Location that isn't an IP."""
     print("scan: not printers")
-    import aiohttp
+    from pushraker import webclient
     from pushraker.standalone import scan
     app = web.Application()
 
@@ -2340,8 +2339,8 @@ async def test_scan_strangers():
             site = web.TCPSite(r, "127.0.0.1", 0)
             await site.start()
             runs.append(r)
-            ports.append(site._server.sockets[0].getsockname()[1])
-        async with aiohttp.ClientSession() as sess:
+            ports.append(site.port)
+        async with webclient.ClientSession() as sess:
             got = await scan.probe_moonraker(sess, f"127.0.0.1:{ports[0]}")
             check("a router's 401 sign-in page: not a printer",
                   not got.get("found"), got)
@@ -3343,7 +3342,7 @@ async def test_mmu_panel():
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
     await site.start()
-    port = site._server.sockets[0].getsockname()[1]
+    port = site.port
     try:
         class Loop:
             async def run_in_thread(self, f, *a):
@@ -4359,7 +4358,7 @@ async def test_ffmpeg_detected():
 
 if __name__ == "__main__":
     if web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     for t in (
             test_own_settings_placed, test_everything_back,

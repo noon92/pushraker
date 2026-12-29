@@ -124,7 +124,7 @@ class CentauriCarbon:
         return self.status["PrintInfo"]
 
     async def start(self):
-        from aiohttp import web
+        from fakeweb import web
         app = web.Application()
         app.router.add_get("/websocket", self._ws)
         app.router.add_get("/board-resource/thumb.png", self._thumb)
@@ -132,7 +132,7 @@ class CentauriCarbon:
         await self.runner.setup()
         site = web.TCPSite(self.runner, self.address, self.port)
         await site.start()
-        self.port = site._server.sockets[0].getsockname()[1]
+        self.port = site.port
         if self.camera is None:
             self.camera = await camera_server(self)
             self.camera_port = self.camera.sockets[0].getsockname()[1]
@@ -163,11 +163,11 @@ class CentauriCarbon:
             await ws.close()
 
     async def _thumb(self, _r):
-        from aiohttp import web
+        from fakeweb import web
         return web.Response(body=PNG, content_type="image/png")
 
     async def _ws(self, request):
-        from aiohttp import web, WSMsgType
+        from fakeweb import WSMsgType, web
         if self.off:
             raise web.HTTPServiceUnavailable()
         if len(self.sockets) >= 5:

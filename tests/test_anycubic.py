@@ -10,7 +10,7 @@ component, each notification counted where it arrives, at an ntfy server on
 this computer. No real printer has been tried.
 
   python3 tests/test_anycubic.py [test_name ...]
-      (needs aiohttp, paho-mqtt, the openssl program)
+      (needs tornado, paho-mqtt, the openssl program)
 """
 
 import asyncio
@@ -100,7 +100,7 @@ class World:
         self.host = self.http = self.ntfy = None
 
     async def __aenter__(self):
-        from aiohttp import web
+        from fakeweb import web
         from pushraker import component as comp
         self.was = {(m, k): getattr(m, k) for m, k in (
             (ap, "HTTP_PORT"), (scan, "ANYCUBIC_PORT"), (cm, "INFO_EVERY"),
@@ -140,7 +140,7 @@ class World:
         site = web.TCPSite(self.runner, "127.0.0.1", 0)
         await site.start()
         self.ntfy = "http://127.0.0.1:%d" % \
-            site._server.sockets[0].getsockname()[1]
+            site.port
         return self
 
     async def __aexit__(self, *a):
@@ -151,7 +151,7 @@ class World:
             setattr(m, k, v)
 
     async def start(self, add=True):
-        from aiohttp.test_utils import TestClient, TestServer
+        from fakeweb import TestClient, TestServer
         self.host = hostmod.Host(self.data)
         self.http = TestClient(TestServer(self.host.app()))
         await self.http.start_server()

@@ -29,7 +29,9 @@ dependencies = [
 
 [project.optional-dependencies]
 # pushraker off the printer: python -m pushraker standalone
-standalone = ["aiohttp>=3.8", "tornado>=6.4.2"]
+# (Tornado: the web server and every connection to a printer. 6.5.8 limits
+# what a stranger can have it work on; the newest for Python 3.9 is 6.5.10)
+standalone = ["tornado>=6.5.8"]
 
 [project.urls]
 Homepage = "https://github.com/noon92/pushraker"

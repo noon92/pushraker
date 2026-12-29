@@ -16,7 +16,7 @@ format, with every step of the kit's list. A real one:
 
 prints what the printer did and what Pushraker would have sent.
 
-  python3 tests/test_prusa.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_prusa.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -673,11 +673,11 @@ async def test_models():
 async def test_scan():
     """Found by one question without a login; nothing else is."""
     print("Finding")
-    import aiohttp
+    from pushraker import webclient
     from pushraker.standalone import scan
     link = pp.PrusaLink(ts.web, ts.TestServer)
     await link.start()
-    async with aiohttp.ClientSession() as s:
+    async with webclient.ClientSession() as s:
         at = f"127.0.0.1:{link.port}"
         r = await scan.probe(s, at)
         check("found", r.get("kind") == "prusa" and r["url"] ==
@@ -850,7 +850,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     t0 = time.monotonic()

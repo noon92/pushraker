@@ -33,7 +33,7 @@ def serve(port, data):
     loop = asyncio.new_event_loop()
 
     async def start():
-        from aiohttp import web
+        from fakeweb import web
         h = host_mod.Host(data)
         runner = web.AppRunner(h.app())
         await runner.setup()

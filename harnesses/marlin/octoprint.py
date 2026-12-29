@@ -36,6 +36,8 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
+from pushraker import webclient
+
 from .base import (CONNECT_TIMEOUT, FILE_MAX, RECONNECT_MAX, Job, MarlinBase,
                    RpcError, job_name, not_known, number, unnamed, why)
 from .lines import clean, explain
@@ -137,11 +139,10 @@ class OctoPrintClient(MarlinBase):
     async def get(self, path: str, body: Any = None) -> Tuple[int, Any]:
         """(status, JSON): a GET, or a POST with `body`. A redirect isn't
         followed: the key would go with it."""
-        import aiohttp
         async with self.session.request(
                 "GET" if body is None else "POST", self.base + path,
                 headers=self.headers(), json=body, allow_redirects=False,
-                timeout=aiohttp.ClientTimeout(total=CONNECT_TIMEOUT)) as r:
+                timeout=webclient.ClientTimeout(total=CONNECT_TIMEOUT)) as r:
             data = b""
             async for chunk in r.content.iter_chunked(65536):
                 data += chunk
@@ -224,30 +225,23 @@ class OctoPrintClient(MarlinBase):
             delay = min(delay * 2, RECONNECT_MAX)
 
     async def _session_run(self) -> None:
-        import aiohttp
         me = await self._sign_in()
         await self._read_settings()
-        # A redirect isn't followed here either: the login would go with it
-        # (ws_connect has no switch for it, a session's trace sees it first)
-        trace = aiohttp.TraceConfig()
-        trace.on_request_redirect.append(self._redirected)
-        async with aiohttp.ClientSession(
-                connector=self.session.connector, connector_owner=False,
-                cookie_jar=self.session.cookie_jar,
-                trace_configs=[trace]) as session:
-            await self._listen(session, me)
+        await self._listen(me)
 
-    @staticmethod
-    async def _redirected(*_a: Any) -> None:
-        raise RpcError(T("marlin.octo.other", "What answers at this address "
-                         "isn't OctoPrint"))
-
-    async def _listen(self, session: Any, me: Dict[str, Any]) -> None:
+    async def _listen(self, me: Dict[str, Any]) -> None:
         """The push socket, until it is lost."""
-        import aiohttp
         ws_url = re.sub(r"^http", "ws", self.base) + "/sockjs/websocket"
-        ws = await asyncio.wait_for(session.ws_connect(
-            ws_url, heartbeat=30, max_msg_size=MESSAGE_MAX), CONNECT_TIMEOUT)
+        try:
+            ws = await asyncio.wait_for(self.session.ws_connect(
+                ws_url, heartbeat=30, max_msg_size=MESSAGE_MAX),
+                CONNECT_TIMEOUT)
+        except webclient.WSServerHandshakeError as e:
+            if 300 <= e.status < 400:
+                # (a redirect is never followed: the login would go with it)
+                raise RpcError(T("marlin.octo.other", "What answers at this "
+                                 "address isn't OctoPrint"))
+            raise
         try:
             await ws.send_json({"auth": f"{me['name']}:{me['session']}"})
             # (one message a second at most, half of what a browser gets)
@@ -257,7 +251,7 @@ class OctoPrintClient(MarlinBase):
                 "events": True, "plugins": False}})
             while True:
                 m = await asyncio.wait_for(ws.receive(), QUIET)
-                if m.type != aiohttp.WSMsgType.TEXT:
+                if m.type != webclient.WSMsgType.TEXT:
                     raise RpcError(T("marlin.why.lost", "Connection lost"))
                 try:
                     data = json.loads(m.data)
@@ -744,14 +738,13 @@ class OctoPrintClient(MarlinBase):
     async def _fetch(self, name: str, origin: str, dest: str) -> bool:
         if origin == "sdcard":
             return False        # (it can't be read from there)
-        import aiohttp
         path = f"/downloads/files/{urllib.parse.quote(origin, safe='')}/" + \
             urllib.parse.quote(name)
         loop = asyncio.get_event_loop()
         size = 0
         async with self.session.get(
                 self.base + path, headers=self.headers(),
-                allow_redirects=False, timeout=aiohttp.ClientTimeout(
+                allow_redirects=False, timeout=webclient.ClientTimeout(
                     total=None, sock_read=30, sock_connect=20)) as r:
             if r.status != 200:
                 log.info("[pushraker] %s: the print's file: HTTP %d",
@@ -797,11 +790,10 @@ class OctoPrintClient(MarlinBase):
     async def _is_picture(self, url: str) -> bool:
         """Whether a picture comes from there: OctoPrint's snapshot
         address is often one only its own machine reaches."""
-        import aiohttp
         try:
             async with self.session.get(
                     url, allow_redirects=False,
-                    timeout=aiohttp.ClientTimeout(total=5)) as r:
+                    timeout=webclient.ClientTimeout(total=5)) as r:
                 return r.status == 200 and (await r.content.read(3)
                                             ).startswith(b"\xff\xd8")
         except Exception:

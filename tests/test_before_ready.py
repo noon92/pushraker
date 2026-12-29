@@ -11,7 +11,7 @@ sent twice when the printer is ready at last. On test_restarts.py's
 stand-in printer (standalone) and test_pushraker.py's Moonraker (on a
 printer).
 
-  python3 tests/test_before_ready.py [test_name ...]     (needs aiohttp)
+  python3 tests/test_before_ready.py [test_name ...]     (needs tornado)
 """
 
 import asyncio
@@ -266,7 +266,7 @@ async def main():
 
 if __name__ == "__main__":
     if ts.web is None:
-        print("aiohttp isn't installed: skipped")
+        print("tornado isn't installed: skipped")
         sys.exit(0)
     logging.disable(logging.CRITICAL)
     asyncio.run(main())

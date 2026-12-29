@@ -15,15 +15,15 @@ import itertools
 import logging
 import os
 import secrets
+import socket
 import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-# Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
-# on every printer; standalone installs it). One client, one code path.
-from . import tornado_http as web_client
-from .words import T, in_english
+# Talking to Moonraker: Pushraker's one web client, on Tornado (Moonraker's
+# own library, so on every printer; standalone installs it)
+from pushraker import __version__, webclient as web_client
 
-from pushraker import __version__
+from .words import T, in_english
 
 try:
     from pushraker.lowprio import run as _in_thread
@@ -69,6 +69,31 @@ class NameTaken(Exception):
     """The saved name is another connection's just now."""
 
 
+def why(e: BaseException) -> str:
+    """A failed connection in words a user can act on (the same words
+    standalone's scan uses)."""
+    text = str(e)
+    low = text.lower()
+    if isinstance(e, (asyncio.TimeoutError, TimeoutError)) or \
+            "timeout" in low or "timed out" in low:
+        return T("moonraker.why.timeout", "No answer: timed out")
+    if isinstance(e, socket.gaierror) or "name or service not known" in low \
+            or "nodename nor servname" in low:
+        return T("moonraker.why.name",
+                 "Unknown name: use the IP address")
+    if isinstance(e, ConnectionRefusedError) or "refused" in low:
+        return T("moonraker.why.refused",
+                 "No printer answered at this address.")
+    code = getattr(e, "code", None)
+    if code in (401, 403):
+        return T("moonraker.why.login", "Moonraker wants a login (API key, "
+                 "or user name and password)")
+    if isinstance(e, (ConnectionError, OSError)) or \
+            type(e).__name__ == "StreamClosedError":
+        return T("moonraker.why.lost", "Connection lost")
+    return f"{type(e).__name__}: {text}" if text else type(e).__name__
+
+
 class MoonrakerClient:
     """One printer's Moonraker. `url`: its address (http://printer:7125,
     or http://printer with Moonraker behind nginx). `api_key`: when
@@ -96,9 +121,7 @@ class MoonrakerClient:
         # put on a printer is marked with it). `agent` is the one in use:
         # another only for as long as a connection needs it
         self.saved_agent = self.agent
-        # (A session passed in from elsewhere isn't Tornado's: its own)
-        self._session = session if isinstance(
-            session, web_client.ClientSession) else None
+        self._session = session
         self._own_session = self._session is None
         self._ws: Optional[web_client.ClientWebSocketResponse] = None
         self._ids = itertools.count(1)
@@ -416,9 +439,9 @@ class MoonrakerClient:
             except Exception as e:
                 # In words: refused, no answer, a login needed
                 self.last_error = str(e) if isinstance(e, RpcError) \
-                    else web_client.why(e)
+                    else why(e)
                 log.info("[pushraker] %s: %s", self.url, in_english(
-                    e if isinstance(e, RpcError) else web_client.why(e)))
+                    e if isinstance(e, RpcError) else why(e)))
             finally:
                 self._ws = self._queue = None
                 was = self.connected.is_set()

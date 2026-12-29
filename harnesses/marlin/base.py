@@ -35,7 +35,7 @@ import urllib.parse
 from typing import (Any, Awaitable, Callable, Dict, List, Optional, Sequence,
                     Tuple)
 
-from pushraker import gmeta, jobfile, lowprio, thumbs
+from pushraker import gmeta, jobfile, lowprio, thumbs, webclient
 
 from .lines import Firmware, clean, explain
 from .moonraker import moonraker
@@ -262,8 +262,7 @@ class MarlinBase:
         if self._session is not None:
             return self._session
         if self._own_session is None:
-            import aiohttp
-            self._own_session = aiohttp.ClientSession()
+            self._own_session = webclient.ClientSession()
         return self._own_session
 
     def start(self) -> None:

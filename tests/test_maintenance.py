@@ -1368,7 +1368,7 @@ async def run_printers_tests():
     print("Several printers")
     import time
     import test_standalone as ts
-    from aiohttp.test_utils import TestClient, TestServer
+    from fakeweb import TestClient, TestServer
     from pushraker.standalone import host
     mt.time = time
     data = tempfile.mkdtemp(dir=WORK)

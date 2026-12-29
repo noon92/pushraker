@@ -3,10 +3,9 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""The Moonraker client on Tornado (harnesses/moonraker/tornado_http.py):
-what a printer whose Moonraker has no aiohttp (the Creality Hi) runs.
-The client always uses it (on printers and standalone); here against the
-standalone tests' fake Moonraker.
+"""Pushraker's web client (pushraker.webclient, on Tornado), which every
+connection to a printer goes through, on printers and standalone: here with
+the Moonraker client against the standalone tests' fake Moonraker.
 
   python3 tests/test_tornado_client.py
 """
@@ -43,16 +42,16 @@ async def run():
     except ImportError:
         print("  skip  Tornado isn't installed")
         return
-    from aiohttp.test_utils import TestServer
+    from fakeweb import TestServer
     from test_standalone import FakeMoonraker
     from moonraker import client as cl
-    from moonraker import tornado_http as th
+    from pushraker import webclient as th
     fake = FakeMoonraker()
     srv = TestServer(fake.app())
     await srv.start_server()
     c = cl.MoonrakerClient(f"http://127.0.0.1:{srv.port}")
     try:
-        check("the session is Tornado's stand-in",
+        check("the session is Pushraker's own",
               isinstance(c.session, th.ClientSession))
         c.start()
         await asyncio.wait_for(c.connected.wait(), 10)
@@ -203,8 +202,8 @@ async def older(cl):
 async def given_up(th):
     """A connection given up on while it is being made (a time limit, a
     printer removed just then) doesn't stay open."""
-    from aiohttp import web
-    from aiohttp.test_utils import TestServer
+    from fakeweb import web
+    from fakeweb import TestServer
     came, answer, ended = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     async def ws(request):
@@ -242,8 +241,8 @@ async def given_up(th):
 async def let_go(th):
     """One that we close while messages are still coming: nothing of it is
     left (Tornado waited for ever behind two that nobody reads)."""
-    from aiohttp import web
-    from aiohttp.test_utils import TestServer
+    from fakeweb import web
+    from fakeweb import TestServer
 
     async def ws(request):
         r = web.WebSocketResponse()
@@ -305,8 +304,8 @@ async def streams(th):
     piece is read while the server still holds back the rest (on a
     printer that memory is Moonraker's; a whole log or G-code file at once
     took the Creality Hi's Moonraker down)."""
-    from aiohttp import web
-    from aiohttp.test_utils import TestServer
+    from fakeweb import web
+    from fakeweb import TestServer
     rest = asyncio.Event()
     piece = b"x" * 65536
 
@@ -359,7 +358,6 @@ async def streams(th):
             except (ConnectionError, asyncio.CancelledError):
                 pass
             return r
-        app.router._frozen = False
         app.router.add_get("/huge", huge)
         logged = []
 
@@ -410,7 +408,7 @@ async def stalls(th, app, srv, s, piece):
     """A transfer that stops sending ends once nothing has come for
     sock_read seconds, its connection closed; one that is slow but keeps
     moving is read to its end, however long it takes."""
-    from aiohttp import web
+    from fakeweb import web
     hung_up = {}
 
     async def stall(request):
@@ -423,11 +421,10 @@ async def stalls(th, app, srv, s, piece):
         try:
             for _ in range(400):
                 await asyncio.sleep(.05)
-                if request.transport is None \
-                        or request.transport.is_closing():
+                if request.conn.stream.closed():
                     gone.set()
                     break
-        except asyncio.CancelledError:      # (aiohttp's way to say so)
+        except asyncio.CancelledError:
             gone.set()
             raise
         return r
@@ -443,7 +440,6 @@ async def stalls(th, app, srv, s, piece):
             await r.write(b"y" * 100)
             await parts.pause(.25)
         return r
-    app.router._frozen = False
     app.router.add_get("/stall", stall)
     app.router.add_get("/silent", silent)
     app.router.add_get("/slow", slow)

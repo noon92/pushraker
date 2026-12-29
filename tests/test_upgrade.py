@@ -326,8 +326,8 @@ async def wait_for(what, timeout=20):
 async def updated(site, tag, no_own=False, restarted=False):
     """restarted: this version runs already, is updated, and Moonraker
     restarts within its process."""
-    from aiohttp import web
-    from aiohttp.test_utils import TestServer
+    from fakeweb import web
+    from fakeweb import TestServer
     from test_standalone import FakeMoonraker
     got = []
 
@@ -439,8 +439,8 @@ async def told(site, tag, objects, plugins, down=False, off=False,
     address of the printer's web interface is known; late: "mail", the mail
     server is down at first; "cut", what is owed was written by halves."""
     import email
-    from aiohttp import web
-    from aiohttp.test_utils import TestServer
+    from fakeweb import web
+    from fakeweb import TestServer
     from test_standalone import FakeMoonraker
     got, mails, broken = [], [], [down]
     no_mail = broken if late != "mail" else [True]

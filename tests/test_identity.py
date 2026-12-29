@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 import parts  # noqa: E402
 sys.path.insert(0, os.path.dirname(HERE))
 import test_standalone as ts  # noqa: E402
-from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
+from fakeweb import TestClient, TestServer  # noqa: E402
 from pushraker.standalone import identity as im  # noqa: E402
 
 _passes = _failures = 0

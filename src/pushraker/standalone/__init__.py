@@ -16,5 +16,5 @@ host.py is the web server (port 4665, "HONK" on a phone keypad): the
 printers' settings pages, their incoming webhooks, adding and removing
 printers, and an optional password.
 
-Needs aiohttp: pip install "pushraker[standalone]".
+Needs Tornado: pip install "pushraker[standalone]".
 """
