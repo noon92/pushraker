@@ -18,6 +18,7 @@ recipient is the sender: an address written by hand in moonraker.conf.)"""
 
 from __future__ import annotations
 
+import contextlib
 import html
 import html.parser
 import logging
@@ -32,7 +33,7 @@ from email.mime.application import MIMEApplication
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr, formatdate, make_msgid
+from email.utils import formataddr, formatdate, getaddresses, make_msgid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from . import addresses, arrived, email_html, sending, services, web, within
@@ -259,7 +260,12 @@ def message(a: Account, title: str, body: str, path: Optional[str],
     for k, v in dict({"X-Application": sending.NAME}, **dict(
             a.headers, **headers)).items():
         # (one line, whatever is in it)
-        text[k] = " ".join(str(v).split())
+        v = " ".join(str(v).split())
+        # (a name in it that isn't ASCII, apart from the address)
+        if k == "Reply-To" and not v.isascii():
+            with contextlib.suppress(UnicodeError):
+                v = ", ".join(map(formataddr, getaddresses([v])))
+        text[k] = v
     title = " ".join(title.split())
     text["Subject"] = title if title.isascii() else Header(title, "utf-8")
     text["From"] = formataddr(a.sender)
@@ -267,23 +273,6 @@ def message(a: Account, title: str, body: str, path: Optional[str],
 
 
 # ---- sending it ------------------------------------------------------------
-
-def _context(verify: bool) -> ssl.SSLContext:
-    """What a server's certificate is checked by: this computer's list of
-    who may sign one, and certifi's (a printer often has
-    none)."""
-    context = ssl.create_default_context()
-    if not verify:
-        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
-        return context
-    try:
-        path = web.certificates()
-        if path:
-            context.load_verify_locations(path)
-    except OSError:
-        pass
-    return context
-
 
 class _Few:
     """A mail server's answers, only so much of each."""
@@ -381,14 +370,14 @@ def _connect(a: Account, past_tls: Callable[[], None]) -> smtplib.SMTP:
     if a.security == "ssl":
         smtp = _watched(smtplib.SMTP_SSL, past_tls)(
             a.server, a.port, timeout=CONNECT_TIMEOUT,
-            context=_context(a.verify))
+            context=web.context(a.verify))
     else:
         smtp = _watched(smtplib.SMTP, past_tls)(
             a.server, a.port, timeout=CONNECT_TIMEOUT)
     try:
         if a.security == "starttls":
             try:
-                smtp.starttls(context=_context(a.verify))
+                smtp.starttls(context=web.context(a.verify))
             except smtplib.SMTPNotSupportedError:
                 raise _Cant("mail_starttls") from None
         if a.user and a.password:

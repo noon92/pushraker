@@ -127,6 +127,8 @@ FORMS = (
     ("ntfy://h.example.com/?mode=cloud&to=u1", [("https://ntfy.sh/u1",)]),
     ("hassios://h.example.com/a.token", [
         ("https://h.example.com/api/services/",)]),
+    ("mailtos://me:pw@example.com?reply=J%C3%B6rg%20<j@x.example>", [
+        ("'Reply-To': 'Jörg <j@x.example>'",)]),
     # Several in one part, by commas
     ("ntfys://ntfy.example.com/a,b", [
         ("https://ntfy.example.com/a'",), ("https://ntfy.example.com/b'",)]),

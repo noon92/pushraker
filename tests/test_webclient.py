@@ -625,6 +625,60 @@ async def test_left_while_connecting():
         await s.close()
 
 
+async def test_first_address_dead():
+    print("A name with two addresses, the first of them dead")
+    s = wc.ClientSession()
+    was = socket.getaddrinfo
+    # (takes no more connections and says nothing: as an unplugged cable's)
+    dead = socket.socket()
+    dead.bind(("127.0.0.1", 0))
+    dead.listen(0)
+    full = []
+    for _ in range(4):
+        x = socket.socket()
+        x.setblocking(False)
+        x.connect_ex(dead.getsockname())
+        full.append(x)
+    others = []
+
+    def two(host, port, *a, **k):
+        if host == "printer.example":
+            if socket.AI_NUMERICHOST in a:
+                raise socket.gaierror(socket.EAI_NONAME, "a name")
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", x)
+                    for x in others]
+        return was(host, port, *a, **k)
+    socket.getaddrinfo = two
+    try:
+        async with server(says("HTTP/1.1 200 OK\nContent-Length: 2\n\nok")) \
+                as (url, asked):
+            live = ("127.0.0.1", int(url.rsplit(":", 1)[1]))
+            for others[:], name, most in (
+                    ([dead.getsockname(), live], "silent", 1.5),
+                    ([("127.0.0.1", closed_port()), live], "refused", .5),
+                    ([live, dead.getsockname()], "the second one", .5)):
+                wc._found.clear()
+                del asked[:]
+                got, took = await tried(s, "http://printer.example/",
+                                        timeout=LIMIT(total=5))
+                check(f"{name}: reached at once, and asked once",
+                      got == (200, b"ok") and took < most
+                      and len(asked) == 1, (got, took, asked))
+            others[:] = [dead.getsockname()] * 2
+            wc._found.clear()
+            got, took = await tried(s, "http://printer.example/",
+                                    timeout=LIMIT(total=1.5))
+            check("none of them: when the time is over",
+                  isinstance(got, wc.ServerTimeoutError) and 1 < took < 2.5,
+                  (got, took))
+    finally:
+        socket.getaddrinfo = was
+        wc._found.clear()
+        for x in full + [dead]:
+            x.close()
+        await s.close()
+
+
 def main():
     tests = [v for k, v in list(globals().items()) if k.startswith("test_")
              and (not sys.argv[1:] or k in sys.argv[1:])]

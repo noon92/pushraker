@@ -20,7 +20,6 @@ from __future__ import annotations
 import contextlib
 import re
 import socket
-import ssl
 import struct
 import time
 import uuid
@@ -155,11 +154,8 @@ def send(server: str, user: str, password: str,
     try:
         if at.scheme == "mqtts":
             sock.settimeout(CONNECT_TIMEOUT)
-            context = ssl.create_default_context()
-            if not verify:
-                context.check_hostname = False
-                context.verify_mode = ssl.CERT_NONE
-            sock = context.wrap_socket(
+            from . import web
+            sock = web.context(verify).wrap_socket(
                 sock, server_hostname=host)
         try:
             _connect(sock, user, password)

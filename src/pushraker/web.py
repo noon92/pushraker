@@ -629,6 +629,23 @@ def _drop(headers: Dict[str, str], *names: str) -> None:
         del headers[k]
 
 
+def context(verify: bool = True) -> ssl.SSLContext:
+    """What a mail server's or an MQTT broker's certificate is checked by:
+    this computer's list of who may sign one, and certifi's (a printer often
+    has none)."""
+    made = ssl.create_default_context()
+    if not verify:
+        made.check_hostname, made.verify_mode = False, ssl.CERT_NONE
+        return made
+    try:
+        path = certificates()
+        if path:
+            made.load_verify_locations(path)
+    except OSError:
+        pass
+    return made
+
+
 def _guarded(ask: Callable[[], Response]) -> Response:
     """What goes wrong, by its kind."""
     try:

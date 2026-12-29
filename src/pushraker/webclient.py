@@ -626,6 +626,8 @@ def _tls(ssl_: Any) -> Any:
     raise TypeError(f"ssl: a context, True or False, not {ssl_!r}")
 
 
+# Seconds until a name's next address is tried beside the one before it
+NEXT_AFTER = .25
 _lookups: Optional[ThreadPoolExecutor] = None
 _Where = Tuple[str, int, int]
 # Names being looked up, for all who wait for them; and those found: (until
@@ -737,41 +739,30 @@ class _Unix(netutil.Resolver):
 
 
 class _TCP(tcpclient.TCPClient):
-    """Tornado's, whose attempts end with the time limit. (Its own go on
-    after the request has timed out, until the system gives up, minutes
-    later: a scan of a network left a thousand open.)"""
+    """Tornado's, with our own way to a name's addresses: each has a start of
+    NEXT_AFTER on the one after it, and the first that is there is taken.
+    (Tornado's waits for a dead one until the time is over: a printer's cable
+    unplugged, its Wi-Fi on. Its attempts and timers also outlived the
+    request, and all that belongs to it: a scan asks two thousand
+    addresses.)"""
 
     def __init__(self, limit: float, unix: str = "") -> None:
         super().__init__(resolver=_Unix(path=unix) if unix else _Names(limit=limit))
         self.limit = limit
-        self._tls: Any = None
-        self._host = ""
-        self._trying: List[Any] = []
         self.left = False       # nobody waits for this request any more
 
     async def connect(self, host: str, port: int,           # type: ignore
-                      ssl_options: Any = None, **kw: Any) -> Any:
-        # The connection is a TLS one from its start (_create_stream).
-        # Tornado's own way puts that on one that is there already, and
-        # before 6.6.2 left it open when the time was over in between
-        self._tls, self._host = ssl_options, host
-        # The time is counted here: Tornado's own timer keeps a request that
-        # was refused, and all that belongs to it, until it runs out (a scan
-        # asks two thousand addresses)
-        kw["timeout"] = None
+                      af: Any = socket.AF_UNSPEC, ssl_options: Any = None,
+                      max_buffer_size: Any = None, **_kw: Any) -> Any:
         try:
-            stream = await asyncio.wait_for(
-                super().connect(host, port, **kw), self.limit)
+            stream = await asyncio.wait_for(self._first(
+                host, port, af, ssl_options, max_buffer_size), self.limit)
         except Exception as e:
-            for s in self._trying:
-                s.close()
             if isinstance(e, asyncio.TimeoutError):
                 e = asyncio.TimeoutError("Timeout while connecting")
             # (in this wrapping Tornado says nothing of one that comes after
             # the request was over: it logged each as an error)
             raise iostream.StreamClosedError(real_error=e) from None
-        finally:
-            self._trying = []
         if self.left:
             # (given up meanwhile: it isn't sent any more)
             stream.close()
@@ -779,18 +770,57 @@ class _TCP(tcpclient.TCPClient):
                 real_error=ConnectionResetError("given up"))
         return stream
 
-    def _create_stream(self, max_buffer_size: Any,          # type: ignore
-                       af: Any, addr: Any, **kw: Any) -> Any:
-        if self._tls is None:
-            stream, there = super()._create_stream(
-                max_buffer_size, af, addr, **kw)
-        else:
-            stream = iostream.SSLIOStream(
-                socket.socket(af), ssl_options=self._tls,
-                max_buffer_size=max_buffer_size)
-            there = stream.connect(addr, server_hostname=self._host)
-        self._trying.append(stream)
-        return stream, there
+    async def _first(self, host: str, port: int, af: Any, tls: Any,
+                     most: Any) -> Any:
+        addresses = list(await self.resolver.resolve(host, port, af))
+        going: Dict[Any, Any] = {}
+        error: BaseException = OSError("no address for this name")
+        try:
+            while addresses or going:
+                if addresses:
+                    family, addr = addresses.pop(0)
+                    try:
+                        stream, there = self._start(family, addr, host, tls,
+                                                    most)
+                    except Exception as e:
+                        # (a kind of address this computer doesn't have)
+                        error = e
+                        continue
+                    # (one that ends when nobody waits any more)
+                    there.add_done_callback(
+                        lambda f: f.cancelled() or f.exception())
+                    going[there] = stream
+                done, _ = await asyncio.wait(
+                    list(going), timeout=NEXT_AFTER if addresses else None,
+                    return_when=asyncio.FIRST_COMPLETED)
+                for there in done:
+                    stream = going.pop(there)
+                    if not there.cancelled() and not there.exception():
+                        return stream
+                    stream.close()
+                    if not there.cancelled():
+                        error = there.exception()
+            raise error
+        finally:
+            for stream in going.values():
+                stream.close()
+
+    def _start(self, family: Any, addr: Any, host: str, tls: Any,
+               most: Any) -> Any:
+        # The connection is a TLS one from its start. Tornado's own way puts
+        # that on one that is there already, and before 6.6.2 left it open
+        # when the time was over in between
+        so = socket.socket(family)
+        try:
+            if tls is None:
+                stream = iostream.IOStream(so, max_buffer_size=most)
+                return stream, stream.connect(addr)
+            stream = iostream.SSLIOStream(so, ssl_options=tls,
+                                          max_buffer_size=most)
+            return stream, stream.connect(addr, server_hostname=host)
+        except BaseException:
+            so.close()
+            raise
 
 
 class _Connection(http1connection.HTTP1Connection):
