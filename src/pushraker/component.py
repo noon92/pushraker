@@ -13635,7 +13635,7 @@ class PushNotifications:
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempt + 1 if late
                           else max(attempts, attempt + 1))
-            unsure += bool(got.unsure or timed) and not got.apart
+            unsure += bool(got.unsure) and not got.apart
             if unsure >= arrivedmod.UNSURE_MOST:
                 # (each may have arrived: no more copies)
                 final = True

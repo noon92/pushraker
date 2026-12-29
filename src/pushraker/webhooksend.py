@@ -74,6 +74,9 @@ def _moved(method: str, code: int, old: str, new: str) -> bool:
     if a.hostname == "script.google.com":
         # (its other one: a login)
         return not _google(a, b)
+    if code != 301 and a[:3] == b[:3]:
+        # (the same page, to be read now: a form's usual thanks)
+        return False
     return code == 301 or a.path.rstrip("/") == b.path.rstrip("/") or (
         a.hostname == b.hostname and a.scheme != b.scheme)
 

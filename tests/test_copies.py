@@ -337,6 +337,8 @@ async def test_moved():
             ("http://a.example/x", "https://a.example/x", 302, True),
             ("http://a.example/x", "https://a.example/", 302, True),
             ("https://a.example/x", "https://a.example/done", 302, False),
+            ("https://a.example/x", "https://a.example/x?ok=1", 303, False),
+            ("https://a.example/x", "https://a.example/x", 301, True),
             ("https://a.example/x", "https://www.a.example/x", 302, True),
             ("https://script.google.com/macros/s/A/exec",
              "https://script.googleusercontent.com/macros/echo?k=1", 302,
