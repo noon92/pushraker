@@ -150,7 +150,7 @@ def good(asked):
             {"message": {"from": {"id": 888}}}]}
     if "/v2/send" in asked["to"]:
         return 201, {"timestamp": "1"}
-    return 200, {"ok": True, "code": 200, "id": "1", "ts": "1.2",
+    return 200, {"ok": True, "status": 1, "code": 200, "id": "1", "ts": "1.2",
                  "room_id": "!r:example.com", "event_id": "$1"}
 
 

@@ -267,10 +267,12 @@ def outbox(sent):
 
     class Answer:
         status_code, headers, reason = 200, {}, "OK"
-        text, content = '{"ok": true, "status": 1}', b'{"ok": true}'
+        text = '{"ok": true, "status": 1}'
+        content = text.encode()
 
         def json(self):
-            return {"ok": True, "status": 1, "result": {"message_id": 1}}
+            return {"ok": True, "status": 1, "id": "1",
+                    "result": {"message_id": 1}}
 
     def post(url, data=None, **kw):
         sent.append((url, data if data is not None else kw.get("json"), kw))

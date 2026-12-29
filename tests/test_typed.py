@@ -109,7 +109,8 @@ def stand_in(answer=None):
     def request(method, url, **kw):
         asked.append((method, url, kw))
         r = requests.Response()
-        r.status_code, r._content = answer or (200, b"{}")
+        r.status_code, r._content = answer or (
+            200, b'{"ok": true, "status": 1, "id": "1"}')
         return r
     return asked, request
 

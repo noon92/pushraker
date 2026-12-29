@@ -24,7 +24,7 @@ from typing import Any, Dict, Optional
 
 import requests
 
-from . import sending
+from . import answers, sending, services
 
 SCHEMA = "pntfy"
 TIMEOUT = (10., 60.)      # connect, read: same as the component
@@ -91,7 +91,12 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("ntfy: %s", sending.why(e))
         return False
     if r.status_code == 200:
-        return True
+        # (the message as JSON, its id in it; from the very first versions,
+        # 1.0 to 1.2, an empty answer)
+        no = answers.refused(r, "empty", has="id")
+        if no:
+            log.warning("ntfy: %s", services.cause(no))
+        return not no
     code = r.status_code
     try:
         code = int(r.json().get("code") or code)

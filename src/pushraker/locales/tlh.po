@@ -24578,6 +24578,13 @@ msgctxt "srv.svc.why.odd"
 msgid "unexpected answer, check the server URL"
 msgstr "jangpu' 'ach pIHlu'be', turwI' Daq yI'ol"
 
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.page"
+msgid "a web page answered instead of the service. Check the server's address and the internet connection"
+msgstr "toy'wI' ghajbe' nav De'wI' jang. jan Daq Internet rar je yI'ol"
+
 #. In red, when a destination's setting is wrong. {service}: a service's name.
 # Machine translated.
 #, fuzzy

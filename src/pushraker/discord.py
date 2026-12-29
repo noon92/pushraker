@@ -41,7 +41,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-from . import i18n, sending, services
+from . import answers, i18n, sending, services
 
 API = "https://discord.com/api/v10"
 USER_AGENT = ("DiscordBot (https://github.com/paxx12-snapmaker-u1/"
@@ -340,7 +340,11 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("Discord: could not connect (%s)", _why(e))
         return False
     if r.status_code in (200, 204):
-        return True
+        # (204: it has no answer to give)
+        no = "" if r.status_code == 204 else answers.refused(r, has="id")
+        if no:
+            log.warning("Discord: %s", services.cause(no))
+        return not no
     code, msg = _error(r)
     if code == UNKNOWN_WEBHOOK or r.status_code == 401:
         log.warning("Discord: the webhook no longer exists or the URL is "
@@ -421,6 +425,10 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
                     log.warning("Discord: could not open the DM: error=%d, %s",
                                 r.status_code, msg or "error")
                 return False
+            no = answers.refused(r, has="id")
+            if no:
+                log.warning("Discord: %s", services.cause(no))
+                return False
             channel = str(r.json()["id"])
             _dm_channels[(token, user_id)] = channel
         r = _post(f"{API}/channels/{channel}/messages", auth,
@@ -430,7 +438,10 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("Discord: could not send (%s)", _why(e))
         return False
     if r.status_code == 200:
-        return True
+        no = answers.refused(r, has="id")
+        if no:
+            log.warning("Discord: %s", services.cause(no))
+        return not no
     code, msg = _error(r)
     if code == CANNOT_DM:
         app, _ = bot_info(token)

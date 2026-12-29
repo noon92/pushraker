@@ -396,7 +396,11 @@ def t_failures():
         ok, why = with_odd(("POST", where), (200, b"<html>hello</html>"),
                            kind)
         check(f"{kind}: another program at the address",
-              kind == "signal" or ok is False and why == en["odd"], why)
+              ok is False and why == en["page"]
+              and not services.is_final(why), why)
+        ok, why = with_odd(("POST", where), (200, b"hello"), kind)
+        check("...one that is no web page", ok is False and why == en["odd"],
+              why)
     ok, why = go("matrix", service_server="http://127.0.0.1:9")
     check("nothing at the address: in words Pushraker already has",
           ok is False and pn.CAUSE_KEYS.get(why), why)

@@ -960,8 +960,8 @@ async def test_trickling_answer():
         await parts.pause(1.5)
         ok = await asyncio.wait_for(aps[0].async_notify(body="b", title="t"),
                                     5)
-        check("...and its own attempt ends, failed, when the answer "
-              "doesn't", not ok, ok)
+        # (it has said 200: the message is there)
+        check("...and its own attempt ends when the answer doesn't", ok, ok)
         check("...no thread left reading", threading.active_count()
               <= before + 40, threading.active_count())
     finally:

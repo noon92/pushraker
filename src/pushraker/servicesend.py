@@ -53,7 +53,7 @@ class Fail(Exception):
         super().__init__(cause or str(code))
         self.cause, self.code, self.said = cause, code, said
         self.again = again if again is not None else (
-            cause in ("busy", "odd") or not cause and code in (0, 408, 425)
+            cause in ("busy", "odd", "page") or not cause and code in (0, 408, 425)
             or code >= 500)
 
 
@@ -113,21 +113,26 @@ def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
     return r
 
 
-def _data(r: requests.Response) -> Dict[str, Any]:
+def _json(r: requests.Response) -> Any:
     try:
-        got = r.json()
+        return r.json()
     except ValueError:
-        got = None
+        return None
+
+
+def _data(r: requests.Response) -> Dict[str, Any]:
+    got = _json(r)
     return got if isinstance(got, dict) else {}
 
 
 def _answer(r: requests.Response) -> Dict[str, Any]:
-    """A good answer's JSON. Something that isn't JSON came from another
-    program: the address is wrong."""
-    got = _data(r)
-    if not got:
-        raise Fail("odd", again=False)
-    return got
+    """A good answer's JSON ({}: it stopped partway, or was empty). Something
+    that isn't JSON came from another program: the address is wrong, or a
+    hotspot's page answers for every address."""
+    no = answers.refused(r)
+    if no:
+        raise Fail(no, again=no == "page")
+    return _data(r)
 
 
 def _bearer(job: Job) -> Dict[str, str]:
@@ -179,7 +184,7 @@ def _slack(job: Job) -> None:
         if r.status_code != 200:
             raise Fail(code=r.status_code)
         got = _answer(r)
-        if not got.get("ok"):
+        if got and not got.get("ok"):
             error = str(got.get("error") or "")
             raise Fail(next((c for c, all_ in SLACK_CAUSES.items()
                              if error in all_), ""), 400, error)
@@ -202,6 +207,8 @@ def _slack(job: Job) -> None:
                   {"Content-Type": "application/octet-stream"}, data=f)
     if r.status_code != 200:
         raise Fail(code=r.status_code)
+    if answers.what(r) == "page":
+        raise Fail("page")
     done = {"files": [{"id": slot.get("file_id"), "title": job.title[:200]}],
             "initial_comment": text}
     # (a person has no channel until something was sent to them)
@@ -312,6 +319,10 @@ def _signal(job: Job) -> None:
                 base64.b64encode(f.read()).decode("ascii")]
     r = _call("POST", f"{job.at}/v2/send", json=msg)
     if r.status_code in (200, 201):
+        # (older versions of the API answer null)
+        no = answers.refused(r, "empty")
+        if no:
+            raise Fail(no, again=no == "page")
         return
     said = str(_data(r).get("error") or "")
     low = said.lower()
@@ -392,10 +403,12 @@ def _homeassistant(job: Job) -> None:
     r = _call("POST", f"{job.at}/api/services/notify/{action}", _bearer(job),
               json=said)
     if r.status_code in (200, 201):
-        try:
-            r.json()
-        except ValueError:
-            raise Fail("odd", again=False)
+        # (a list: the states that changed)
+        kind = answers.what(r)
+        if kind == "page" or kind == "other" and not isinstance(
+                _json(r), list):
+            raise Fail("page" if kind == "page" else "odd",
+                       again=kind == "page")
         return
     raise Fail({401: "token", 400: "action", 404: "address"}.get(
         r.status_code, ""), r.status_code, str(_data(r).get("message") or ""))
@@ -412,8 +425,12 @@ def _bark(job: Job) -> None:
         msg["url"] = job.buttons[0][1]
     r = _call("POST", f"{job.at}/push", json=msg)
     got = _data(r)
-    if r.status_code == 200 and got.get("code") == 200:
-        return
+    if r.status_code == 200:
+        kind = answers.what(r)
+        if got.get("code") == 200 or kind == "part":
+            return
+        if kind == "page":
+            raise Fail("page")
     said = str(got.get("message") or "")
     if "device" in said.lower() and r.status_code in (200, 400):
         raise Fail("device", 400, said)
@@ -498,7 +515,7 @@ def deliver(job: Job) -> None:
 
 
 # A failure that is the same for every recipient: the others aren't asked
-SAME_FOR_ALL = ("number", "moved", "odd", "busy")
+SAME_FOR_ALL = ("number", "moved", "odd", "page", "busy")
 
 
 def _apart(job: Job) -> None:

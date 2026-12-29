@@ -123,7 +123,8 @@ CAUSES = {
     "busy": "srv.svc.why.busy",
     "large": "srv.svc.why.large",
     "moved": "srv.svc.why.moved",
-    "odd": "srv.svc.why.odd"}
+    "odd": "srv.svc.why.odd",
+    "page": "srv.svc.why.page"}
 # Those that waiting doesn't put right: not tried again
 FINAL = frozenset(("token", "expired", "address", "thread", "login",
                    "certificate", "mail_certificate", "mail_login",

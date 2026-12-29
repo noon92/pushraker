@@ -439,7 +439,8 @@ async def test_too_large():
                  "ABCDEFG/42"), ("pushover", "pover://%s@%s" % (
                      "u" * 30, "a" * 30))):
             scaled(K)
-            base, got = web(lambda path, body: (200, {"ok": True}))
+            base, got = web(lambda path, body: (200, {
+                "ok": True, "status": 1}))
             pn.pushsend.TELEGRAM = base + "/bot"
             pn.pushsend.PUSHOVER = base + "/1"
             _, c = mk(["complete"], {"T": Svc([], name)}, image="snapshot")
@@ -845,6 +846,227 @@ async def test_mail_reasons():
                 else "could not connect" if kind is
                 smtplib.SMTPServerDisconnected else "failed")
         check(f"{kind.__name__}: {want}", want in got, got)
+
+
+OWN = {"telegram": b'{"ok":true,"result":{"message_id":1}}',
+       "pushover": b'{"status":1,"request":"x"}',
+       "gotify": b'{"id":5,"appid":1,"message":"b"}',
+       "ntfy": b'{"id":"abc","time":1,"event":"message","topic":"t"}',
+       "discord": b'{"id":"123","type":0}',
+       "discord_dm": b'{"id":"123","type":0}',
+       "slack": b'{"ok":true,"ts":"1.2"}',
+       "signal": b'{"timestamp":"17"}',
+       "homeassistant": b"[]", "bark": b'{"code":200,"message":"success"}'}
+TOKEN = "123456789:" + "A" * 35
+PAGE = b"<!DOCTYPE html><html><body>Sign in to the Wi-Fi</body></html>"
+
+
+@contextlib.contextmanager
+def answering(first):
+    """Every service at one server here, which begins its answers with
+    first() and goes on when it is told to. {kind: its address}, the
+    requests, and that."""
+    s = socket.create_server(("127.0.0.1", 0))
+    asked, go = [], threading.Event()
+
+    def one(k):
+        with contextlib.suppress(OSError):
+            f = k.makefile("rb")
+            line, size = f.readline(), 0
+            while True:
+                h = f.readline().strip().lower()
+                if not h:
+                    break
+                if h.startswith(b"content-length:"):
+                    size = int(h.split(b":")[1])
+            f.read(size)
+            asked.append(line)
+            out, whole = first(line)
+            k.sendall(out)
+            if not whole:
+                go.wait(8)
+            k.shutdown(socket.SHUT_RDWR)
+            k.close()
+
+    def run():
+        with contextlib.suppress(OSError):
+            while True:
+                threading.Thread(target=one, args=(s.accept()[0],),
+                                 daemon=True).start()
+    threading.Thread(target=run, daemon=True).start()
+    here = "127.0.0.1:%d" % s.getsockname()[1]
+    ps, dc = pn.pushsend, pn.discord
+    psvc = {}
+    for kind, more in (
+            ("slack", dict(service_channel="C0123456789")),
+            ("signal", dict(service_user="+15550000001",
+                            service_channel="+15550000002")),
+            ("homeassistant", dict(service_channel="mobile_app_x")),
+            ("bark", {})):
+        d = dict(st.new_destination(kind, "s"), service_server=f"http://{here}",
+                 secret="xoxb-1", **more)
+        view = st.view(dict(st.defaults("U1"), enabled=True,
+                            destinations=[d]), d)
+        psvc[kind] = st.row_url(view, "complete", "default", st.Env())
+    psvc["slack"] = re.sub(r"at=[^&]*", "at=http%3A%2F%2F" + here.replace(
+        ":", "%3A"), psvc["slack"])
+    try:
+        with mock.patch.object(ps, "TELEGRAM", f"http://{here}/bot"), \
+                mock.patch.object(ps, "PUSHOVER", f"http://{here}/1"), \
+                mock.patch.object(dc, "API", f"http://{here}/api"):
+            yield dict({"telegram": f"tgram://{TOKEN}/42",
+                        "pushover": "pover://" + "u" * 30 + "@" + "a" * 30,
+                        "gotify": f"gotify://{here}/" + "A" * 15,
+                        "ntfy": f"ntfy://{here}/topic",
+                        "discord": "discordwh://12345/" + "x" * 60,
+                        "discord_dm": "discorddm://tok@777"}, **psvc
+                       ), asked, go
+    finally:
+        go.set()
+        s.close()
+
+
+async def ask_one(url):
+    """(sent, why not)"""
+    pn.SendLog.install()
+    ap = pn.sending.Services()
+    assert ap.add(url), url
+    mine = pn.SendLog.tag(ap)
+    ok = await ap.async_notify(title="t", body="b")
+    return ok, "" if ok else pn.short_cause(mine)
+
+
+async def test_not_the_service():
+    print("Something else answers in a service's place, with status 200")
+
+    def says(body, kind=b"application/json", size=None, code=b"200 OK"):
+        return lambda _line: (
+            b"HTTP/1.1 " + code + b"\r\nContent-Type: " + kind
+            + b"\r\nContent-Length: %d\r\n\r\n" % (size or len(body)) + body,
+            size is None)
+    page = pn.services.cause("page")
+    with answering(says(PAGE, b"text/html; charset=utf-8")) as (at, asked, _):
+        for kind, url in at.items():
+            got = await ask_one(url)
+            check(f"{kind}: a web page isn't its answer, and it is tried "
+                  "again", got == (False, page)
+                  and not pn.services.is_final(got[1]), got)
+        scaled(K)
+        _, c = mk(["complete"], {"T": Svc([], "telegram")})
+        real(c, "T", "telegram", at["telegram"])
+        del asked[:]
+        sent = await c._send("complete", "U1 complete", "x", plain=True)
+        e = entry_of(c, "U1 complete")["sends"][0]
+        check("...and says so in History", sent is False and len(asked) > 3
+              and e["cause"] == page, (len(asked), e))
+    with answering(says(b"hello", b"text/plain")) as (at, _, _):
+        for kind, url in at.items():
+            got = await ask_one(url)
+            check(f"{kind}: nor is anything else", got[0] is False, got)
+    for kind, own in OWN.items():
+        with answering(says(own)) as (at, _, _):
+            got = await ask_one(at[kind])
+            check(f"{kind}: its own answer", got == (True, ""), got)
+    for kind, own, ok in (
+            ("telegram", b'{"ok":false}', False),
+            ("pushover", b'{"status":0}', False),
+            ("gotify", b'{"status":"up"}', False),
+            ("ntfy", b'{"healthy":true}', False),
+            # (ntfy 1.0 to 1.2)
+            ("ntfy", b"", True),
+            # (one whose message was very long)
+            ("ntfy", b'{"id":"abc","message":"' + b"x" * 70000 + b'"}', True),
+            # (older signal-cli-rest-api)
+            ("signal", b"null", True)):
+        with answering(says(own, b"")) as (at, _, _):
+            got = await ask_one(at[kind])
+            check(f"{kind}, {own[:20]}: {'' if ok else 'not '}taken",
+                  got[0] is ok, got)
+    with answering(says(b"", code=b"204 No Content")) as (at, _, _):
+        got = await ask_one(at["discord"])
+        check("discord: 204 has no answer, and is one", got[0] is True, got)
+
+
+async def test_answer_stalls():
+    print("The message was taken, and the rest of the answer never comes")
+    from pushraker import answers
+    urls = {}
+    with mock.patch.object(answers, "WITHIN", .3):
+        for part in ("nothing of it", "half of it", "not even all headers"):
+            for kind, own in OWN.items():
+                head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json"
+                text = head + (
+                    b"\r\nX-A" if "headers" in part else
+                    b"\r\nContent-Length: %d\r\n\r\n" % len(own)
+                    + (own[:len(own) // 2] if "half" in part else b""))
+                with answering(lambda _l, t=text: (t, False)) as (
+                        at, asked, _):
+                    got = await ask_one(at[kind])
+                    if kind == "discord_dm" and pn.discord._dm_channels:
+                        pn.discord._dm_channels.clear()
+                    check(f"{kind}, {part}: sent, once", got[0] is True
+                          and len(asked) == 1 + (kind == "discord_dm")
+                          or kind == "discord_dm" and len(asked) == 1, (
+                              got, asked))
+                    urls[kind] = 1
+        text = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
+                b"Content-Length: 900\r\n\r\n<html>")
+        with answering(lambda _l: (text, False)) as (at, _, _):
+            got = await ask_one(at["ntfy"])
+            check("half of a web page: still none of theirs",
+                  got[0] is False, got)
+            got = await ask_one("json://" + at["ntfy"][7:])
+            check("...but a webhook's, whose answer is anything",
+                  got[0] is True, got)
+        text = (b"HTTP/1.1 503 No\r\nContent-Length: 900\r\n\r\nx")
+        with answering(lambda _l: (text, False)) as (at, _, _):
+            got = await ask_one(at["ntfy"])
+            check("half of an answer that says no: not sent",
+                  got[0] is False, got)
+
+
+async def test_no_thread():
+    print("No thread to be had (the system's limit, or its memory)")
+    from pushraker import sending
+    said = b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n" b'{"id":"abc"}'
+    begin = threading.Thread.start
+    none = [True]
+
+    def start(self):
+        if none[0] and self.name.startswith(("pushraker-send", "Thread-lim")):
+            raise RuntimeError("can't start new thread")
+        begin(self)
+    with answering(lambda _l: (said, True)) as (at, asked, _), \
+            mock.patch.object(sending, "_pool", sending._threads(2)), \
+            mock.patch.object(threading.Thread, "start", start):
+        try:
+            got = await ask_one(at["ntfy"])
+        except RuntimeError as e:
+            got = repr(e)
+        check("not sent, as any failure: it is tried again",
+              isinstance(got, tuple) and got[0] is False, got)
+        none[0] = False
+        got = await ask_one(at["ntfy"])
+        await asyncio.sleep(.2)
+        check("...and the next attempt is the only one that is sent",
+              got[0] is True and len(asked) == 1, (got, asked))
+
+        class NoTimer(threading.Timer):
+            def start(self):
+                raise RuntimeError("can't start new thread")
+        with mock.patch.object(threading, "Timer", NoTimer):
+            del asked[:]
+            got = await ask_one(at["ntfy"])
+            check("none for the time limit of the answer: sent all the same",
+                  got[0] is True and len(asked) == 1, (got, asked))
+
+
+async def test_wait_most():
+    print("A server that says to wait for an hour")
+    from pushraker import answers
+    for said, want in (("5", 5.), ("3600", 120.), ("999999999", 120.)):
+        got = answers.wait_of([answers.WAIT_SAID + said])
+        check(f"{said} s: {want:.0f}", got == want, got)
 
 
 async def test_mail_endless():

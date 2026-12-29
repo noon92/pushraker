@@ -29,6 +29,7 @@ from contextlib import contextmanager
 from typing import Any, Iterator, Sequence
 from urllib.parse import urljoin
 
+import requests
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
 from urllib3.connection import HTTPConnection
@@ -53,6 +54,47 @@ _here = threading.local()
 _lock = threading.Lock()
 
 
+# The longest that one answer holds up its destination's later messages: a
+# server (or what stands before it) can say an hour
+WAIT_MOST = 120.
+# An answer that begins like this is a web page: that of a hotspot that wants
+# a login, or of whatever else is at a wrong address
+_PAGE = re.compile(rb"(\xef\xbb\xbf)?\s*<")
+
+
+def what(answer: Any) -> str:
+    """What a good answer (2xx) has in it: "json" (an object), "page",
+    "empty", "part" (it stopped partway: most likely the message is there, and
+    sending it again would show it twice) or "other"."""
+    text = answer.content or b""
+    kind = str(answer.headers.get("Content-Type") or "").lower()
+    if _PAGE.match(text) or "text/html" in kind and not \
+            text.lstrip().startswith(b"{"):
+        return "page"
+    try:
+        if isinstance(answer.json(), dict):
+            return "json"
+    except ValueError:
+        # (LIMIT: a message that was very long comes back in its answer)
+        if getattr(answer, "pushraker_part", False) or len(text) >= LIMIT:
+            return "part"
+    return "other" if text.strip() not in (b"", b"null") else "empty"
+
+
+def refused(answer: Any, *good: str, has: str = "",
+            says: Any = None) -> str:
+    """Why a good answer (2xx) isn't the service's own (a reason of
+    services.CAUSES); "": it is. good: what else than its JSON may come. has:
+    what is in that; says: its value."""
+    kind = what(answer)
+    if kind == "json" and has:
+        got = answer.json().get(has)
+        kind = "json" if (got == says if says is not None else got
+                          not in (None, "")) else "other"
+    return "" if kind in ("json", "part") + good else \
+        "page" if kind == "page" else "odd"
+
+
 def say_wait(code: int, said: Any) -> None:
     """A server's Retry-After (seconds, or a date), as seconds."""
     said = str(said or "").strip()
@@ -68,8 +110,9 @@ def say_wait(code: int, said: Any) -> None:
 
 
 def wait_of(messages: Sequence[str]) -> float:
-    """The seconds a failed send's server asked to wait; 0: it didn't."""
-    return max((float(m.group(1)) for m in (
+    """The seconds a failed send's server asked to wait, WAIT_MOST at most;
+    0: it didn't."""
+    return max((min(float(m.group(1)), WAIT_MOST) for m in (
         re.fullmatch(re.escape(WAIT_SAID) + r"(\d+)", x) for x in messages)
         if m), default=0.)
 
@@ -122,6 +165,7 @@ def _wrap() -> None:
         def getresponse(self: Any, *args: Any, **kwargs: Any) -> Any:
             if not getattr(_here, "on", False):
                 return begin(self, *args, **kwargs)
+            _here.sock = self.sock
             with within.Limit(WITHIN) as limit:
                 limit.on(self.sock)
                 try:
@@ -129,10 +173,13 @@ def _wrap() -> None:
                 except (OSError, http.client.HTTPException):
                     if not limit.late:
                         raise
-                if limit.late:
+                    answer = None
+                if limit.late and not (
+                        answer is not None and 200 <= answer.status < 300):
                     # (as a server that says nothing at all; lines cut off
                     # look like all there were)
                     raise socket.timeout("timed out")
+                _here.part = limit.late
                 return answer
         HTTPConnection.getresponse = getresponse    # type: ignore
 
@@ -161,24 +208,40 @@ def _elsewhere(request: Any, answer: Any) -> bool:
 
 def _cut(answer: Any) -> None:
     """Read the start of the answer, as requests would the whole of it,
-    for WITHIN at most: after that the send has failed."""
+    for WITHIN at most: after that the send has failed. Not one that has
+    said 2xx: the message is there, whatever becomes of the rest."""
     got = b""
     late = False
     until = time.monotonic() + WITHIN
+    limit: Any = None
+    good = 200 <= answer.status_code < 300
     try:
-        for piece in _pieces(answer):
-            got += piece
-            if len(got) >= LIMIT:
-                break
-            late = time.monotonic() > until
-            if late:
-                break
+        # (one that says nothing more never gets to the next line here)
+        with within.Limit(WITHIN) as limit:
+            limit.on(getattr(_here, "sock", None))
+            for piece in _pieces(answer):
+                got += piece
+                if len(got) >= LIMIT:
+                    break
+                late = limit.late or time.monotonic() > until
+                if late:
+                    break
+            late = late or limit.late
+    except requests.RequestException:
+        late = late or limit.late
+        if not good and not late:
+            raise
+        answer.pushraker_part = True
     finally:
+        _here.sock = None
         # (cut off or failed: the connection isn't used again)
         answer.raw.close()
         answer.raw.release_conn()
-    if late:
+    if late and not good:
         raise AnswerError(f"no whole answer within {WITHIN:.0f} seconds")
+    size = str(answer.headers.get("Content-Length") or "")
+    if late or getattr(_here, "part", False) or size.isdigit() and len(got) < min(int(size), LIMIT):
+        answer.pushraker_part = True
     answer._content = got[:LIMIT]
     answer._content_consumed = True
 

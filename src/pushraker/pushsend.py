@@ -20,7 +20,7 @@ import logging
 import mimetypes
 import os
 import re
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import requests
 
@@ -31,18 +31,22 @@ log = logging.getLogger(sending.LOG)
 TIMEOUT = (10., 60.)      # connect, read: same as the component
 
 
-def _post(label: str, url: str, move: bool = False, **kw: Any) -> bool:
+def _post(label: str, url: str, move: bool = False,
+          good: Tuple[str, Any] = ("", None), **kw: Any) -> bool:
     """Whether a message arrived; else why goes to the log. move: it may be
     sent on to another address (answers.limited says how far). Else never:
-    that would hand the token to it."""
+    that would hand the token to it. good: what its own answer has."""
     kw["headers"] = dict(sending.AGENT, **kw.get("headers", {}))
     try:
         r = requests.post(url, timeout=TIMEOUT, allow_redirects=move, **kw)
     except requests.RequestException as e:
         log.warning("%s: %s", label, why(e))
         return False
+    no = ""
     if r.status_code == 200:
-        return True
+        no = answers.refused(r, has=good[0], says=good[1])
+        if not no:
+            return True
     try:
         got = r.json()
     except ValueError:
@@ -56,6 +60,9 @@ def _post(label: str, url: str, move: bool = False, **kw: Any) -> bool:
     if isinstance(more, dict):
         # (Telegram says there how long to wait)
         answers.say_wait(r.status_code, more.get("retry_after"))
+    if no:
+        log.warning("%s: %s", label, services.cause(no))
+        return False
     # (the form short_cause reads the number from)
     log.warning("Failed to send %s notification: error=%d.", label,
                 r.status_code)
@@ -148,7 +155,8 @@ def telegram(body: str, title: str, notify_type: Any, attach: Any,
         sent.record.apart = True
 
     def ask(what: str, **kw: Any) -> bool:
-        return _post("Telegram", f"{TELEGRAM}{meta['netloc']}/{what}", **kw)
+        return _post("Telegram", f"{TELEGRAM}{meta['netloc']}/{what}",
+                     good=("ok", True), **kw)
     ok = bool(places)
     for place in places:
         if ("text", place) in done:
@@ -208,6 +216,7 @@ PUSHOVER = "https://api.pushover.net/1/messages.json"
 # (by the first letter: in an address written by hand in moonraker.conf)
 PUSHOVER_NAMES = {"l": "-2", "m": "-1", "n": "0", "h": "1", "e": "2"}
 PICTURE_MAX = 5242880
+GOOD = ("status", 1)
 
 
 @sending.sender("pover")
@@ -240,9 +249,9 @@ def pushover(body: str, title: str, notify_type: Any, attach: Any,
     # (the token is in the form too: that is the one its API documents)
     auth = (meta["host"], "")
     if path is None:
-        return _post("Pushover", PUSHOVER, auth=auth, data=data)
+        return _post("Pushover", PUSHOVER, good=GOOD, auth=auth, data=data)
     with open(path, "rb") as f:
-        return _post("Pushover", PUSHOVER, auth=auth, data=data, files={
+        return _post("Pushover", PUSHOVER, good=GOOD, auth=auth, data=data, files={
             "attachment": (os.path.basename(path), f)})
 
 
@@ -272,5 +281,6 @@ def gotify(body: str, title: str, notify_type: Any, attach: Any,
             "client::display": {"contentType": "text/markdown"}}
     return _post(
         "Gotify", sending.server(meta, meta["kind"] == "gotifys")
-        + f"{path.rstrip('/')}/message", move=True, **sending.tls(meta),
+        + f"{path.rstrip('/')}/message", move=True, good=("id", None),
+        **sending.tls(meta),
         headers={"X-Gotify-Key": token}, json=said)

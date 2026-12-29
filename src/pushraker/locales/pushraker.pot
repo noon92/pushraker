@@ -17606,6 +17606,11 @@ msgctxt "srv.svc.why.odd"
 msgid "unexpected answer, check the server URL"
 msgstr ""
 
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.page"
+msgid "a web page answered instead of the service. Check the server's address and the internet connection"
+msgstr ""
+
 #. In red, when a destination's setting is wrong. {service}: a service's name.
 msgctxt "srv.svc.bad.server"
 msgid "{service} server URL must look like {example}"
