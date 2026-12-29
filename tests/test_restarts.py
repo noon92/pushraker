@@ -1044,7 +1044,7 @@ async def test_lost_over_a_restart():
         try:
             await w.start()
             for site in list(w.srv.runner.sites):
-                site._server.stop()
+                await site.stop()
             await w.fake.drop()
             await parts.pause(.8)
             # (restart() waits for the printer, which doesn't answer)
