@@ -7636,6 +7636,11 @@ class PushNotifications:
                     lines.append("++ " + i18n.t(
                         "srv.cmp.test.sent", destination=target,
                         seconds=f"{time.monotonic() - t0:.0f}"))
+                    if path and not pictured and channel not in (
+                            "gotify", "gotifys"):
+                        # (Gotify's own line has said it already)
+                        lines.append(i18n.t("srv.cmp.test.text_only",
+                                            destination=dname))
                 else:
                     failed += 1
                     lines.append("!! " + i18n.t(

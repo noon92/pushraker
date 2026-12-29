@@ -14424,6 +14424,11 @@ msgctxt "srv.cmp.test.sent"
 msgid "Sent to {destination} ({seconds} s)."
 msgstr ""
 
+#. Send Test, a line in the window after "Sent to ...": a picture was taken, but this destination got the text without it.
+msgctxt "srv.cmp.test.text_only"
+msgid "{destination}: sent without the picture."
+msgstr ""
+
 #. Send Test, a test notification, or a line about it in the window.
 msgctxt "srv.cmp.test.done"
 msgid "Test notification sent."

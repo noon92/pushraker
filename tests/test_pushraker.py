@@ -3950,6 +3950,31 @@ async def test_file_mode():
                       and "https://ntfy.example.com/u1" in l
                       for l in res["lines"])
               and res["lines"][-1] == "Test notification sent.", res)
+        # A picture was taken, and the destination got the text alone (Home
+        # Assistant's own panel shows none): the window says so
+        kept = c._test_out, c._fetch_snapshot_sync, pn.cfgmod.camera
+        for pictured in (False, True):
+            async def out(*_a, **_k):
+                return True, pictured, 1, ""
+
+            def shot(*_a, **_k):
+                path = os.path.join(tempfile.mkdtemp(), "shot.jpg")
+                with open(path, "wb") as f:
+                    f.write(b"x")
+                return path
+            c._test_out, c._fetch_snapshot_sync = out, shot
+            pn.cfgmod.camera = lambda *_a: {"snapshot": "http://10.0.0.9/s"}
+            try:
+                res = await server.endpoints["/server/pushraker/test"](
+                    WebRequest("POST", dict(
+                        provider="ntfy", server="https://ntfy.example.com",
+                        topic="u1", camera="case")))
+            finally:
+                c._test_out, c._fetch_snapshot_sync, pn.cfgmod.camera = kept
+            check(f"...with its picture: {pictured}, and says so if not",
+                  any("sent without the picture" in ln
+                      for ln in res["lines"]) is not pictured
+                  and "Attaching a camera snapshot" in res["lines"], res)
         # Backup: the saved settings, no secrets; downloaded or sent
         nd = pn.cfgmod.new_destination
         saved_s = dict(c.settings, destinations=[

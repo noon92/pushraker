@@ -20131,6 +20131,13 @@ msgctxt "srv.cmp.test.sent"
 msgid "Sent to {destination} ({seconds} s)."
 msgstr "{destination}vaD ngeHlu'ta' ({seconds} s)."
 
+#. Send Test, a line in the window after "Sent to ...": a picture was taken, but this destination got the text without it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.text_only"
+msgid "{destination}: sent without the picture."
+msgstr "{destination}: ngeHlu'ta', 'ach mIllogh Hutlh."
+
 #. Send Test, a test notification, or a line about it in the window.
 # Machine translated.
 #, fuzzy
