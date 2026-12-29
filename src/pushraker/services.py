@@ -106,6 +106,9 @@ CAUSES = {
     "login": "srv.svc.why.login",
     "certificate": "srv.svc.why.certificate",
     "mail_certificate": "srv.svc.why.mail_certificate",
+    "mail_login": "srv.svc.why.mail_login",
+    "mail_letters": "srv.svc.why.mail_letters",
+    "mail_starttls": "srv.svc.why.mail_starttls",
     "scope": "srv.svc.why.scope",
     "channel": "srv.svc.why.channel",
     "join": "srv.svc.why.join",
@@ -120,8 +123,9 @@ CAUSES = {
     "odd": "srv.svc.why.odd"}
 # Those that waiting doesn't put right: not tried again
 FINAL = frozenset(("token", "expired", "address", "thread", "login",
-                   "certificate", "mail_certificate", "scope", "channel", "join", "invite",
-                   "number", "recipient", "action", "device", "moved"))
+                   "certificate", "mail_certificate", "mail_login",
+                   "mail_letters", "mail_starttls", "scope", "channel",
+                   "join", "invite", "number", "recipient", "action", "device", "moved"))
 
 
 def is_action(cause: str) -> bool:

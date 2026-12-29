@@ -328,6 +328,35 @@ class _Watched:
         return said
 
 
+class _Cant(Exception):
+    """What this server can't do: a reason of services.CAUSES."""
+
+
+def _why(e: Exception) -> str:
+    """Why the server can't be used, in words component.short_cause knows:
+    a server that isn't reached is waited for until there is internet.
+    (By the kind of error: a system can say it in its own language)"""
+    if isinstance(e, smtplib.SMTPResponseException) and \
+            100 <= int(e.smtp_code) <= 999:
+        # (its number says more)
+        return f"({e.smtp_code}, b'{_said('', e.smtp_error)}')"
+    if isinstance(e, (socket.timeout, TimeoutError)):
+        return "timed out"
+    if isinstance(e, ssl.SSLError):
+        return "SSL error"
+    if isinstance(e, socket.gaierror):
+        return "failed to resolve its name"
+    if isinstance(e, ConnectionRefusedError):
+        return "connection refused"
+    if isinstance(e, OSError) and e.errno or isinstance(
+            e, (ConnectionError, smtplib.SMTPServerDisconnected,
+                smtplib.SMTPResponseException)):
+        # (no way there, or cut off; what answers without a number is no
+        # mail server)
+        return "could not connect"
+    return "failed"
+
+
 def _watched(base: Any) -> Any:
     return type("Smtp", (_Watched, base), {})
 
@@ -342,9 +371,21 @@ def _connect(a: Account) -> smtplib.SMTP:
                                       timeout=CONNECT_TIMEOUT)
     try:
         if a.security == "starttls":
-            smtp.starttls(context=_context(a.verify))
+            try:
+                smtp.starttls(context=_context(a.verify))
+            except smtplib.SMTPNotSupportedError:
+                raise _Cant("mail_starttls") from None
         if a.user and a.password:
-            smtp.login(a.user, a.password)
+            try:
+                smtp.login(a.user, a.password)
+            except UnicodeEncodeError:
+                raise _Cant("mail_letters") from None
+            except smtplib.SMTPException as e:
+                # (no login at all, or none by a password)
+                if type(e) in (smtplib.SMTPNotSupportedError,
+                               smtplib.SMTPException):
+                    raise _Cant("mail_login") from None
+                raise
         if smtp.sock is not None:
             smtp.sock.settimeout(MAIL_TIMEOUT)
     except Exception:
@@ -399,8 +440,8 @@ def _to_each(smtp: smtplib.SMTP, a: Account, mail: Any, who: List[str],
             # server's "try again later" isn't about that: it stays for the
             # next attempt)
             _refused(record, to, e.smtp_code, e.smtp_error, record.pictured)
-        except (OSError, smtplib.SMTPException) as e:
-            log.debug("email: %s", e)
+        except (OSError, ValueError, smtplib.SMTPException) as e:
+            log.debug("email: %s", _why(e))
             record.failures.append("later")
         else:
             done.add(("mail", to))
@@ -432,10 +473,13 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
             log.debug("email: %s", e)
             log.warning("email: %s", services.cause("mail_certificate"))
             return False
+        except _Cant as e:
+            log.warning("email: %s", services.cause(str(e)))
+            return False
         except (OSError, ValueError, smtplib.SMTPException) as e:
             # (what a server says of a login can have it in it: not above
             # debug, which goes to no log)
-            log.debug("email: %s", e)
+            log.debug("email: %s", _why(e))
             log.warning("email: the mail server can't be used (%s)",
                         type(e).__name__)
             return False

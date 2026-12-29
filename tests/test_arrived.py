@@ -28,6 +28,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from unittest import mock
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import parts  # noqa: E402
@@ -557,6 +559,114 @@ async def test_mail_certificate():
                 "<!doctype html>x", None, [])
             check("...by Send Test too", "Don't check the server's" in got[3],
                   got)
+
+
+def every(kind):
+    for one in kind.__subclasses__():
+        yield one
+        yield from every(one)
+
+
+async def test_mail_reasons():
+    print("Email: why a mail server can't be used")
+    import errno
+    import smtplib
+    from pushraker import mailsend
+
+    def ask(raises=None, offers="250-x\r\n250 AUTH PLAIN LOGIN",
+            security="none", password="pw", first="220 x"):
+        """The reason, of a server that offers this, or of a connection
+        that fails like this."""
+        s = socket.create_server(("127.0.0.1", 0))
+
+        def run():
+            with contextlib.suppress(OSError):
+                k, _ = s.accept()
+                f = k.makefile("rb")
+                if not first:
+                    k.close()
+                    f.close()
+                    return
+                k.sendall(first.encode() + b"\r\n")
+                while f.readline():
+                    k.sendall(offers.encode() + b"\r\n")
+        threading.Thread(target=run, daemon=True).start()
+        meta = dict(kind="mailto" if security == "none" else "mailtos",
+                    user="me", password=password, host="127.0.0.1",
+                    port=s.getsockname()[1], fullpath="", headers={},
+                    qsd={"mode": security, "from": "a@x.example",
+                         "to": "b@x.example"})
+        said = []
+
+        class Take(logging.Handler):
+            def emit(self, r):
+                said.append(r.getMessage())
+        take, log = Take(level=0), logging.getLogger(pn.sending.LOG)
+        was, log.level = log.level, 1
+        log.addHandler(take)
+
+        def fails(*a, **k):
+            raise raises
+        try:
+            with mock.patch.object(socket, "create_connection", fails) \
+                    if raises else contextlib.nullcontext():
+                ok = mailsend.send("x", "t", "info", None, meta)
+        except Exception as e:
+            return repr(e)
+        finally:
+            log.removeHandler(take)
+            log.level = was
+            s.close()
+        return "sent" if ok else pn.short_cause(said)
+    for no in ("ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "EHOSTDOWN",
+               "ECONNRESET", "ECONNABORTED", "EPIPE", "EADDRNOTAVAIL"):
+        # (in whatever language the system has)
+        got = ask(OSError(getattr(errno, no), "Rechner weg"))
+        check(f"{no}: could not connect, so the internet is waited for",
+              got == "could not connect" and got in pn.UNREACHABLE_CAUSES,
+              got)
+    for e, want in (
+            (socket.timeout("x"), "timed out"),
+            (OSError(errno.ETIMEDOUT, "x"), "timed out"),
+            (socket.gaierror(-2, "x"), "server not found"),
+            (OSError(errno.ECONNREFUSED, "x"), "connection refused")):
+        got = ask(e)
+        check(f"{type(e).__name__}: {want}", got == want, got)
+    for what, want, k in (
+            ("hangs up at once", "could not connect", dict(first="")),
+            ("isn't a mail server", "could not connect",
+             dict(first="hello there")),
+            ("is busy", "421 server busy", dict(first="421 later")),
+            ("has no login", "doesn't accept a user name and password",
+             dict(offers="250 x")),
+            ("has none by password", "doesn't accept a user name and",
+             dict(offers="250-x\r\n250 AUTH GSSAPI")),
+            ("is sent letters a login can't have", "accented letters",
+             dict(password="gr\u00fcn")),
+            ("has no STARTTLS", "doesn't offer STARTTLS",
+             dict(offers="250 x", security="starttls"))):
+        got = ask(**k)
+        check(f"one that {what}: {want}", want in got
+              and pn.services.is_final(got) == (want[:3] in ("doe", "acc")),
+              got)
+    # Every kind of error there is in smtplib and ssl
+    made = {smtplib.SMTPRecipientsRefused: ({"b@x.example": (550, b"no")},),
+            smtplib.SMTPSenderRefused: (550, b"no", "a@x.example")}
+    for kind in [smtplib.SMTPException, *every(smtplib.SMTPException),
+                 ssl.SSLError, *every(ssl.SSLError)]:
+        if kind.__module__ not in ("smtplib", "ssl"):
+            continue
+        e = kind(*made.get(kind, (550, b"no") if issubclass(
+            kind, smtplib.SMTPResponseException) else (1, "x")
+            if issubclass(kind, ssl.SSLError) else ("x",)))
+        got = ask(e)
+        want = ("isn't trusted" if kind is ssl.SSLCertVerificationError
+                else "SSL error" if issubclass(kind, ssl.SSLError)
+                else "550 rejected" if issubclass(
+                    kind, smtplib.SMTPResponseException)
+                else "could not connect" if kind is
+                smtplib.SMTPServerDisconnected else "failed")
+        check(f"{kind.__name__}: {want}", want in got, got)
 
 
 async def test_mail_endless():

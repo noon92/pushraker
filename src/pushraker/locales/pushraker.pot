@@ -20766,6 +20766,21 @@ msgctxt "srv.svc.why.mail_certificate"
 msgid "the mail server's certificate isn't trusted. If the server is your own, tick \"Don't check the server's certificate\" at this destination"
 msgstr ""
 
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.mail_login"
+msgid "the mail server doesn't accept a user name and password this way. Choose another encryption at this destination, or leave both empty"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.mail_letters"
+msgid "the email user name or password has characters that can't be sent, such as accented letters"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.mail_starttls"
+msgid "the mail server doesn't offer STARTTLS. Choose another encryption at this destination"
+msgstr ""
+
 #. In red, when an MQTT destination's address is wrong.
 msgctxt "srv.svc.bad.broker"
 msgid "Enter the MQTT broker's address, for example 192.168.1.30."

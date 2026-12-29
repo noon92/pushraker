@@ -29009,6 +29009,27 @@ msgctxt "srv.svc.why.mail_certificate"
 msgid "the mail server's certificate isn't trusted. If the server is your own, tick \"Don't check the server's certificate\" at this destination"
 msgstr "QIn jan chaw' voqlaHbe'lu'. janlIj 'oHchugh, naDev \"jabbI'ID jan chaw' yI'olQo'\" yIwIv"
 
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.mail_login"
+msgid "the mail server doesn't accept a user name and password this way. Choose another encryption at this destination, or leave both empty"
+msgstr "jabbI'ID jan pongna' mu'mey pegh je lajbe'. latlh So'wI' yIwIv, pagh cha' yIteq"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.mail_letters"
+msgid "the email user name or password has characters that can't be sent, such as accented letters"
+msgstr "pongna' mu'mey pegh joq ghItlhmey taQ lo'lu'bogh ngeHlaHbe'lu'"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.mail_starttls"
+msgid "the mail server doesn't offer STARTTLS. Choose another encryption at this destination"
+msgstr "STARTTLS nobbe' jabbI'ID jan. latlh So'wI' yIwIv"
+
 #. In red, when an MQTT destination's address is wrong.
 # Machine translated.
 #, fuzzy
