@@ -36,11 +36,7 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
-try:
-    from pushraker import webclient
-except ImportError:
-    # (back to 0.5.0b3 or older without internet: this connector stays)
-    import aiohttp as webclient  # type: ignore
+from pushraker import webclient
 
 from .base import (CONNECT_TIMEOUT, FILE_MAX, RECONNECT_MAX, Job, MarlinBase,
                    RpcError, job_name, not_known, number, unnamed, why)
@@ -247,10 +243,6 @@ class OctoPrintClient(MarlinBase):
                                  "address isn't OctoPrint"))
             raise
         try:
-            if getattr(getattr(ws, "_response", None), "history", None):
-                # (aiohttp follows it all the same)
-                raise RpcError(T("marlin.octo.other", "What answers at this "
-                                 "address isn't OctoPrint"))
             await ws.send_json({"auth": f"{me['name']}:{me['session']}"})
             # (one message a second at most, half of what a browser gets)
             await ws.send_json({"throttle": 2})

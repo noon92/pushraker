@@ -42,11 +42,7 @@ import urllib.parse
 from typing import (Any, Awaitable, Callable, Deque, Dict, List, Optional,
                     Sequence, Tuple)
 
-try:
-    from pushraker import webclient
-except ImportError:
-    # (back to 0.5.0b3 or older without internet: this connector stays)
-    import aiohttp as webclient  # type: ignore
+from pushraker import webclient
 
 from . import camera, codes
 from .moonraker import moonraker

@@ -177,12 +177,13 @@ class ClientSession(webclient.ClientSession):
                          max_msg_size: int = 4 * 1024 * 1024,
                          autoping: bool = True, autoclose: bool = True
                          ) -> Any:
-        if not autoping or not autoclose:
-            raise TypeError("autoping, autoclose: always on")
+        if not autoclose:
+            raise TypeError("autoclose: always on")
         t = self.timeout if isinstance(self.timeout, (int, float)) else \
             getattr(self.timeout, "total", None)
         return await super().ws_connect(
             url, heartbeat=heartbeat, max_msg_size=max_msg_size,
+            autoping=autoping,
             timeout=min(t or 1e9, webclient.CONNECT_TIMEOUT),
             **self._more(headers, auth, ssl))
 

@@ -3,9 +3,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Pushraker's one web client, on Tornado: requests and websockets to
-printers, on a printer and standalone alike. (On a printer Moonraker brings
-Tornado: it is built on it, some with a Tornado of 2020. Standalone installs
-its own.)
+printers, on a printer and standalone alike. Standalone has a recent Tornado
+(pyproject.toml). On a printer it is Moonraker's own, which stays as it is and
+can be one of 2020 (6.1): component._load makes the Moonraker connector's
+client there too. What only those need says so ("before 6.5").
 
     async with session.get(url, timeout=ClientTimeout(total=5)) as r:
         r.status, r.headers, await r.json(), r.content.iter_chunked(65536)
@@ -676,7 +677,8 @@ class _Connection(http1connection.HTTP1Connection):
 
     async def _read_body_until_close(self, delegate: Any) -> None:
         # An answer that doesn't say its size: a piece at a time (before
-        # 6.5.9 all of it was in memory before anybody saw any)
+        # 6.5.9, a printer's: all of it was in Moonraker's memory before
+        # anybody saw any)
         size = 0
         while True:
             try:
@@ -943,8 +945,12 @@ class ClientSession:
                          max_msg_size: int = 4 * 1024 * 1024,
                          timeout: float = CONNECT_TIMEOUT,
                          headers: Optional[Dict[str, str]] = None,
-                         ssl: Any = None) -> ClientWebSocketResponse:
-        """timeout: for the connection and the answer to it."""
+                         ssl: Any = None, autoping: bool = True
+                         ) -> ClientWebSocketResponse:
+        """timeout: for the connection and the answer to it. (Pings are
+        always answered.)"""
+        if not autoping:
+            raise TypeError("autoping: always on")
         headers = dict(headers or {})
         url = _address(str(url), headers)
         conn = _Socket(url, headers, timeout, _tls(ssl),

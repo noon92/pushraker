@@ -16,7 +16,6 @@ import contextlib
 import logging
 import os
 import socket
-import subprocess
 import sys
 import time
 import types
@@ -443,36 +442,6 @@ def test_both():
         sys.modules.pop("aiohttp")
         if was is not None:
             sys.modules["aiohttp"] = was
-
-
-def test_back_to_b3():
-    """An older Pushraker with today's connectors: no pushraker.webclient."""
-    print("Back to a Pushraker without its own web client")
-    code = r'''
-import sys, types, importlib
-sys.path[:0] = sys.argv[1:3]
-import pushraker
-class No:
-    def find_spec(self, name, path=None, target=None):
-        if name == "pushraker.webclient" and gone: raise ModuleNotFoundError(name)
-gone = False
-from pushraker import extensions
-extensions.REGISTRY.module("moonraker")      # (b3's own has a client)
-gone = True
-sys.meta_path.insert(0, No())
-sys.modules.pop("pushraker.webclient", None); del pushraker.webclient
-fake = sys.modules["aiohttp"] = types.ModuleType("aiohttp")
-for h in ("elegoo", "marlin", "prusa"):
-    m = importlib.import_module("harnesses." + h)
-for n in ("elegoo.sdcp", "elegoo.base", "marlin.base", "marlin.octoprint", "prusa.client"):
-    print(sys.modules["harnesses." + n].webclient is fake)
-'''
-    r = subprocess.run([sys.executable, "-c", code,
-                        os.path.join(HERE, "..", "src"),
-                        os.path.join(HERE, "..")],
-                       capture_output=True, text=True, timeout=60)
-    check("the connectors go on with aiohttp", r.stdout.split()
-          == ["True"] * 5, r.stdout + r.stderr[-900:])
 
 
 def main():

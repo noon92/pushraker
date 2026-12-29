@@ -35,17 +35,7 @@ import time
 import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-try:
-    from pushraker import webclient
-    _asked: Any = str
-except ImportError:
-    # (back to 0.5.0b3 or older without internet: this connector stays)
-    import aiohttp as webclient  # type: ignore
-
-    def _asked(url: str) -> Any:
-        # (the login is for the address letter for letter)
-        from yarl import URL
-        return URL(url, encoded=True)
+from pushraker import webclient
 
 from . import protocol
 from .moonraker import moonraker
@@ -413,7 +403,7 @@ class PrusaClient:
             headers["Authorization"] = protocol.digest(
                 self.password, self._nonce, path)
         async with self.session.get(
-                _asked(self.base + path), headers=headers,
+                self.base + path, headers=headers,
                 allow_redirects=False) as r:
             body = b""
             async for chunk in r.content.iter_chunked(16384):

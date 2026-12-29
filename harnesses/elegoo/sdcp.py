@@ -33,11 +33,7 @@ import urllib.parse
 import uuid
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-try:
-    from pushraker import webclient
-except ImportError:
-    # (back to 0.5.0b3 or older without internet: this connector stays)
-    import aiohttp as webclient  # type: ignore
+from pushraker import webclient
 
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, HungUp,
@@ -186,7 +182,7 @@ class SdcpClient(ElegooBase):
         self._board, self._no_records = "", False
         try:
             self._ws = await asyncio.wait_for(self.session.ws_connect(
-                f"ws://{where}:{PORT}/websocket",
+                f"ws://{where}:{PORT}/websocket", autoping=True,
                 max_msg_size=MESSAGE_MAX), CONNECT_TIMEOUT)
         except webclient.WSServerHandshakeError as e:
             if e.status == 500:
