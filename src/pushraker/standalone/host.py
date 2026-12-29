@@ -1650,6 +1650,9 @@ class Host:
                     or request.content_length > OPEN_BODY):
             return web.json_response({"error": {
                 "message": i18n.t("srv.host.door.large")}}, status=413)
+        if OPEN.match(request.path) and not hook:
+            # (unpacked: 16 KB can be 16 MB)
+            request.limit(OPEN_BODY)
         if OPEN.match(request.path) or self.authorised(request):
             # (?lang=: from a page opened as ?klingon; its answer's texts
             # in it, i18n.asked)
@@ -4979,13 +4982,15 @@ class Host:
     @staticmethod
     async def _hook_body(request: web.Request) -> bytes:
         """What an incoming webhook sent. More than HOOK_BODY: _HookLarge,
-        unread when it says its size, else once that much has come."""
-        if (request.content_length or 0) > HOOK_BODY:
+        unread when it says its size, else once that much has come (as it is
+        unpacked). Without its key in the address, HOOK_KEYLESS_BODY."""
+        most = HOOK_BODY if request.query.get("key") else HOOK_KEYLESS_BODY
+        if (request.content_length or 0) > most:
             raise _HookLarge
         body = bytearray()
         async for part in request.content.iter_chunked(64 * 1024):
             body += part
-            if len(body) > HOOK_BODY:
+            if len(body) > most:
                 raise _HookLarge
         return bytes(body)
 
@@ -5067,8 +5072,9 @@ class Host:
             except _HookLarge:
                 p.component._hook_large(str(request.query.get("key") or ""))
                 return web.json_response({"error": {
-                    "message": f"over {HOOK_BODY // (1024 * 1024)} MB"}},
-                    status=413)
+                    "message": f"over {HOOK_BODY // (1024 * 1024)} MB"
+                    if request.query.get("key") else
+                    f"over {HOOK_KEYLESS_BODY // 1024} KB"}}, status=413)
             except Exception:
                 body = None
             if isinstance(body, dict):
@@ -5183,9 +5189,11 @@ def run(data_dir: str, port: Optional[int] = None,
         try:
             await host.site.start()
         except OSError as e:
-            if e.errno != errno.EADDRINUSE:
-                raise
             await host.runner.cleanup()
+            if e.errno != errno.EADDRINUSE:
+                raise SystemExit(
+                    f"Pushraker can't listen on {bind or 'any address'}, "
+                    f"port {host.conf['port']}: {e.strerror or e}")
             raise SystemExit(
                 f"Port {host.conf['port']} is in use. If Pushraker is running "
                 "already, open its page or stop it first. To start another "
