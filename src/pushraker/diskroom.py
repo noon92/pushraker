@@ -213,9 +213,10 @@ def why(e: BaseException) -> Any:
         return i18n.t("srv.disk.full")
     if isinstance(e, OSError) and e.errno == errno.EROFS:
         return i18n.t("srv.disk.read_only")
-    if type(e) in (OSError, PermissionError, FileNotFoundError,
-                   NotADirectoryError, IsADirectoryError) and e.errno:
-        return e.strerror or e      # type: ignore[attr-defined]
+    if isinstance(e, OSError) and e.errno and type(e) in (
+            OSError, PermissionError, FileNotFoundError, NotADirectoryError,
+            IsADirectoryError):
+        return e.strerror or e
     return e
 
 
