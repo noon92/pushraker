@@ -370,9 +370,9 @@ def test_ending():
     with dribbler(BODY) as url:
         threading.Timer(.5, within.soon, (.5,)).start()
         got = quick("...", ask, url, most=5)
-        within.on_again()
         check("...over soon, not after its half minute",
               isinstance(got, within.TooLong), repr(got))
+    within.on_again()
 
 
 def test_files_and_tls_that_trickle():
@@ -410,8 +410,10 @@ def test_destination_that_trickles():
         with dribbler() as url, answers.limited():
             got = quick("the send is over", lambda: web.post(
                 url, data=b"x", timeout=4), most=4)
-            check("...as one that had no answer",
-                  isinstance(got, web.Timeout), repr(got))
+            # (it has said 200: the message is there)
+            check("...as one that has it, the answer in part",
+                  getattr(got, "status_code", 0) == 200
+                  and answers.what(got) == "part", repr(got))
         with server(lambda h: b"fine") as url, answers.limited():
             check("one that answers: as ever",
                   web.post(url, data=b"x", timeout=4).text == "fine")
