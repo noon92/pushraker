@@ -7476,6 +7476,15 @@ class PushNotifications:
                 _NO_ERROR_REPORT.set(True)
                 return await self._run_test(s)
             res = await asyncio.ensure_future(quiet())
+            if page:
+                # (the page says it at once, or no longer)
+                bad: List[Dict[str, Any]] = [
+                    {"id": d["id"]} for d in
+                    (self.settings or {}).get("destinations") or []]
+                cfgmod.mail_untrusted(self.settings or {}, bad,
+                                      sending.UNTRUSTED.has)
+                res["untrusted"] = {d["id"]: d["problem"] for d in bad
+                                    if d.get("problem")}
             if not page and res.get("lines"):
                 # The marks at a line's start are the settings page's (it
                 # colours by them): anyone else shows a line as it is

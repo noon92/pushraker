@@ -111,8 +111,8 @@ class _Untrusted:
     """The email accounts whose server had a certificate that isn't trusted
     when it was last sent to: the settings page says so, with the checkbox
     that is the answer, also after a restart (where email is the only
-    destination, no notification can). Until an email arrives; an account
-    that is changed is another one."""
+    destination, no notification can). Until its certificate is accepted; an
+    account that is changed is another one."""
     MOST = 20
 
     def __init__(self) -> None:

@@ -327,7 +327,7 @@ def expected(channel, name, was, version):
     """What was sent, with what is different now."""
     was = json.loads(json.dumps(was))
     if channel in pn.services.TYPES or channel == "discord":
-        return same_words(was, False)   # (Pushraker's own already)
+        return same_words(was)   # (Pushraker's own already)
     for asked in was["sent"]:
         # It says who it is
         if channel == "email":
@@ -349,9 +349,9 @@ def expected(channel, name, was, version):
     return same_words(was)
 
 
-def same_words(was, own=True):
+def same_words(was):
     """Python 3.13 has another name for 413 than before; and why a connection
-    failed is said for ntfy on every printer."""
+    failed is said for every service, on every printer."""
     def new(x):
         if isinstance(x, str):
             x = x.replace("Request Entity Too Large", TOO_LARGE).replace(
@@ -361,7 +361,7 @@ def same_words(was, own=True):
     said["log"] = [new(x) for x in said["log"]]
     if "cause" in said:
         said["cause"] = new(said["cause"])
-    if was["said"].get("cause") == "could not connect" and own:
+    if was["said"].get("cause") == "could not connect":
         said["cause"] = "connection refused"
         said["log"] = [x.replace("could not connect", "connection refused")
                        for x in said["log"]]

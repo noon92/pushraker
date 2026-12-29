@@ -509,6 +509,7 @@ class TlsMail(Mail):
                  key, "-out", cert], capture_output=True, check=True)
         self.use(pair or (cert, key))
         self.at_once, self.logins, self.plain = at_once, [], []
+        self.login = "235 ok"
         self.tried = 0      # (connections that are over)
         super().__init__()
 
@@ -554,7 +555,7 @@ class TlsMail(Mail):
                 say("250-x\r\n250 AUTH PLAIN")
             elif word == "AUTH":
                 self.logins.append(line)
-                say("235 ok")
+                say(self.login)
             elif word == "DATA":
                 say("354 go")
                 text = b""
@@ -794,6 +795,26 @@ async def test_mail_untrusted_page():
     check("an email arrives: no longer, nor after a restart", ok is True
           and (await said(c))[0] == "" and not os.path.exists(kept)
           and (await said(await started()))[0] == "", (ok, await said(c)))
+    class Test:
+        def get_args(self):
+            return {"dest": "m", "destinations": [
+                dict(c.settings["destinations"][0], email_password="pw")]}
+
+        def __getattr__(self, _name):
+            return lambda *_a: None
+    c = await started()
+    r = await c._ep_test(Test())
+    check("Send Test's answer has it, for the page to say at once",
+          not r["ok"] and r["untrusted"] == {"m": got[0]}
+          and await said(c) == got, r)
+    m.login = "535 no"
+    with mock.patch.object(mailsend, "_context",
+                           lambda verify, real=mailsend._context: real(False)):
+        r = await c._ep_test(Test())
+    check("the certificate accepted, the login refused: no longer",
+          not r["ok"] and "535" in str(r["lines"]) and r["untrusted"] == {}
+          and (await said(c))[0] == "", (r, await said(c)))
+    m.login = "235 ok"
     with mock.patch.object(pn.sending.diskroom, "low", lambda *a: True):
         ok = await send(c)
         check("a disk that is almost full: said, not written", not ok
