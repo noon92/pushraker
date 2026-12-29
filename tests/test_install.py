@@ -168,7 +168,7 @@ def run_install_tests():
         ok = e
     check("install.py is Python 3.7 syntax", ok is True, ok)
     check("...and standard library only", not any(
-        m in src for m in ("import requests", "import apprise", "import pip")))
+        m in src for m in ("import requests", "import pip")))
 
     work = tempfile.mkdtemp(prefix="pushraker_inst_")
     proc = os.path.join(work, "proc")
@@ -328,23 +328,23 @@ def run_install_tests():
 
     # The floor, worded exactly
     m = {"python": "/x/python"}
-    hi = {"python": [3, 9, 12], "apprise": {"version": "1.2.0"},
-          "jinja2": {"version": "3.1.2"}, "requests": {"version": "2.32.3"},
+    hi = {"python": [3, 9, 12], "jinja2": {"version": "3.1.2"},
+          "requests": {"version": "2.32.3"},
           "PIL": {"version": "8.2.0"}}
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         problems = inst.check_python(m, hi)
     check("the Hi's packages pass, no warning", problems == []
           and not out.getvalue(), (problems, out.getvalue()))
-    old = dict(hi, python=[3, 6, 9], apprise={"version": "1.1.0"},
-               jinja2=None, PIL=None)
+    old = dict(hi, python=[3, 6, 9], jinja2={"version": "2.11.0"},
+               requests=None, PIL=None)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         problems = inst.check_python(m, old)
     text = "\n".join(problems)
     check("refusals say exactly what is missing",
-          "Python 3.6.9" in text and "apprise 1.1.0" in text
-          and "1.2 or newer" in text and "no 'jinja2' package" in text
+          "Python 3.6.9" in text and "jinja2 2.11.0" in text
+          and "3.0 or newer" in text and "no 'requests' package" in text
           and len(problems) == 3, problems)
     check("no Pillow: a warning, not a refusal",
           "Pillow" in out.getvalue())

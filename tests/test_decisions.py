@@ -501,7 +501,6 @@ class Program(http.server.BaseHTTPRequestHandler):
 
 async def test_webhook_answers():
     print("What a webhook's program answers")
-    import apprise
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Program)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     was = (pn.SEND_RETRY_DELAYS, pn.SEND_LATER_FOR, pn.SEND_LATER_EVERY)
@@ -513,11 +512,8 @@ async def test_webhook_answers():
         errors = []
         server, c = tp.make({}, {"pushraker_error": [
             ("telegram", tp.FakeService(errors, "telegram"), False)]})
-        ap = apprise.Apprise()
+        ap = pn.sending.Services()
         ap.add(f"json://127.0.0.1:{srv.server_port}/hook")
-        for x in ap:
-            x.request_rate_per_sec = 0
-        pn.answers.limit(ap)
         c.rows["complete"] = (image, [pn.Destination("webhook", ap, False,
                                                      "Hook")])
         Program.say, Program.heard = list(say), []

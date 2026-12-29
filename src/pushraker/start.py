@@ -4,7 +4,7 @@
 
 """How Moonraker loads Pushraker on a printer: the start is counted
 (bootguard.py) before anything heavy is imported, so a start that dies
-while Apprise, Pillow or a compiled package loads (out of memory, an
+while Pillow, Jinja2 or a compiled package loads (out of memory, an
 instruction the processor doesn't have) counts too, and after a few
 Pushraker is paused with none of that imported.
 
@@ -110,9 +110,6 @@ def load_component(config: Any) -> Any:
         return now.load(config)         # type: ignore[union-attr]
     old = _ours()
     was = _handlers(old)
-    # (what sends for Apprise: compat.sender)
-    senders = getattr(sys.modules.get("apprise"), "_pushraker_senders", {})
-    sent_by = dict(senders)
     logging.info("[pushraker] its files changed: loading them")
     for n in old:
         sys.modules.pop(n, None)
@@ -129,7 +126,6 @@ def load_component(config: Any) -> Any:
         for n in _ours():
             sys.modules.pop(n, None)
         sys.modules.update(old)
-        senders.update(sent_by)
         last = now if now is not None else sys.modules[__name__]
         last.UNLOADED = e               # type: ignore[attr-defined]
         return last.load(config)        # type: ignore[attr-defined]

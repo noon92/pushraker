@@ -6,7 +6,7 @@
 itself", progress_update): sent once with post(), then changed with edit().
 Discord (a channel's webhook, a bot's direct message) and Telegram only.
 
-The other notifications go through Apprise, which doesn't say what id a
+The other notifications go through sending.py, which doesn't say what id a
 message got; these are sent here, one request at a time, never retried
 here (component.py: the next update is the retry). Blocking: in a thread.
 
@@ -25,10 +25,8 @@ Nothing logged or returned holds an address: they have the token in them."""
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import os
-import re
 import urllib.parse
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
@@ -38,7 +36,6 @@ from . import answers, discord, settings
 
 TIMEOUT = (10., 40.)        # connect, read
 SCHEMES = ("tgram", "discordwh", "discorddm")
-CAPTION_MAX = 1024          # Telegram: the text of a message with a picture
 # Discord's error codes: opcodes-and-status-codes
 UNKNOWN_MESSAGE = 10008
 OLD_EDITS = 30046
@@ -86,12 +83,6 @@ def key(a: Address) -> str:
     """Which place a message is in, for the file on disk: another token,
     chat or topic is another place. Nothing can be read from it."""
     return hashlib.sha256("\n".join(a[:4]).encode()).hexdigest()[:16]
-
-
-def visible(text: str) -> int:
-    """A Telegram text's length as it counts it: without its tags."""
-    return len(html.unescape(re.sub(r"<[^>]+>", "", text)).encode(
-        "utf-16-le")) // 2
 
 
 def _request(method: str, url: str, token: str, **kw: Any

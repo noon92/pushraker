@@ -2,20 +2,17 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-# ntfy for an Apprise without access tokens. Apprise 1.2.0 (the Creality
-# Hi's) ignores ntfy's ?token= and posts anonymously, so a protected topic
-# answers 403; it also drops user and password for ntfy.sh. Where the
-# installed Apprise can't take a token, settings.row_url gives this sender
-# instead (an Apprise custom plugin, like the Discord ones: the same
-# queues, retries and fallbacks):
+# Sends to ntfy (settings.row_url makes the address):
 #
 #   pntfy://<host[:port]>/<topic>?secure=yes&priority=high
 #       &actions=<ntfy actions>&token=<tk_…>   (or &user=…&pass=…)
 #
 # It publishes as ntfy documents it: POST (or PUT with the picture) to
 # <server>/<topic>, title, message, priority and actions as query
-# parameters, the token as "Authorization: Bearer". A newer Apprise sends
-# its own ntfy, and this is never used.
+# parameters, the token as "Authorization: Bearer". In moonraker.conf an
+# address can be written by hand, with the login before the server:
+#
+#   ntfys://<user>:<password>@<host>/<topic>?priority=high    (ntfy://: http)
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -27,65 +24,41 @@ from typing import Any, Dict, Optional
 
 import requests
 
-from . import compat
+from . import sending
 
 SCHEMA = "pntfy"
 TIMEOUT = (10., 60.)      # connect, read: same as the component
 MESSAGE_MAX = 4096
-log = logging.getLogger("apprise")
-_native: Optional[bool] = None
-
-
-def apprise_has_token() -> bool:
-    """Whether the installed Apprise's own ntfy takes an access token
-    (checked once, by building a URL with one: nothing is sent)."""
-    global _native
-    if _native is None:
-        try:
-            import apprise
-            obj = apprise.Apprise.instantiate(
-                "ntfys://example.invalid/topic?token=tk_check")
-            _native = bool(obj) and getattr(obj, "token", None) == "tk_check"
-        except Exception:
-            _native = False
-    return _native
-
-
-def _attachment(attach: Any) -> Optional[str]:
-    for a in attach or []:
-        path = a.path if hasattr(a, "path") else str(a)
-        if path and os.path.exists(path):
-            return path
-    return None
+log = logging.getLogger(sending.LOG)
 
 
 def request(meta: Dict[str, Any], body: str, title: str,
             attach: Any) -> Dict[str, Any]:
     """What to send, as requests' keyword arguments (method, url, params,
     headers, and the picture's path): kept apart for the tests."""
-    qsd = meta.get("qsd") or {}
-    host = meta.get("host") or ""
-    port = meta.get("port")
-    scheme = "https" if qsd.get("secure", "yes") == "yes" else "http"
-    topic = (meta.get("fullpath") or "").strip("/")
-    url = f"{scheme}://{host}" + (f":{port}" if port else "") + f"/{topic}"
+    qsd = meta["qsd"]
+    secure = meta["kind"] == "ntfys" or meta["kind"] == SCHEMA and \
+        qsd.get("secure", "yes") == "yes"
+    topic = meta["fullpath"].strip("/")
+    url = f"{sending.server(meta, secure)}/{topic}"
     params: Dict[str, str] = {}
     if title:
         params["title"] = title
-    for key in ("priority", "actions", "tags", "click"):
+    for key in ("priority", "actions", "tags", "click", "delay", "email") \
+            + (() if sending.picture(attach) else ("attach",)):
         if qsd.get(key):
             params[key] = qsd[key]
     headers = {"User-Agent": "pushraker"}
-    if qsd.get("token"):
-        headers["Authorization"] = f"Bearer {qsd['token']}"
-    elif qsd.get("user"):
-        word = qsd.get("pass", "")
-        if qsd.get("quoted") == "pass":
-            word = word[1:-1]
-        pair = f"{qsd['user']}:{word}".encode("utf-8")
-        headers["Authorization"] = "Basic " + \
-            base64.b64encode(pair).decode("ascii")
-    path = _attachment(attach)
+    user = qsd.get("user") or meta["user"]
+    word = qsd.get("pass") or meta["password"]
+    token = qsd.get("token") or (
+        user if user.startswith("tk_") and not word else "")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    elif user:
+        headers["Authorization"] = "Basic " + base64.b64encode(
+            f"{user}:{word}".encode("utf-8")).decode("ascii")
+    path = sending.picture(attach)
     text = (body or "")[:MESSAGE_MAX]
     if path:
         params["message"] = text
@@ -96,18 +69,13 @@ def request(meta: Dict[str, Any], body: str, title: str,
             "headers": headers, "data": text.encode("utf-8")}
 
 
-def _why(e: Exception) -> str:
-    # requests puts the URL in its exception text: only the kind is logged
-    if isinstance(e, requests.Timeout):
-        return "timed out"
-    if isinstance(e, requests.ConnectionError):
-        return "could not connect"
-    return type(e).__name__
+def _at(meta: Dict[str, Any]) -> Optional[str]:
+    return sending.its_host(meta) if meta["fullpath"].strip("/") else None
 
 
-@compat.sender(SCHEMA, "ntfy (with access token)")
+@sending.sender(SCHEMA, "ntfy", "ntfys", at=_at, stay=True)
 def send(body: str, title: str, notify_type: Any, attach: Any,
-         meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
+         meta: Dict[str, Any]) -> bool:
     req = request(meta, body, title, attach)
     path = req.pop("path", None)
     method = req.pop("method")
@@ -118,7 +86,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         else:
             r = requests.request(method, timeout=TIMEOUT, **req)
     except requests.RequestException as e:
-        log.warning("ntfy: %s", _why(e))
+        log.warning("ntfy: %s", sending.why(e))
         return False
     if r.status_code == 200:
         return True
@@ -127,6 +95,6 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         code = int(r.json().get("code") or code)
     except (ValueError, AttributeError, TypeError):
         pass
-    # The form Apprise's own ntfy logs, which pushraker turns into a cause
+    # (the form short_cause reads the number from)
     log.warning("Failed to send ntfy notification: error=%d.", code)
     return False

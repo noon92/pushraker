@@ -2,8 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-# Discord senders for pushraker, registered as Apprise plugins so
-# they get the same queues, retries and fallbacks as the other services:
+# Sends to Discord (sending.py), by two kinds of address:
 #
 #   discordwh://<webhook id>/<webhook token>?name=U1&ping=<mention>
 #       A server channel, through a channel webhook.
@@ -42,7 +41,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-from . import compat, i18n, services
+from . import i18n, sending, services
 
 API = "https://discord.com/api/v10"
 USER_AGENT = ("DiscordBot (https://github.com/paxx12-snapmaker-u1/"
@@ -76,7 +75,7 @@ CARD_STATES = {
 _dm_channels: Dict[Tuple[str, str], str] = {}
 # The status card of the message this thread is sending (carry_card)
 _sending = threading.local()
-log = logging.getLogger("apprise")
+log = logging.getLogger(sending.LOG)
 
 
 def escape(text: str) -> str:
@@ -135,12 +134,7 @@ def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
           attach: Any) -> requests.Response:
     """Post a message, with the first attachment shown inside the embed
     (a picture) or under it (a file)."""
-    path = None
-    for a in attach or []:
-        path = a.path if hasattr(a, "path") else str(a)
-        if path and os.path.exists(path):
-            break
-        path = None
+    path = sending.picture(attach)
     headers = dict(headers, **{"User-Agent": USER_AGENT})
     if not path:
         return requests.post(url, headers=headers, json=payload,
@@ -161,8 +155,8 @@ def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
 
 
 def carry_card(ap: Any, card: Optional[Dict[str, Any]]) -> None:
-    """The status card (None: none) of the next message these Apprise
-    services send. Each has its own: found by the message's title, two
+    """The status card (None: none) of the next message these services
+    send. Each has its own: found by the message's title, two
     printers' messages of one title sent at once had one card between
     them."""
     try:
@@ -324,14 +318,13 @@ def mention(value: str) -> str:
     return f"<@{v}>" if v else ""
 
 
-# Older Apprise takes custom schema names of 2 to 9 characters only
-# (the Creality Hi has 1.2.0)
-@compat.sender("discordwh", "Discord channel")
+# (discord: written by hand in moonraker.conf)
+@sending.sender("discordwh", "discord")
 def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
-                 meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
-    hook_id = meta.get("host") or ""
-    token = (meta.get("fullpath") or meta.get("path") or "").strip("/")
-    qsd = meta.get("qsd") or {}
+                 meta: Dict[str, Any]) -> bool:
+    hook_id = meta["host"]
+    token = meta["fullpath"].strip("/")
+    qsd = meta["qsd"]
     payload = _payload(body, title, notify_type, qsd,
                        mention(qsd.get("ping", "")))
     # (Discord refuses the whole message for a name with one of these in it:
@@ -406,11 +399,11 @@ def invite_url(app_id: str) -> str:
             "&scope=bot&permissions=0")
 
 
-@compat.sender("discorddm", "Discord DM")
+@sending.sender("discorddm")
 def send_dm(body: str, title: str, notify_type: Any, attach: Any,
-            meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
-    token = meta.get("user") or ""
-    user_id = meta.get("host") or ""
+            meta: Dict[str, Any]) -> bool:
+    token = meta["user"]
+    user_id = meta["host"]
     auth = {"Authorization": f"Bot {token}"}
     try:
         channel = _dm_channels.get((token, user_id))
@@ -431,7 +424,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
             channel = str(r.json()["id"])
             _dm_channels[(token, user_id)] = channel
         r = _post(f"{API}/channels/{channel}/messages", auth,
-                  _payload(body, title, notify_type, meta.get("qsd") or {}),
+                  _payload(body, title, notify_type, meta["qsd"]),
                   attach)
     except (requests.RequestException, KeyError, ValueError) as e:
         log.warning("Discord: could not send (%s)", _why(e))

@@ -22,9 +22,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-from pushraker import applite  # noqa: E402
-LAZY = applite.install()
-import apprise  # noqa: E402
 from pushraker import component as pn  # noqa: E402
 from pushraker import i18n, scrub, services, servicesend  # noqa: E402
 from pushraker import settings as st  # noqa: E402
@@ -171,8 +168,8 @@ class Said(logging.Handler):
         SAID.append(record.getMessage())
 
 
-logging.getLogger("apprise").addHandler(Said())
-logging.getLogger("apprise").setLevel(logging.INFO)
+logging.getLogger("pushraker.send").addHandler(Said())
+logging.getLogger("pushraker.send").setLevel(logging.INFO)
 GOOD = {
     "slack": dict(service_channel="C0123456789"),
     "matrix": dict(service_server=BASE, service_channel="#p:example.com"),
@@ -213,7 +210,7 @@ def go(kind, prio="default", pic=None, body=None, title="U1 <50%>",
     if not keep:
         servicesend._rooms.clear()
     url = made(dest(kind, **more), prio)
-    ap = apprise.Apprise()
+    ap = pn.sending.Services()
     if not ap.add(url):
         return None, "address refused"
     text = services.escape_for(kind)(body or "a_b*c.gcode & <more>\nline 2")
@@ -429,12 +426,12 @@ def t_component():
     check("the links for the texts are handed on", "buttons" in opts)
     for kind in services.TYPES:
         check(f"{kind}: named in the console", kind in pn.CHANNEL_NAMES)
-    loc = pn.Destination("slack", apprise.Apprise(), False)
+    loc = pn.Destination("slack", pn.sending.Services(), False)
     loc.ap.add(made(dest("slack")).replace(
         "://" + BASE[7:], "://slack.com"))
     check("Slack isn't on the home network (it waits for the internet)",
           pn.dest_is_local(loc) is False)
-    loc = pn.Destination("signal", apprise.Apprise(), False)
+    loc = pn.Destination("signal", pn.sending.Services(), False)
     loc.ap.add(made(dest("signal")))
     check("a server at home is", pn.dest_is_local(loc) is True)
     P = pn.PushNotifications
@@ -616,8 +613,7 @@ def main():
     t_problems()
     t_private()
     SRV.shutdown()
-    print(f"\n{_passes} ok, {_failures} failed (Apprise "
-          f"{apprise.__version__})")
+    print(f"\n{_passes} ok, {_failures} failed")
     return 1 if _failures else 0
 
 

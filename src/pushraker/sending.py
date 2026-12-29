@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""From a destination's address to what sends to it.
+
+An address is what settings.row_url(), email_url() and webhook_url() make of
+a destination's settings (pntfy://server/topic?priority=high&...). Its kind,
+before the ://, says which of Pushraker's senders it is for:
+
+  services = Services()
+  services.add(url)                 # False: nothing here can send to it
+  await services.async_notify(title=..., body=..., attach=path)
+
+A sender is a function registered with @sender(<its kinds>). It gets the
+text, the picture's file and the address taken apart (read()), sends, and
+returns whether it arrived; why not, it logs (LOG): component.SendLog hears
+it, and short_cause() makes a few words of it. What it is answered is cut at
+a limit (answers.py). Sends run in threads of their own at the lowest
+priority, never on the event loop."""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import importlib
+import logging
+import os
+import re
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict, List, NamedTuple, Optional
+from urllib.parse import unquote
+
+import requests
+
+from . import addresses, answers, lowprio, services
+
+LOG = "pushraker.send"
+# What Telegram, Pushover, Gotify, webhooks and emails have always been told
+# the sender is (the program that sent them up to 0.5.0b4): a server's own
+# rules may go by it
+NAME = "Apprise"
+AGENT = {"User-Agent": NAME}
+log = logging.getLogger(LOG)
+# Those whose file is only loaded once somebody has a destination of theirs
+# (a printer is short on memory)
+LATER = {"mailto": "mailsend", "mailtos": "mailsend"}
+_URL = re.compile(r"([a-z0-9]+)://([^/?#]*)(/[^?]*)?(?:\?(.*))?", re.I | re.S)
+
+
+class Sender(NamedTuple):
+    send: Callable[..., bool]
+    # Whether an address can be sent to, and the server's name where the
+    # user chose it ("": the service's own, Discord's say). None: it can't
+    at: Callable[[Dict[str, Any]], Optional[str]]
+    # A message sent on to another address as a GET (http to https) hasn't
+    # arrived, whatever that answers (answers.limited)
+    stay: bool
+
+
+SENDERS: Dict[str, Sender] = {}
+
+
+def its_own(_meta: Dict[str, Any]) -> Optional[str]:
+    return ""
+
+
+def its_host(meta: Dict[str, Any]) -> Optional[str]:
+    """The server in the address, when it is a name or an IP address there
+    can be: 192.168.1.300 is nobody's."""
+    return addresses.host(meta["host"]) or None
+
+
+def sender(*kinds: str, at: Callable[[Dict[str, Any]], Optional[str]]
+           = its_own, stay: bool = False) -> Callable[..., Any]:
+    def keep(fn: Callable[..., bool]) -> Callable[..., bool]:
+        for kind in kinds:
+            SENDERS[kind] = Sender(fn, at, stay)
+        return fn
+    return keep
+
+
+def read(url: str) -> Optional[Dict[str, Any]]:
+    """An address taken apart: kind, user, password, host (as it is
+    written), port, netloc, fullpath, qsd (what is after the ?)."""
+    m = _URL.fullmatch(str(url or "").strip())
+    if m is None:
+        return None
+    netloc = m.group(2)
+    login, _, place = netloc.rpartition("@")
+    user, _, password = login.partition(":")
+    host, port = place, None
+    at = re.fullmatch(r"(\[[^\]]*\]|[^:]*):(\d{1,5})", place)
+    if at:
+        host, port = at.group(1), int(at.group(2))
+        if not 0 < port < 65536:
+            return None
+    qsd = {}
+    for part in (m.group(4) or "").split("&"):
+        name, _, value = part.partition("=")
+        if name:
+            qsd[unquote(name)] = unquote(value)
+    return {"kind": m.group(1).lower(), "user": unquote(user),
+            "password": unquote(password), "host": host, "port": port,
+            "netloc": netloc, "fullpath": unquote(m.group(3) or ""),
+            "qsd": qsd}
+
+
+def server(meta: Dict[str, Any], secure: bool) -> str:
+    """The web address of its server."""
+    host = addresses.host(meta["host"])
+    host = f"[{host}]" if ":" in host else host
+    return ("https" if secure else "http") + f"://{host}" + (
+        f":{meta['port']}" if meta["port"] else "")
+
+
+def why(e: Exception) -> str:
+    """A request that failed, in the words component.short_cause knows
+    (requests puts the address, and so a token, in the exception's)."""
+    low = str(e).lower()
+    if isinstance(e, requests.Timeout):
+        return "timed out"
+    if isinstance(e, requests.exceptions.SSLError):
+        return "SSL error"
+    if "refused" in low:
+        return "connection refused"
+    if "resolve" in low or "getaddrinfo" in low or "not known" in low:
+        return "failed to resolve"
+    if isinstance(e, requests.ConnectionError):
+        return "could not connect"
+    return type(e).__name__
+
+
+def picture(attach: Any) -> Optional[str]:
+    """The file to send along, when it is there."""
+    return next((x for x in attach or [] if x and os.path.exists(x)), None)
+
+
+class Service:
+    """One address, and how it is sent to. component.py sets headers (an
+    email's thread) and wraps send() (SendLog, discord.carry_card)."""
+
+    def __init__(self, url: str, meta: Dict[str, Any], made: Sender,
+                 host: str) -> None:
+        self.url, self.meta, self.kind = url, meta, meta["kind"]
+        self.stay, self.host = made.stay, host
+        self.headers: Dict[str, str] = {}
+        self._send = made.send
+
+    @property
+    def people(self) -> int:
+        """How many get an email of their own, one after the other."""
+        return max(1, len(addresses.emails(self.meta["qsd"].get("to", ""))
+                          .split(","))) if "mailto" in self.kind else 1
+
+    def send(self, body: str = "", title: str = "",
+             notify_type: str = "info",
+             attach: Optional[List[str]] = None) -> bool:
+        return bool(self._send(body, title, notify_type, attach,
+                               dict(self.meta, headers=self.headers)))
+
+
+class Services(List[Service]):
+    """Those one notification goes to at once (a destination has one)."""
+
+    def add(self, url: str) -> bool:
+        meta = read(url)
+        made = _sender(meta["kind"]) if meta else None
+        host = made.at(meta) if made and meta else None
+        if made is None or meta is None or host is None:
+            return False
+        self.append(Service(url, meta, made, host))
+        return True
+
+    def notify(self, **note: Any) -> bool:
+        """Sent from this thread, one after the other."""
+        note = _note(**note)
+        return bool(self) and all([_one(x, note) for x in self])
+
+    async def async_notify(self, **note: Any) -> bool:
+        note = _note(**note)
+        loop = asyncio.get_running_loop()
+        return bool(self) and all(await asyncio.gather(*(
+            loop.run_in_executor(_pool, functools.partial(_one, x, note))
+            for x in self)))
+
+
+def known(url: str) -> bool:
+    """Whether there is a sender for addresses of this kind."""
+    meta = read(url)
+    return bool(meta and _sender(meta["kind"]))
+
+
+def _sender(kind: str) -> Optional[Sender]:
+    if kind not in SENDERS and kind in LATER:
+        try:
+            importlib.import_module("." + LATER[kind], __package__)
+        except Exception as e:
+            logging.warning("[pushraker] %s unavailable: %s", LATER[kind], e)
+    return SENDERS.get(kind)
+
+
+def _note(title: str = "", body: str = "", notify_type: str = "info",
+          attach: Any = None) -> Dict[str, Any]:
+    return {"title": str(title or "").strip(),
+            "body": str(body or "").rstrip(), "notify_type": notify_type,
+            "attach": [str(attach)] if attach else None}
+
+
+def _one(service: Service, note: Dict[str, Any]) -> bool:
+    try:
+        with answers.limited(service.stay):
+            ok = bool(service.send(**note))
+        if ok and note["attach"] and not picture(note["attach"]):
+            # (its file is gone: the text is there. Notification history
+            # says it, services.no_picture)
+            log.warning("%s: %s", service.kind, services.NO_PICTURE)
+        return ok
+    except Exception as e:
+        # A mistake of ours, or an answer nobody expected. (What it says can
+        # hold the address, and so a token: where it was, and what kind)
+        at = traceback.extract_tb(e.__traceback__)[-1:]
+        log.warning("%s: %s%s", service.kind, type(e).__name__, "".join(
+            f" ({os.path.basename(x.filename)}:{x.lineno})" for x in at))
+        return False
+
+
+def _threads(most: int) -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(most, thread_name_prefix="pushraker-send",
+                              initializer=lowprio.lower_this_thread)
+
+
+_pool = _threads(lowprio.WORKERS)
+
+
+def threads(most: int) -> None:
+    """Standalone, in its event loop: as many threads as this, for every
+    printer together, and as many for what else runs in the loop's own. (One
+    server that takes messages and says nothing would hold up every
+    printer's faults at all the others.)"""
+    global _pool
+    _pool = _threads(most)
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(most))

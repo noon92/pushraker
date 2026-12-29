@@ -2,7 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""pushraker.settings: validation, the Apprise URLs, the store, the move
+"""pushraker.settings: validation, the addresses, the store, the move
 from the extended firmware's INI settings. Run: python tests/test_settings.py
 (also run by test_pushraker.py)."""
 
@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 import pushraker.settings as st  # noqa: E402
+from pushraker import webhook  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -36,6 +37,15 @@ ENV = st.Env(cameras={"case": {"snapshot": "http://127.0.0.1/webcam/snapshot.jpg
                                "stream": "/webcam/webrtc"}},
              spoolman_url="http://spoolman:7912",
              error_index_url="https://wiki.example.com/errors", name="U1")
+
+
+def hook_url(*a):
+    """A webhook's address and the fields it is sent, as text."""
+    q = dict(x.split("=", 1) for x in
+             st.webhook_url(*a).partition("?")[2].split("&"))
+    fields = json.loads(webhook.unpack(q["fields"]))
+    return webhook.unpack(q["at"]) + " " + "&".join(
+        f":{k}={st.quote(v, safe='')}" for k, v in fields.items())
 
 
 def fresh():
@@ -311,14 +321,14 @@ def run_settings_tests():
                          printer_url="http://u1", camera="case"), fresh(), ENV)
     opts = st.render_options(s, ENV)
     check("options list the enabled notifications",
-          opts["started"].startswith("render, ntfys://ntfy.example.com/u1"),
+          opts["started"].startswith("render, pntfy://ntfy.example.com/u1"),
           opts.get("started"))
     pp = st.Env(cameras=ENV.cameras, preprint=True)
     check("pre-print calibrations finished: a row of its own, on "
           "printers that have them",
           "preprint_done" not in opts
           and st.render_options(s, pp).get("preprint_done", "").startswith(
-              "render, ntfys://ntfy.example.com/u1")
+              "render, pntfy://ntfy.example.com/u1")
           and "preprint_done" not in st.render_options(dict(s, rows=dict(
               s["rows"], preprint_done=dict(s["rows"]["preprint_done"],
                                             enabled=False))), pp))
@@ -358,7 +368,7 @@ def run_settings_tests():
           set(opts) - rows <= known, sorted(set(opts) - rows - known))
     check("a template may set its own priority: the row's push address at "
           "each other priority",
-          opts["paused"].startswith("snapshot, ntfys://")
+          opts["paused"].startswith("snapshot, pntfy://")
           and "priority=max" in opts["paused@max"]
           and "paused@default" not in opts and "paused_email@max" not in opts,
           sorted(k for k in opts if k.startswith("paused")))
@@ -435,9 +445,8 @@ def run_settings_tests():
     t = st.validate(dict(enabled=True, provider="telegram", secret=tok,
                          telegram_chat="555"), fresh(), ENV)
     url = st.row_url(P(t), "progress_25", "low", ENV)
-    check("Telegram: HTML, no Apprise icon, low priority is silent",
-          url.startswith(f"tgram://{tok}/555?") and "format=html" in url
-          and "image=no" in url and "silent=yes" in url, url)
+    check("Telegram: low priority is silent",
+          url == f"tgram://{tok}/555?silent=yes", url)
     hook = ("https://discord.com/api/webhooks/1234567890123/"
             "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc")
     d = st.validate(dict(enabled=True, provider="discord", secret=hook,
@@ -452,10 +461,10 @@ def run_settings_tests():
                          printer_url="http://u1", camera="case"), fresh(), ENV)
     w["rows"]["progress"]["enabled"] = False
     wopts = st.render_options(w, ENV)
-    wurl = st.webhook_url(P(w, "webhook"), "complete", ENV)
+    wurl = hook_url(P(w, "webhook"), "complete", ENV)
     check("webhook: JSON sender, own query kept, event, printer, links",
-          wurl.startswith("jsons://u:p@hooks.example.com/x/abc?")
-          and "-k=1" in wurl and ":event=complete" in wurl
+          wurl.startswith("https://u:p@hooks.example.com/x/abc?k=1 ")
+          and ":event=complete" in wurl
           and ":printer=U1" in wurl and ":web_ui=http%3A%2F%2Fu1%2F" in wurl,
           wurl)
     for rid, name in (("progress_25", "progress_a"),
@@ -463,16 +472,16 @@ def run_settings_tests():
                       ("progress_75", "progress_c"),
                       ("custom_progress_25", "custom_progress_25")):
         check(f"webhook: {rid} is {name}", f":event={name}&" in
-              st.webhook_url(P(w, "webhook"), rid, ENV) + "&")
+              hook_url(P(w, "webhook"), rid, ENV) + "&")
     bare = st.Env(no_web_page=True)
     check("a printer without a web page: no Web UI button, unless somebody "
-          "entered an address", "web_ui" not in st.webhook_url(
+          "entered an address", "web_ui" not in hook_url(
               P(w, "webhook"), "complete", bare)
-          and "web_ui" in st.webhook_url(P(dict(w, buttons=dict(
+          and "web_ui" in hook_url(P(dict(w, buttons=dict(
               w["buttons"], urls={"ui": ":81/"})), "webhook"), "complete", bare))
     check("webhook is added alongside the push service",
-          wopts["complete"].startswith("snapshot, ntfys://")
-          and wopts["complete_webhook"].startswith("snapshot, jsons://"))
+          wopts["complete"].startswith("snapshot, pntfy://")
+          and wopts["complete_webhook"].startswith("snapshot, pjson://"))
     check("webhook gets notifications that push and email don't",
           "progress_25_webhook" in wopts and "progress_25" not in wopts)
     hook_only = st.validate(dict(enabled=True, push_enabled=False,
@@ -625,7 +634,7 @@ def run_settings_tests():
           and D(by_hand)["secret"] == "", D(by_hand)["secret_for"])
     store.load()
     check("a notification's own topic also on pushraker's ntfy sender "
-          "(pntfy://, old Apprise)", st.with_topic(
+          "(pntfy://)", st.with_topic(
               "pntfy://ntfy.example.com/main?priority=high", "other")
           == "pntfy://ntfy.example.com/other?priority=high")
     same = st.validate(dict(topic="u2"), back, ENV)
@@ -760,11 +769,11 @@ def run_destination_tests():
     opts = st.render_options(s, ENV)
     lines = opts["complete"].split("\n")
     check("each push destination that's on is a line of the row's, in order",
-          len(lines) == 2 and "ntfys://ntfy.example.com/u1" in lines[0]
+          len(lines) == 2 and "pntfy://ntfy.example.com/u1" in lines[0]
           and lines[1].split(", ", 1)[1].startswith("tgram://"), lines)
     check("...and at each other priority, in the same order",
           len(opts["complete@max"].split("\n")) == 2
-          and opts["complete@max"].split("\n")[0].startswith("ntfys://"))
+          and opts["complete@max"].split("\n")[0].startswith("pntfy://"))
     check("each email destination too", len(
         opts["error_email"].split("\n")) == 2, opts.get("error_email"))
     check("one that's off sends nothing", "n2.example.com" not in
@@ -1973,8 +1982,8 @@ def run_button_url_tests():
     items = st.button_items(m, "complete", env)
     check("...the MMU's panel chosen by name: its button, named MMU",
           items[2] == ("mmu", "MMU", "http://u1.home:8291/"), items)
-    hook = st.webhook_url(dict(m, webhook_url="https://example.com/h"),
-                          "complete", env)
+    hook = hook_url(dict(m, webhook_url="https://example.com/h"),
+                    "complete", env)
     check("...a webhook's fields named as before: live_camera, and the "
           "MMU's panel by the unit's own name",
           ":live_camera=" in hook and ":box=" in hook
@@ -2397,30 +2406,26 @@ def run_note_buttons_tests():
             "Telegram (its links are in the text)": {
                 "provider": "telegram", "secret": "1:a",
                 "telegram_chat": "5"}}.items():
-        for e, how in ((env, ""), (st.Env(
-                cameras=ENV.cameras, error_index_url="https://w.example/e",
-                spoolman_url="http://192.168.1.20:7912", ntfy_token=False),
-                ", an old Apprise")):
-            one = dict(st.defaults("U1"), auth="none", username="",
-                       secret="", **{k: x for k, x in plain.items()})
-            one.update(auth="none", username="", secret="",
-                       server="https://ntfy.example.com", topic="u1",
-                       provider="ntfy")
-            one.update(kw)
+        one = dict(st.defaults("U1"), auth="none", username="",
+                   secret="", **{k: x for k, x in plain.items()})
+        one.update(auth="none", username="", secret="",
+                   server="https://ntfy.example.com", topic="u1",
+                   provider="ntfy")
+        one.update(kw)
 
-            def parts(u):
-                a, _, q = u.partition("?")
-                return a, sorted(q.split("&"))
-            want = st.row_url(dict(one, templates=v["templates"]),
-                              "complete", "high", e)
-            got = st.with_buttons(st.row_url(one, "complete", "high", e),
-                                  items)
-            check(f"{name}{how}: the address as if the editor had chosen "
-                  "them", parts(got) == parts(want), (got, want))
-            none = st.row_url(dict(one, templates={"complete": {
-                "buttons": "none,none,none"}}), "complete", "high", e)
-            check("...and with none", parts(st.with_buttons(want, []))
-                  == parts(none), none)
+        def parts(u):
+            a, _, q = u.partition("?")
+            return a, sorted(q.split("&"))
+        want = st.row_url(dict(one, templates=v["templates"]),
+                          "complete", "high", env)
+        got = st.with_buttons(st.row_url(one, "complete", "high", env),
+                              items)
+        check(f"{name}: the address as if the editor had chosen "
+              "them", parts(got) == parts(want), (got, want))
+        none = st.row_url(dict(one, templates={"complete": {
+            "buttons": "none,none,none"}}), "complete", "high", env)
+        check("...and with none", parts(st.with_buttons(want, []))
+              == parts(none), none)
     # A fault's third button: kept under its own drop-down
     err = ("error", "Error page", "https://w.example/e")
 
@@ -2538,7 +2543,7 @@ def run_review_24dec_tests():
             "fault": {"kind": "none"},
             "custom": [{"id": f"c{i + 1}", "name": n, "url": urls[n]}
                        for i, n in enumerate(names)]}
-        return st.webhook_url(w, "complete", ENV)
+        return hook_url(w, "complete", ENV)
     got = hook("Printer", "Grafana", "Grafana!")
     check("a webhook's button called as one of its own fields, or as "
           "another button: a field of its own", ":printer=U1" in got

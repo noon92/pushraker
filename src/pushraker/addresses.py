@@ -26,8 +26,9 @@ except ImportError:
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
 # A path as it goes into an address
 _PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*")
-# (one may have an apostrophe, but Apprise takes what is before it for
-# a name: o'brien@... would go to brien@..., somebody else)
+# (one may have an apostrophe, but the versions up to 0.5.0b4 sent an email
+# for o'brien@... to brien@..., somebody else: refused as long as one of
+# them can be put back)
 _LOCAL = re.compile(r"[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]{1,64}")
 # What a copy brings along unseen, at either end or inside. (Not the joiners
 # U+200C and U+200D: Persian and Hindi are written with them, and a name
@@ -146,8 +147,7 @@ def link(text: Any) -> str:
 
 def email(text: Any) -> str:
     """An email address, also out of "Name <address>": one that can be sent
-    to. (Letters outside ASCII before the @: most mail servers can't, nor
-    Apprise.)"""
+    to. (Letters outside ASCII before the @: most mail servers can't.)"""
     text = seen(text)
     m = re.fullmatch(r"[^<>]*<([^<>]+)>", text)
     if m:
@@ -157,7 +157,7 @@ def email(text: Any) -> str:
     if not at or not _LOCAL.fullmatch(local) or local[0] == "." \
             or local[-1] == "." or ".." in local:
         return ""
-    # (Apprise takes one + with something on both sides of it)
+    # (one + with something on both sides of it: as _LOCAL's apostrophe)
     if "+" in local and not all(local.split("+")) or local.count("+") > 1:
         return ""
     name = host(name)

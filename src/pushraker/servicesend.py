@@ -2,9 +2,9 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Sends to Slack, Matrix, Signal, Home Assistant, Bark and MQTT, as each one's own documentation says: one
-Apprise sender, psvc:// (services.py has the address, and why these aren't
-sent by Apprise's own services).
+"""Sends to Slack, Matrix, Signal, Home Assistant, Bark and MQTT, as each
+one's own documentation says: one sender, psvc:// (services.py has the
+address).
 
 What a service answers never reaches the log with an address or a token
 in it: requests puts both in its exceptions, so only the kind of failure
@@ -28,16 +28,17 @@ import ssl
 import time
 import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 
-from . import answers, arrived, compat, i18n, mqtt
+from . import answers, arrived, i18n, mqtt, sending, services
+from .sending import why
 from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
                        _slack_escape, matrix_room, people, slack_channel)
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
-log = logging.getLogger("apprise")
+log = logging.getLogger(sending.LOG)
 
 
 class Fail(Exception):
@@ -57,23 +58,6 @@ def _tidy(said: Any) -> str:
     """A service's own words for the log: short, and no phone number."""
     text = re.sub(r"\s+", " ", str(said or "")).strip()[:200]
     return re.sub(r"\+\d{6,15}", "<number>", text)
-
-
-def _why(e: Exception) -> str:
-    """A request that failed, in the words component.short_cause knows
-    (requests puts the address, and so a token, in the exception's)."""
-    low = str(e).lower()
-    if isinstance(e, requests.Timeout):
-        return "timed out"
-    if isinstance(e, requests.exceptions.SSLError):
-        return "SSL error"
-    if "refused" in low:
-        return "connection refused"
-    if "resolve" in low or "getaddrinfo" in low or "not known" in low:
-        return "failed to resolve"
-    if isinstance(e, requests.ConnectionError):
-        return "could not connect"
-    return type(e).__name__
 
 
 def _why_os(e: OSError) -> str:
@@ -303,7 +287,7 @@ def _matrix(job: Job) -> None:
         except (Fail, requests.RequestException) as e:
             # The text is there: not all of it again for the picture
             log.warning("Matrix: %s (%s)", NO_PICTURE, e.said if isinstance(
-                e, Fail) else _why(e))
+                e, Fail) else why(e))
 
 
 def plain(text: str) -> str:
@@ -478,14 +462,6 @@ SENDERS: Dict[str, Callable[[Job], None]] = {
     "homeassistant": _homeassistant, "bark": _bark, "mqtt": _mqtt}
 
 
-def _picture(attach: Any) -> Optional[str]:
-    for a in attach or []:
-        path = a.path if hasattr(a, "path") else str(a)
-        if path and os.path.exists(path):
-            return str(path)
-    return None
-
-
 def deliver(job: Job) -> None:
     """Sent, or Fail. A picture the service won't have (no permission for
     files, too large) never holds the text up: that goes at once."""
@@ -504,12 +480,12 @@ def deliver(job: Job) -> None:
         except Fail as e:
             if e.again:
                 raise
-            why = e
+            no = e
         job = job._replace(picture=None, body=job.body + "\n"
                            + i18n.t("srv.cmp.no_image"))
         send_it(job)
         log.warning("%s: %s (%s)", LABELS[job.kind], NO_PICTURE,
-                    _tidy(why.said) or why.cause or f"HTTP {why.code}")
+                    _tidy(no.said) or no.cause or f"HTTP {no.code}")
         return
     send_it(job)
 
@@ -556,11 +532,20 @@ def _apart(job: Job) -> None:
         raise Fail("recipient")
 
 
-@compat.sender(SCHEMA, "Pushraker")
+def _at(meta: Dict[str, Any]) -> Optional[str]:
+    kind = meta["fullpath"].strip("/")
+    if kind not in SENDERS:
+        return None
+    # (Slack and Bark have servers of their own)
+    return "" if meta["qsd"].get("at") == services.PUBLIC.get(kind) \
+        else urlsplit(meta["qsd"].get("at") or "").hostname
+
+
+@sending.sender(SCHEMA, at=_at)
 def send(body: str, title: str, notify_type: Any, attach: Any,
-         meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
-    q = meta.get("qsd") or {}
-    kind = (meta.get("fullpath") or "").strip("/")
+         meta: Dict[str, Any]) -> bool:
+    q = meta["qsd"]
+    kind = meta["fullpath"].strip("/")
     label = LABELS.get(kind, kind)
     try:
         buttons = [[str(x) for x in b[:2]] for b in
@@ -568,14 +553,11 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     except (ValueError, TypeError):
         buttons = []
     prio = q.get("prio") or "default"
-    key = q.get("key") or ""
-    if q.get("quoted") == "key":
-        key = key[1:-1]
-    job = Job(kind, q.get("at") or "", key, q.get("to") or "",
+    job = Job(kind, q.get("at") or "", q.get("key") or "", q.get("to") or "",
               q.get("who") or "", q.get("mention") or "",
               prio if prio in LEVELS else "default",
               q.get("group") or "", buttons, title or "", body or "",
-              _picture(attach))
+              sending.picture(attach))
     try:
         if kind == "signal" and len(people(job.to)) > 1:
             _apart(job)
@@ -583,7 +565,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
             deliver(job)
         return True
     except requests.RequestException as e:
-        log.warning("%s: %s", label, _why(e))
+        log.warning("%s: %s", label, why(e))
     except OSError as e:
         # (MQTT: a connection of its own)
         log.warning("%s: %s", label, _why_os(e))

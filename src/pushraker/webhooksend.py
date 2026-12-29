@@ -3,7 +3,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Sends to a webhook's address exactly as it was entered: pjson://
-(webhook.py says when, and has the address).
+(webhook.py has it).
+
+In moonraker.conf an address can be written by hand (jsons: https): what is
+after its ? are fields (:name=value), headers (+name=value) and what goes in
+the address itself (-name=value):
+
+  jsons://<server>/<path>?:event=complete&-key=abc
 
 This file may be distributed under the terms of the GNU GPLv3 license."""
 
@@ -14,42 +20,50 @@ import json
 import logging
 import mimetypes
 import os
-from typing import Any, Dict
-from urllib.parse import unquote, urlsplit
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import quote, unquote, urlsplit
 
 import requests
 
-from . import addresses, compat
+from . import addresses, sending
 from .webhook import SCHEMA, unpack
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
-log = logging.getLogger("apprise")
+log = logging.getLogger(sending.LOG)
 
 
-def _why(e: Exception) -> str:
-    # requests puts the address in its exception's text: only the kind
-    low = str(e).lower()
-    if isinstance(e, requests.Timeout):
-        return "timed out"
-    if isinstance(e, requests.exceptions.SSLError):
-        return "SSL error"
-    if "refused" in low:
-        return "connection refused"
-    if "resolve" in low or "getaddrinfo" in low or "not known" in low:
-        return "failed to resolve"
-    return "could not connect"
+def _written(meta: Dict[str, Any]
+             ) -> Tuple[str, Dict[str, str], Dict[str, str]]:
+    """(the web address, Pushraker's fields, headers) of an address."""
+    q = meta["qsd"]
+    if meta["kind"] == SCHEMA:
+        return unpack(q.get("at", "")), json.loads(
+            unpack(q.get("fields", "")) or "{}"), {}
+    ours = {c: {k[1:]: v for k, v in q.items() if k[:1] == c} for c in ":+-"}
+    login = "" if not meta["user"] else quote(meta["user"], safe="") + ":" \
+        + quote(meta["password"], safe="") + "@"
+    at = sending.server(meta, meta["kind"] == "jsons").replace(
+        "://", "://" + login, 1)
+    query = "&".join(f"{quote(k, safe='')}={quote(v, safe='')}"
+                     for k, v in ours["-"].items())
+    return (at + (quote(meta["fullpath"], safe="/:@!$&'()*+,;=~") or "/")
+            + ("?" + query if query else ""), ours[":"], ours["+"])
 
 
-@compat.sender(SCHEMA, "webhook")
+def _at(meta: Dict[str, Any]) -> Optional[str]:
+    try:
+        return addresses.host(urlsplit(_written(meta)[0]).hostname) or None
+    except ValueError:
+        return None
+
+
+@sending.sender(SCHEMA, "json", "jsons", at=_at)
 def send(body: str, title: str, notify_type: Any, attach: Any,
-         meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
-    qsd = meta.get("qsd") or {}
-    address = unpack(qsd.get("at", ""))
+         meta: Dict[str, Any]) -> bool:
+    address, fields, headers = _written(meta)
     files = []
-    for a in attach or []:
-        path = a.path if hasattr(a, "path") else str(a)
-        if not path or not os.path.exists(path):
-            continue
+    path = sending.picture(attach)
+    if path:
         with open(path, "rb") as f:
             files.append({
                 "filename": os.path.basename(path),
@@ -58,12 +72,18 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
                 or "application/octet-stream"})
     data: Dict[str, Any] = {
         "version": "1.0", "title": title, "message": body,
-        "attachments": files,
-        "type": str(getattr(notify_type, "value", notify_type))}
-    data.update(json.loads(unpack(qsd.get("fields", "")) or "{}"))
+        "attachments": files, "type": str(notify_type)}
+    for k, v in fields.items():
+        if meta["kind"] != SCHEMA and k in data:
+            # (:message=text gives a field another name, :title= drops it)
+            old = data.pop(k)
+            if v:
+                data[v] = old
+        else:
+            data[k] = v
     at = urlsplit(address)
     login, _, host = at.netloc.rpartition("@")
-    auth = None
+    auth: Any = None
     if login:
         user, _, word = login.partition(":")
         auth = (unquote(user).encode("utf-8"), unquote(word).encode("utf-8"))
@@ -73,12 +93,13 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     where = f"{at.scheme}://{name}" + (f":{at.port}" if at.port else "") + (
         at.path or "/") + (f"?{at.query}" if at.query else "")
     try:
-        r = requests.post(
-            where, data=json.dumps(data), auth=auth, timeout=TIMEOUT,
-            headers={"User-Agent": "Apprise",
-                     "Content-Type": "application/json"})
+        r = requests.request(
+            (meta["qsd"].get("method") or "POST").upper(), where,
+            data=json.dumps(data), auth=auth, timeout=TIMEOUT,
+            headers=dict(sending.AGENT, **dict(
+                {"Content-Type": "application/json"}, **headers)))
     except (requests.RequestException, UnicodeError) as e:
-        log.warning("json webhook: %s", _why(e))
+        log.warning("json webhook: %s", sending.why(e))
         return False
     if 200 <= r.status_code < 300:
         return True

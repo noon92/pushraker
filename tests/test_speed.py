@@ -212,12 +212,12 @@ def test_services_kept():
     check("each line of each notification has a service of its own",
           len({id(a) for a in every}) == 4, every)
     made = []
-    real = pn.apprise.Apprise
+    real = pn.sending.Services
 
     def counted(*a, **k):
         made.append(1)
         return real(*a, **k)
-    with mock.patch.object(pn.apprise, "Apprise", counted):
+    with mock.patch.object(pn.sending, "Services", counted):
         c._apply_options(dict(opts, name="Other"))
         check("applied again, addresses as they were: none made",
               not made and c.name == "Other"
@@ -253,11 +253,6 @@ def test_services_kept():
         check("addresses no longer used are let go",
               list(c._row_services) == [("started", one)]
               and len(c._row_services[("started", one)]) == 1, c._row_services)
-    twice = []
-    srv = list(aps("started")[0])[0]
-    check("answers are still limited once (not once more at each save)",
-          getattr(srv.send, "__wrapped__", None) is not None and getattr(
-              srv.send.__wrapped__, "__wrapped__", None) is None, twice)
 
 
 async def test_page_packed():

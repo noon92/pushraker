@@ -51,7 +51,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import addresses, applite, diskroom, door, wholefile, within
+from .. import addresses, diskroom, door, sending, wholefile, within
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -1362,7 +1362,7 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
-        applite.threads(SENDING_THREADS)
+        sending.threads(SENDING_THREADS)
         # (its own computer, as the printers' pages and a phone reach it)
         obicomod.LINK.own = lambda: str(self.conf.get("address") or "")
         # (debug logging: the memory in use every 30 s)

@@ -144,11 +144,11 @@ def moonraker(work, data, port):
                 # Which version's code sends to Discord, and how many of
                 # its handlers are on the loggers
                 import logging
-                senders = getattr(sys.modules.get("apprise"),
-                                  "_pushraker_senders", {})
+                senders = getattr(sys.modules.get("pushraker.sending"),
+                                  "SENDERS", {})
                 now = sys.modules.get("pushraker.discord")
-                mine = bool(senders) and senders["discordwh"] is getattr(
-                    now, "send_webhook", None)
+                mine = bool(senders) and senders["discordwh"].send is \
+                    getattr(now, "send_webhook", None)
                 handlers = sum(
                     type(h).__module__.startswith("pushraker.") or
                     "pushraker.log" in str(getattr(h, "baseFilename", ""))
@@ -158,7 +158,7 @@ def moonraker(work, data, port):
                     for h in lg.handlers)
                 say(loaded=type(c).__name__, version=here.__version__,
                     file=here.__file__,
-                    heavy="apprise" in sys.modules, senders=mine,
+                    heavy="requests" in sys.modules, senders=mine,
                     handlers=handlers, marked=getattr(
                         sys.modules.get("pushraker.settings"), "MARK", 0),
                     endpoints=len(c.server.endpoints))
@@ -596,8 +596,8 @@ async def counted(site):
                 with open(os.path.join(comps, "pushraker.py"), "w") as f:
                     f.write("from moonraker.components.push_notifications "
                             "import load_component\n")
-            os.makedirs(os.path.join(work, "site", "apprise"))
-            with open(os.path.join(work, "site", "apprise", "__init__.py"),
+            os.makedirs(os.path.join(work, "site", "requests"))
+            with open(os.path.join(work, "site", "requests", "__init__.py"),
                       "w") as f:
                 f.write("import os\nos._exit(77)\n")
             starts = []
@@ -615,7 +615,7 @@ async def counted(site):
                     rec = json.load(f)
             except OSError:
                 rec = {}
-            check(f"{loader}.py: dying while Apprise is imported is counted; "
+            check(f"{loader}.py: dying while a package is imported is counted; "
                   "after 3, Moonraker starts, with the paused page",
                   [s.get("ended") for s in starts[:3]] == [77] * 3
                   and all(s.get("loaded") == "Paused" and not s["heavy"]
@@ -653,8 +653,8 @@ async def record(site):
               "loading", all(r.get("loaded") == "PushNotifications"
                              for _o, r in out), out)
         shutil.rmtree(path)
-        os.makedirs(os.path.join(work, "site", "apprise"))
-        with open(os.path.join(work, "site", "apprise", "__init__.py"),
+        os.makedirs(os.path.join(work, "site", "requests"))
+        with open(os.path.join(work, "site", "requests", "__init__.py"),
                   "w") as f:
             f.write("raise ImportError('not here')\n")
         child = Child(work, data, 9)

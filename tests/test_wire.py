@@ -13,6 +13,7 @@ they were when Apprise sent them.
 """
 
 import asyncio
+import http
 import json
 import logging
 import os
@@ -47,6 +48,7 @@ CARD = {"state": "printing", "extruder": (210.4, 210.0), "bed": (60.0, 0.0),
         "progress": 0.42, "print_time": "1 h 2 min", "eta": 1767225600,
         "eta_text": "00:00", "layer": 12, "layers": 240, "file": "Benchy",
         "name": "U1"}
+TOO_LARGE = http.HTTPStatus(413).phrase
 KEY = "AbCdEfGhIjKlMnOpQrStUvWxYz0123"
 WEBHOOK = "https://discord.com/api/webhooks/123456789012345678/" + KEY * 2
 MAIL = dict(email_host="smtp.example.com", email_port=587,
@@ -215,14 +217,8 @@ def has_picture(asked):
 
 
 def make(url):
-    ap = pn.apprise.Apprise()
+    ap = pn.sending.Services()
     assert ap.add(url), url
-    pn.answers.limit(ap)
-    for srv in ap:
-        try:
-            srv.request_rate_per_sec = 0
-        except AttributeError:
-            pass                    # (it works its own out)
     return ap
 
 
@@ -248,9 +244,7 @@ async def one(net, name, dest, prio="default", say=(TITLE, TEXT),
     """What goes out for one case, and what Pushraker says of it."""
     channel, _more = DESTS[dest]
     s = settings(dest, links)
-    ntfy = pn.ntfy
-    env = st.Env(ntfy_token=getattr(ntfy, "apprise_has_token",
-                                    lambda: False)())
+    env = st.Env()
     if channel == "webhook":
         url = st.webhook_url(s, rid, env)
     elif channel == "email":
@@ -317,6 +311,80 @@ async def one(net, name, dest, prio="default", say=(TITLE, TEXT),
     return {"sent": json.loads(json.dumps(net.out)), "said": said}
 
 
+def in_order(case):
+    """The fields of a form are the same in any order."""
+    for asked in case["sent"]:
+        parts = (asked.get("body") or {}).get("parts") \
+            if "method" in asked else None
+        if parts:
+            asked["body"] = {"parts": sorted(parts, key=str)}
+        if "query" in asked:
+            asked["query"].sort()
+    return case
+
+
+def expected(channel, name, was, version):
+    """What was sent, with what is different now."""
+    was = json.loads(json.dumps(was))
+    if channel in pn.services.TYPES or channel == "discord":
+        return same_words(was, False)   # (Pushraker's own already)
+    if channel == "ntfy" and version == "2.4.0":
+        for asked in was["sent"]:
+            if asked["headers"]["user-agent"] != "pushraker":
+                ntfy(asked)
+    if name == "email: png":
+        png(was["sent"][0]["email"]["body"])
+    return same_words(was)
+
+
+def same_words(was, own=True):
+    """Python 3.13 has another name for 413 than before; and why a connection
+    failed is said for ntfy on every printer."""
+    def new(x):
+        if isinstance(x, str):
+            x = x.replace("Request Entity Too Large", TOO_LARGE).replace(
+                "Content Too Large", TOO_LARGE)
+        return x
+    said = was["said"]
+    said["log"] = [new(x) for x in said["log"]]
+    if "cause" in said:
+        said["cause"] = new(said["cause"])
+    if was["said"].get("cause") == "could not connect" and own:
+        said["cause"] = "connection refused"
+        said["log"] = [x.replace("could not connect", "connection refused")
+                       for x in said["log"]]
+    return was
+
+
+def ntfy(asked):
+    """As Pushraker always sent it where Apprise was old (the Creality Hi):
+    to the topic's own address, all but the text or the picture after the ?.
+    ntfy documents both ways."""
+    heads, body = asked["headers"], asked["body"]
+    heads["user-agent"] = "pushraker"
+    heads.pop("content-type", None)
+    asked["query"] += [["priority", heads.pop("x-priority", "default")]]
+    if heads.get("x-actions"):
+        asked["query"] += [["actions", heads.pop("x-actions")]]
+    if "json" in body and "topic" in body["json"]:
+        j = body["json"]
+        asked["to"] += j["topic"]
+        asked["query"] += [["title", j["title"]]]
+        asked["body"] = {"text": j["message"]}
+    else:
+        asked["method"] = "PUT"
+
+
+def png(body):
+    """A name with letters or signs an ID can't have: the picture was in the
+    email twice. (Pushraker gives every picture a name without them:
+    component._image_name; this is for one it couldn't copy)"""
+    page, picture = body[1][0][1][1], body[1][1]
+    page[1] = page[1].partition("<br/><img ")[0].replace(
+        "cid:50% of a бен&#x27;ч.png", "cid:picture.png")
+    picture[0]["id"] = "<picture.png>"
+
+
 async def everything(only=()):
     out = {}
     pn.SEND_RETRY_DELAYS = (0, 0, 0, 0)
@@ -363,15 +431,29 @@ def main():
         print(json.dumps(asyncio.run(everything(args[1:])), indent=1,
                          ensure_ascii=False))
         return 0
-    old = pn.apprise.__version__.startswith("1.")
-    with open(os.path.join(HERE, "fixtures", "wire-apprise-%s.json" % (
-            "1.2.0" if old else "2.4.0")), encoding="utf-8") as f:
-        was = json.load(f)
     got = asyncio.run(everything(args))
-    bad = [k for k in got if json.loads(json.dumps(got[k])) != was.get(k)]
-    for k in bad:
-        print(f"  FAIL  {k}: sent something else than before")
-    print(f"{len(got) - len(bad)} passed, {len(bad)} failed")
+    bad = 0
+    for version, skipped in (("2.4.0", ()), ("1.2.0", ("telegram", "email"))):
+        # (1.2.0 sent Telegram's picture as a second message, couldn't send
+        # to a channel or a topic there, and attached an email's picture
+        # below it: these two are as 2.4.0 did it)
+        with open(os.path.join(HERE, "fixtures",
+                               f"wire-apprise-{version}.json"),
+                  encoding="utf-8") as f:
+            was = json.load(f)
+        for name, now in got.items():
+            channel = DESTS[name.partition(":")[0]][0]
+            if channel in skipped:
+                continue
+            want = expected(channel, name, was[name], version)
+            if in_order(json.loads(json.dumps(now))) != in_order(want):
+                bad += 1
+                print(f"  FAIL  {name}: not as Apprise {version} sent it, but "
+                      "for the known differences\n    wanted "
+                      + json.dumps(want, ensure_ascii=False)[:1500]
+                      + "\n    got    "
+                      + json.dumps(now, ensure_ascii=False)[:1500])
+    print(f"{2 * len(got) - bad} passed, {bad} failed")
     return 1 if bad else 0
 
 

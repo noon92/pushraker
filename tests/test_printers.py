@@ -282,7 +282,6 @@ def outbox(sent):
         def __init__(self, *_a, **_k):
             pass
 
-        # (a method of the class, as smtplib's: arrived.py looks at it)
         def sendmail(self, *a, **_k):
             sent.append(("mail", a[2], {}))
             return {}
@@ -350,7 +349,9 @@ async def test_name_sent():
             title, bad = f"✅ {name} print complete", []
             kinds = set()
             for url, data, _kw in sent:
-                if isinstance(data, (str, bytes)) and url != "mail":
+                if "ntfy" in url:
+                    data = {"title": _kw["params"]["title"]}
+                elif isinstance(data, (str, bytes)) and url != "mail":
                     data = json.loads(data)
                 if url == "mail":
                     kinds.add("email")

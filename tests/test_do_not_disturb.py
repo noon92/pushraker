@@ -901,16 +901,15 @@ async def test_priority():
                                     None, None)
         got = {}
         for x in out:
-            url = x.ap.urls()[0] if len(x.ap) else ""
+            url = x.ap[0].url if len(x.ap) else ""
             got[x.name] = (url.split("priority=")[1].split("&")[0]
                            if "priority=" in url else "", x.quiet)
         return got, held_back
     got, none = prio("paused")
-    # (Apprise's names for Pushover's: low -2, moderate -1, normal 0)
     check("default: ntfy at low, Pushover at low (-1); the destination "
           "without a rule and email as they were",
           (got["Phone"][0], got["Pushover"][0], got["Other"][0],
-           got["Mail"][0]) == ("low", "moderate", "default", "")
+           got["Mail"][0]) == ("low", "-1", "default", "")
           and not none,
           got)
     check("...the history's log will say so",
@@ -920,7 +919,7 @@ async def test_priority():
     got, _ = prio("error")
     check("max: ntfy at high, Pushover at normal (max and high are the "
           "same there)", (got["Phone"][0], got["Pushover"][0],
-                          got["Other"][0]) == ("high", "normal", "max"),
+                          got["Other"][0]) == ("high", "0", "max"),
           got)
     got, _ = prio("paused", "max")
     check("the template sets max first, then it is lowered: high, not "
@@ -931,7 +930,7 @@ async def test_priority():
           (got["Phone"][0], got["Other"][0]) == ("min", "low"), got)
     got, none = prio("progress_25")
     check("the lowest stays the lowest, and is still sent",
-          (got["Phone"][0], got["Pushover"][0]) == ("min", "low")
+          (got["Phone"][0], got["Pushover"][0]) == ("min", "-2")
           and got["Phone"][1] == "" and not none, got)
     await c.close() if hasattr(c, "close") else None
 
@@ -963,8 +962,8 @@ async def test_send_test():
         async def async_notify(self, title, body, attach=None, **_kw):
             sent.append(self.urls_[0])
             return True
-    real = pn.apprise.Apprise
-    pn.apprise.Apprise = Ap
+    real = pn.sending.Services
+    pn.sending.Services = Ap
     try:
         always = "mon,tue,wed,thu,fri,sat,sun 00:00-24:00 "
         res = await c._ep_test(Request("POST", {
@@ -979,7 +978,7 @@ async def test_send_test():
                      server="https://ntfy.example.com")],
             "dest_channels": {"n": "one", "o": "two", "q": "three"}}))
     finally:
-        pn.apprise.Apprise = real
+        pn.sending.Services = real
     lines = res.get("lines") or []
     check("sent to every destination, disabled now or not, at max "
           "priority", len(sent) == 3 and all("priority=max" in u

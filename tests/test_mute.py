@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
+webhook = tp.pn.cfgmod.webhook
 
 pn = tp.pn
 st = pn.cfgmod
@@ -186,6 +187,11 @@ def test_button():
           st.quote("mute_print?k=" + "a" * 32, safe="") in new, new)
 
 
+def hook_fields(*a):
+    return json.loads(webhook.unpack(
+        st.webhook_url(*a).partition("&fields=")[2]))
+
+
 def test_page():
     print("The page a Mute this print button opens")
     key = "0123456789abcdef" * 2
@@ -320,8 +326,8 @@ def test_stop_button():
     except st.ConfigError:
         check("not for every notification (Buttons/links)", True)
     s["webhook_url"] = "http://ha/hook"
-    check("not a webhook's field", "stop_reminding" not in
-          st.webhook_url(s, "paused", env))
+    check("not a webhook's field", "stop_reminding" not in str(
+        hook_fields(s, "paused", env)))
     over = mm.page_over("stop")
     check("reminders that are over: nothing to press",
           'id="go"' not in over and "reminders are over" in over)
@@ -378,8 +384,8 @@ def test_third():
     check("...on the Buttons/links tab too", third("started", s=tab)
           == "spoolman")
     s["webhook_url"] = "http://ha/hook"
-    check("a webhook keeps its spoolman field", ":spoolman=" in
-          st.webhook_url(s, "started", env))
+    check("a webhook keeps its spoolman field", "spoolman" in
+          hook_fields(s, "started", env))
 
 
 async def test_power_loss():

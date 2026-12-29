@@ -176,21 +176,6 @@ async def test_unsent_doesnt_count_for_limit():
     del pn.PARITY_LOG[n:]
 
 
-async def test_priority_keeps_timeouts():
-    reset_world()
-    _s, c = make({}, {})
-    ap = pn.apprise.Apprise(); ap.add("ntfy://ntfy.example.com/a")
-    d = pn.Destination("ntfy", ap, False, "Phone")
-    c.priority_urls = {"complete": "ntfy://ntfy.example.com/a?priority=default",
-                       "complete@high": "ntfy://ntfy.example.com/a?priority=high"}
-    got = c._at_priority("complete", [d], "high")[0]
-    srv = list(got.ap)[0]
-    check("a template's priority: the same long timeouts", got is not d and
-          srv.socket_read_timeout >= pn.SEND_READ_TIMEOUT and
-          srv.socket_connect_timeout >= pn.SEND_CONNECT_TIMEOUT,
-          (srv.socket_read_timeout, srv.socket_connect_timeout))
-
-
 async def job(rows, **kw):
     reset_world(); log = []
     svc = FakeService(log, "ntfy")

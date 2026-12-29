@@ -28,7 +28,7 @@ import test_pushraker as tp  # noqa: E402
 from pushraker import i18n, mqtt, scrub, services, servicesend  # noqa: E402
 
 pn, st = tp.pn, tp.pn.cfgmod
-apprise = pn.apprise
+sending = pn.sending
 _passes = _failures = 0
 SAID = []
 FIELDS = list(servicesend.MQTT_FIELDS)
@@ -50,8 +50,8 @@ class Heard(logging.Handler):
         SAID.append(r.getMessage())
 
 
-logging.getLogger("apprise").addHandler(Heard())
-logging.getLogger("apprise").setLevel(logging.INFO)
+logging.getLogger("pushraker.send").addHandler(Heard())
+logging.getLogger("pushraker.send").setLevel(logging.INFO)
 
 
 def dest(server, **more):
@@ -77,7 +77,7 @@ def url(d, prio="high"):
 
 def go(d, body="{}", title="Paused", pic=None):
     SAID.clear()
-    ap = apprise.Apprise()
+    ap = sending.Services()
     assert ap.add(url(d))
     ok = bool(ap.notify(title=title, body=body, attach=pic))
     return ok, pn.short_cause(list(SAID))
@@ -285,7 +285,7 @@ async def test_from_a_print():
     b = mqtt_broker.Broker()
     tp.reset_world()
     server, c = tp.make({"timezone": "Asia/Tokyo"}, {})
-    ap = apprise.Apprise()
+    ap = sending.Services()
     ap.add(url(dest(b.address), "max"))
     c.rows["paused"] = ("Paused", [pn.Destination("mqtt", ap, False, "MQTT")])
     try:
@@ -360,7 +360,7 @@ async def test_print_it_is_about():
     b = mqtt_broker.Broker()
     tp.reset_world()
     server, c = tp.make({}, {})
-    ap = apprise.Apprise()
+    ap = sending.Services()
     ap.add(url(dest(b.address)))
     for rid in ("complete", "progress_50", "macro_high"):
         c.rows[rid] = ("", [pn.Destination("mqtt", ap, False, "MQTT")])
@@ -413,7 +413,7 @@ async def test_without_picture():
     b = mqtt_broker.Broker()
     tp.reset_world()
     server, c = tp.make({"timezone": "Asia/Tokyo"}, {})
-    ap = apprise.Apprise()
+    ap = sending.Services()
     ap.add(url(dest(b.address), "max"))
     d = pn.Destination("mqtt", ap, False, "MQTT")
     c.rows["paused"] = ("snapshot", [d])
@@ -447,7 +447,7 @@ async def test_without_picture():
         shot = os.path.join(tempfile.mkdtemp(), "test.jpg")
         with open(shot, "wb") as f:
             f.write(JPEG)
-        sent = await c._test_out(ap, "mqtt", pn.AppriseLog.tag(ap), "Test",
+        sent = await c._test_out(ap, "mqtt", pn.SendLog.tag(ap), "Test",
                                  json.dumps({"event": "paused",
                                              "message": "Out"}), shot, [])
         await tp.came(lambda: b.messages, 5.)

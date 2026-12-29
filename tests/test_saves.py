@@ -317,7 +317,7 @@ async def main():
         return True
     test_typed_token()
     with patched(pn.PushNotifications, _send=no_send), patched(
-            pn.apprise, Apprise=Service):
+            pn.sending, Services=Service):
         await test_pairs()
         # What the printers still do in the background ends before their
         # folders go: a save into a folder that's gone is an error of its

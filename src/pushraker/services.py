@@ -5,15 +5,8 @@
 """Slack, Matrix, Signal, Home Assistant, Bark and MQTT.
 
 This file has their settings, addresses and texts; servicesend.py sends.
-(It is imported with settings.py, before Apprise is: nothing here may load
-Apprise at import.)
-
-They are sent by Pushraker, not by Apprise's own services of those
-names: Apprise 1.2.0 (the Creality Hi's) sends Slack pictures in a way
-Slack has switched off, has neither threads nor links for most of them,
-and says little about why a send failed. They are one Apprise sender (as
-ntfy.py and discord.py are), so the queues, retries and pictures are the
-same as everywhere:
+They are one sender (sending.py), so the queues, retries and pictures are
+the same as everywhere:
 
   psvc://<server[:port]>/<type>?at=<server's address>&key=<token>
       &to=<channel>&who=<account>&mention=<who>&prio=<priority>
@@ -34,7 +27,6 @@ from __future__ import annotations
 import functools
 import html
 import json
-import logging
 import re
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlparse
@@ -42,7 +34,6 @@ from urllib.parse import quote, unquote, urlparse
 from . import addresses, i18n, mqtt
 
 SCHEMA = "psvc"
-log = logging.getLogger("apprise")
 
 # In the order of the page's list
 TYPES = ("slack", "matrix", "signal", "homeassistant", "bark", "mqtt")
@@ -205,9 +196,6 @@ def row_url(s: Dict[str, Any], priority: str,
     q = {"at": at, "key": s["secret"], "to": s["service_channel"],
          "who": s["service_user"], "mention": s["service_mention"],
          "prio": priority, "group": s.get("name") or ""}
-    if q["key"] != q["key"].strip():
-        # (Apprise takes the spaces off a value's ends)
-        q["key"], q["quoted"] = f'"{q["key"]}"', "key"
     url = f"{SCHEMA}://{urlparse(at).netloc}/{t}?" + "&".join(
         f"{k}={quote(str(v), safe='')}" for k, v in q.items() if v)
     return with_buttons(url, items)

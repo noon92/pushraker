@@ -5,8 +5,8 @@
 # HTML emails for pushraker: a card
 # with a colour bar for the kind of notification, the title, the text, the
 # image inline, and the links as buttons. Inline styles and tables only, so
-# it looks the same in Gmail, Outlook and phone mail apps. Apprise adds a
-# plain-text version for mail apps that don't show HTML.
+# it looks the same in Gmail, Outlook and phone mail apps. mailsend.py
+# adds a plain-text version for mail apps that don't show HTML.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import i18n
 
-# Bar colour per Apprise notification type (as in the Discord embeds)
+# Bar colour per kind of notification (as in the Discord embeds)
 COLOURS = {"info": "#3D7BD9", "success": "#24743A", "warning": "#C46800",
            "failure": "#B02626"}
 FONT = ("-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,"
@@ -197,7 +197,7 @@ def render(title: str, body: str, links: Sequence[Tuple[str, str]],
            sender: str = "",
            card: Optional[Dict[str, Any]] = None) -> str:
     """The email's HTML. `image` is the attachment's file name (shown
-    inline through Apprise's cid: support), `when` the time shown at the
+    inline: mailsend.py), `when` the time shown at the
     top and bottom (it also keeps Gmail from hiding repeated emails in a
     thread), `card` the status card (see card_html), under the text."""
     when = when or datetime.datetime.now()

@@ -6,7 +6,7 @@
 # Offline regression tests for Push Notifications: the Moonraker component
 # (against a stand-in Moonraker, Spoolman and fake services) and
 # notifications-config.py (validation, generated Moonraker and Klipper
-# config). Needs Python 3.9+, apprise and Pillow; no printer or network.
+# config). Needs Python 3.9+, requests and Pillow; no printer or network.
 #
 #   python3 overlays/firmware-extended/42-feature-notifications/test/notifications_test.py
 #
@@ -360,12 +360,12 @@ class FakeServer:
 
 
 class FakeService:
-    """Apprise stand-in: records what was sent, fails the first `fail`
+    """A stand-in for a sender: records what was sent, fails the first `fail`
     attempts, takes `delay` seconds per attempt."""
 
     def __init__(self, log, channel, fail=0, delay=0.0, why=""):
         self.log, self.channel, self.fail, self.delay = log, channel, fail, delay
-        self.why = why      # what Apprise would log on a failure
+        self.why = why      # what a sender would log on a failure
         self.srv = FakeServer()
 
     def __iter__(self):
@@ -376,11 +376,7 @@ class FakeService:
         ok = self.fail <= 0
         self.fail -= 1
         if not ok and self.why:
-            plugin = {"email": "email/base.py", "webhook": "json.py"}.get(
-                self.channel, f"{self.channel}.py")
-            logging.getLogger("apprise").handle(logging.LogRecord(
-                "apprise", logging.DEBUG, f"/x/apprise/plugins/{plugin}", 1,
-                self.why, None, None))
+            getattr(self.srv, "_pushraker_msgs", []).append(self.why)
         self.log.append(dict(channel=self.channel, title=title, body=body,
                              attach=attach, ok=ok, t=time.monotonic(),
                              headers=dict(self.srv.headers)))
@@ -1361,7 +1357,6 @@ async def test_discord_status_card():
     reset_world()
     # Two printers' messages of one title at once: each its own card (one
     # table by title gave both the last printer's)
-    import apprise
     built = {}
 
     def keep(url, headers, payload, attach):
@@ -1369,7 +1364,7 @@ async def test_discord_status_card():
         return types.SimpleNamespace(status_code=204)
     aps = {}
     for who in ("A", "B", "plain"):
-        aps[who] = apprise.Apprise()
+        aps[who] = pn.sending.Services()
         aps[who].add(f"discordwh://1234/{who}?name={who}")
         dc.carry_card(aps[who], None if who == "plain" else {
             "state": "printing", "file": who + ".gcode", "name": who})
@@ -1611,10 +1606,9 @@ async def test_email_threads():
             return {}
     smtplib.SMTP = SMTP
     smtplib.SMTP_SSL = SMTP
-    import apprise
     url = ("mailtos://u:p@smtp.example.com:587?from=a@example.com&"
            "to=b@example.com&name=U1&format=html&inline=yes&mode=starttls")
-    ap = apprise.Apprise()
+    ap = pn.sending.Services()
     ap.add(url)
     server, c = make({"web_ui_url": "http://u1/"},
                      {r: [("email", ap, True)] for r in (
@@ -3198,10 +3192,10 @@ async def test_mainsail_link():
         WebRequest("POST", dict(mainsail_link="shown")))
     check("...shown again: back", _json.load(open(cnavi)) == [other,
                                                              sb.entry()])
-    # Apprise's debug lines (URLs with tokens) never reach the log, also
+    # The senders' debug lines (URLs with tokens) never reach the log, also
     # where the log takes everything (standalone's pushraker.log)
-    alog = logging.getLogger("apprise")
-    was = (pn.AppriseLog.installed, alog.level, alog.propagate,
+    alog = logging.getLogger("pushraker.send")
+    was = (pn.SendLog.installed, alog.level, alog.propagate,
            list(alog.handlers), logging.getLogger().level)
     seen = []
 
@@ -3212,15 +3206,15 @@ async def test_mainsail_link():
     try:
         for h in list(alog.handlers):
             alog.removeHandler(h)
-        pn.AppriseLog.installed = None
+        pn.SendLog.installed = None
         alog.setLevel(logging.NOTSET)
         logging.getLogger().setLevel(logging.DEBUG)
         logging.getLogger().addHandler(catch)
-        pn.AppriseLog.install()
+        pn.SendLog.install()
         alog.debug("Telegram POST URL: https://api.telegram.org/"
                    "bot123456:SECRET/sendMessage")
         alog.warning("Failed to send")
-        check("Apprise's debug lines aren't passed on to a log at debug "
+        check("the senders' debug lines aren't passed on to a log at debug "
               "level, its warnings are", seen == ["Failed to send"], seen)
     finally:
         logging.getLogger().removeHandler(catch)
@@ -3229,7 +3223,7 @@ async def test_mainsail_link():
             alog.removeHandler(h)
         for h in was[3]:
             alog.addHandler(h)
-        pn.AppriseLog.installed = was[0]
+        pn.SendLog.installed = was[0]
         alog.setLevel(was[1])
         alog.propagate = was[2]
 
@@ -3921,7 +3915,7 @@ async def test_file_mode():
         WebRequest("GET"))
     check("status endpoint", status["enabled"] and "started" in status["rows"]
           and status["cameras"] == ["case"], status)
-    # The test endpoint: Apprise stand-in
+    # The test endpoint: a stand-in
     sent = []
 
     class FakeAp:
@@ -3938,8 +3932,8 @@ async def test_file_mode():
         async def async_notify(self, title, body, attach=None, **_kw):
             sent.append((title, body, attach))
             return "fail" not in body
-    real = pn.apprise.Apprise
-    pn.apprise.Apprise = FakeAp
+    real = pn.sending.Services
+    pn.sending.Services = FakeAp
     try:
         res = await server.endpoints["/server/pushraker/test"](
             WebRequest("POST", dict(provider="ntfy",
@@ -4518,7 +4512,7 @@ async def test_file_mode():
                   "email address" in str(e), e)
         del c.store.changed
     finally:
-        pn.apprise.Apprise = real
+        pn.sending.Services = real
     try:
         await server.endpoints["/server/pushraker/test"](
             WebRequest("POST", dict(provider="ntfy", server="", topic="")))
@@ -5336,7 +5330,7 @@ async def test_notification_files():
             with open(attach, encoding="utf-8") as f:
                 sent.append((title, os.path.basename(attach), json.load(f)))
             return True
-    real = pn.apprise.Apprise
+    real = pn.sending.Services
     try:
         c = pn.PushNotifications(Config(server, dict(name="Hi",
                                                      settle_time="0.1")))
@@ -5580,7 +5574,7 @@ async def test_notification_files():
         STATE["print_stats"] = ps("standby")
         del c.store.changed
         # Sent by push / email, the backup's way
-        pn.apprise.Apprise = FakeAp
+        pn.sending.Services = FakeAp
         c.settings = dict(c.settings, destinations=push_dest(
             server="https://ntfy.example.com", topic="t") + [dict(
                 pn.cfgmod.new_destination("email", "email"), enabled=False,
@@ -5607,7 +5601,7 @@ async def test_notification_files():
         check("machine.model: the profile's model (the backups' name)",
               m["model"] == c.printer.model(c._hostname) == "generic", m)
     finally:
-        pn.apprise.Apprise = real
+        pn.sending.Services = real
         STATE.pop("bed_mesh", None)
     for t in list(c._tasks):
         t.cancel()
@@ -6182,15 +6176,15 @@ async def test_camera_error_line():
         async def async_notify(self, title, body, attach=None, **_kw):
             sent.append(body)
             return True
-    real = pn.apprise.Apprise
-    pn.apprise.Apprise = FakeAp
+    real = pn.sending.Services
+    pn.sending.Services = FakeAp
     try:
         res = await server.endpoints["/server/pushraker/test"](
             WebRequest("POST", dict(provider="ntfy",
                                     server="https://ntfy.example.com",
                                     topic="hi_x9", camera="Printer camera")))
     finally:
-        pn.apprise.Apprise = real
+        pn.sending.Services = real
     check("Send Test: sent, with the camera's error in the text and the "
           "console", sent and sent[0].endswith(
               "\n\nError sending camera image: the camera took no picture")
@@ -6201,14 +6195,14 @@ async def test_camera_error_line():
         Frame(b"\xff\xd8\xff\xe0" + b"\0" * 64, time.time() - 74.4), "")
     c2.printer.frame_note = "Creality takes one per layer"
     sent.clear()
-    pn.apprise.Apprise = FakeAp
+    pn.sending.Services = FakeAp
     try:
         res = await server.endpoints["/server/pushraker/test"](
             WebRequest("POST", dict(provider="ntfy",
                                     server="https://ntfy.example.com",
                                     topic="hi_x9", camera="Printer camera")))
     finally:
-        pn.apprise.Apprise = real
+        pn.sending.Services = real
     age = "Camera image from 74 s ago: Creality takes one per layer."
     check("Send Test: an old picture's age in the text and the console",
           sent and sent[0].endswith("\n\n" + age) and age in res["lines"]
@@ -6944,7 +6938,7 @@ async def test_two_destinations():
         dict(pn.cfgmod.new_destination("ntfy", "b", "Two"),
              server="https://n2.example.com", topic="two")])
     c.settings = s
-    real = pn.apprise.Apprise
+    real = pn.sending.Services
     added = []
 
     class Ap:
@@ -6958,7 +6952,7 @@ async def test_two_destinations():
 
         def __iter__(self):
             return iter([FakeServer()])
-    pn.apprise.Apprise = Ap
+    pn.sending.Services = Ap
     try:
         c._apply_options(pn.cfgmod.render_options(s, c.env))
         dests = c.rows["complete"][1]
@@ -6972,7 +6966,7 @@ async def test_two_destinations():
               and "n2.example.com/elsewhere" in urls[1]
               and all("priority=max" in u for u in urls), urls)
     finally:
-        pn.apprise.Apprise = real
+        pn.sending.Services = real
     for t in list(c._tasks):
         t.cancel()
 
@@ -6982,7 +6976,7 @@ async def test_send_reasons_apart():
     failure, not the other's."""
     print("Send failures: each destination's own reason")
     import threading
-    log = pn.AppriseLog.install()
+    log = pn.SendLog.install()
     gate = threading.Barrier(2, timeout=5)
 
     class Srv:
@@ -6991,31 +6985,31 @@ async def test_send_reasons_apart():
 
         def send(self, **_kw):
             gate.wait()
-            logging.getLogger("apprise").warning(self.say)
+            logging.getLogger("pushraker.send").warning(self.say)
             time.sleep(0.05)
             return False
 
     a, b = Srv("Connection timed out"), Srv("401 Unauthorized")
-    mine_a, mine_b = pn.AppriseLog.tag([a]), pn.AppriseLog.tag([b])
+    mine_a, mine_b = pn.SendLog.tag([a]), pn.SendLog.tag([b])
     ts = [threading.Thread(target=s.send) for s in (a, b)]
     for t in ts:
         t.start()
     for t in ts:
         t.join()
-    got_a, got_b = log.take("ntfy", mine_a), log.take("ntfy", mine_b)
+    got_a, got_b = log.take(mine_a), log.take(mine_b)
     check("two sends at once in two threads: each has its own messages",
           got_a == ["Connection timed out"] and got_b == ["401 Unauthorized"],
           (got_a, got_b))
     gate = threading.Barrier(1)
     wrapped = a.send
-    again = pn.AppriseLog.tag([a])
+    again = pn.SendLog.tag([a])
     check("tagged again: its send() isn't wrapped a second time",
           a.send is wrapped)
     a.send()
     check("the next send of the same destination: its own list, wrapped "
-          "once", log.take("ntfy", again) == ["Connection timed out"]
+          "once", log.take(again) == ["Connection timed out"]
           and not mine_a, (again, mine_a))
-    logging.getLogger("apprise").warning("outside any send")
+    logging.getLogger("pushraker.send").warning("outside any send")
     check("a message outside any send is nobody's",
           not again and not mine_b, (again, mine_b))
 
@@ -7374,7 +7368,7 @@ async def test_console():
               'Sent notification "✅ U1 complete" to ntfy, with picture',
               '!! Failed to send notification "✅ U1 complete" to email, '
               'webhook (timed out), attempt 5/5'], CONSOLE)
-    # A delivery that crashes (bug, or Apprise raising) is a failure, not
+    # A delivery that crashes (bug, or a sender raising) is a failure, not
     # a success, and is logged and shown
     class Boom(FakeService):
         async def async_notify(self, *a, **k):
@@ -8465,7 +8459,7 @@ async def test_no_secrets_in_logs():
         def emit(self, record):
             Capture.lines.append(record.getMessage())
     h = Capture()
-    logging.getLogger("apprise").addHandler(h)
+    logging.getLogger("pushraker.send").addHandler(h)
     real_post, real_get = requests.post, requests.get
 
     def boom(url, **_kw):
@@ -8482,7 +8476,7 @@ async def test_no_secrets_in_logs():
         _, why = dc.bot_info(token)
     finally:
         requests.post, requests.get = real_post, real_get
-        logging.getLogger("apprise").removeHandler(h)
+        logging.getLogger("pushraker.send").removeHandler(h)
     logged = "\n".join(Capture.lines) + "\n" + why
     check("a failed Discord request is logged", "connection failed" in logged,
           logged)
@@ -8507,7 +8501,7 @@ async def test_config_lines():
                  "&token={secrets.notifications.push_token}",
         complete_webhook="snapshot, {secrets.notifications.webhook}"
                          "?:event=complete")))
-    urls = [str(list(d.ap)[0].url(privacy=False))
+    urls = [list(d.ap)[0].url
             for d in c.rows["complete"][1]]
     check("secrets templates are rendered from Moonraker's secrets file",
           "tk_real" in urls[0] and "h.example.com" in urls[1], urls)
@@ -9806,7 +9800,7 @@ async def test_templates_sending():
     push = pn.Destination("ntfy", object(), False)
     mail = pn.Destination("email", object(), True)
     moved = c._at_priority("started", [push, mail], "high", "u1-errors")
-    urls = [srv.url(privacy=False) for srv in moved[0].ap]
+    urls = [srv.url for srv in moved[0].ap]
     check("...the push address goes to that topic at that priority; email "
           "stays", moved[1] is mail and len(urls) == 1
           and "/u1-errors" in urls[0] and "priority=high" in urls[0], urls)
@@ -10057,7 +10051,7 @@ async def test_custom_notifications():
         server="https://ntfy.example.com", topic="t"))
     opts = st.render_options(s, st.Env())
     check("its destinations, like a row's, at each priority",
-          opts["custom_Bed_cool"].startswith("none, ntfys://")
+          opts["custom_Bed_cool"].startswith("none, pntfy://")
           and "custom_Bed_cool@max" in opts
           and "custom_Bed_cool_email" not in opts, sorted(
               k for k in opts if k.startswith("custom")))

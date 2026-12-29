@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """The settings: what the web page edits, how they are checked, stored and
-turned into the component's options (Apprise URLs per notification).
+turned into the component's options (an address for each notification: sending.py).
 
 Settings live in <data_path>/config/pushraker.conf, a plain INI file
 ([pushraker] section) that shows in Fluidd's and Mainsail's config editor
@@ -32,7 +32,7 @@ from typing import (Any, Callable, Collection, Dict, List, Optional, Sequence, S
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import addresses, applite, examples, i18n, old_defaults, services, wholefile
+from . import addresses, examples, i18n, old_defaults, services, wholefile
 from . import mute as mutemod
 from . import cost as costmod
 from . import maintenance
@@ -1461,8 +1461,6 @@ class Env:
       name          the printer's default name
       rows_unavailable  rows the printer can't produce (off by default and
                     left off the page unless turned on in pushraker.conf)
-      ntfy_token    the installed Apprise's ntfy takes an access token
-                    (False on Apprise 1.2.0: pushraker.ntfy sends instead)
       rows_missing  rows for hardware the printer doesn't have (a chamber,
                     driver temperatures): left off the page even when on;
                     their settings stay as saved
@@ -1487,7 +1485,6 @@ class Env:
                  error_index_url: str = "", name: str = "Printer",
                  rows_unavailable: Sequence[str] = (),
                  rows_missing: Sequence[str] = (),
-                 ntfy_token: bool = True,
                  preprint: bool = False,
                  time_methods: Optional[List[Dict[str, str]]] = None,
                  time_default: str = "blend",
@@ -1542,7 +1539,6 @@ class Env:
         self.preprint = preprint
         self.rows_unavailable = set(rows_unavailable)
         self.rows_missing = set(rows_missing)
-        self.ntfy_token = ntfy_token
         self.spoolman_url = spoolman_url.rstrip("/")
         self.error_index_url = error_index_url
         self.name = name
@@ -5227,7 +5223,8 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             server("gotify_server", "srv.set.dest.gotify_server",
                    "srv.set.dest.gotify_port")
             if "//[" in v["gotify_server"]:
-                # (an older Apprise reads another address out of an IPv6 one)
+                # (the versions up to 0.5.0b4 could send to another address
+                # than an IPv6 one, and one of them can be put back)
                 bad("srv.set.dest.gotify_server", "gotify_server")
         if v["enabled"] or v["secret"]:
             if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
@@ -5467,11 +5464,11 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         bad("email_port", i18n.t("srv.set.mail.port"))
     host = addresses.host(s["email_host"])
     if host and not re.search("[_:]", host):
-        # (one with these Apprise can't read: it logs in at the server of
-        # the user name's address then)
+        # (one with these isn't taken: the versions up to 0.5.0b4, and one
+        # of them can be put back, log in at the server of the user name's
+        # address then)
         s["email_host"] = host
-    if not host or re.search("[_:]", host) or not applite.mail_server_read(
-            host, s["email_username"]):
+    if not host or re.search("[_:]", host):
         bad("email_host", i18n.t("srv.set.mail.host"))
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
@@ -6636,7 +6633,7 @@ def query(params: Dict[str, Any]) -> str:
 
 
 def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
-    """Apprise URL for one notification row."""
+    """The address for one notification row (sending.py)."""
     if s["provider"] in LABELLED_SERVICES:
         return services.row_url(s, priority, button_items(s, rid, env))
     btns = links(s, rid, env)
@@ -6663,10 +6660,7 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
                 f"?{query(params)}")
     if s["provider"] == "telegram":
         # Sent as HTML, links in the text (the component adds them);
-        # image=no: no Apprise icon; content=after: text under the picture
-        params = {"format": "html", "image": "no", "content": "after",
-                  "preview": "no", "detect": "no",
-                  "silent": "yes" if priority in TELEGRAM_SILENT else "no"}
+        params = {"silent": "yes" if priority in TELEGRAM_SILENT else "no"}
         return (f"tgram://{s['secret']}/{quote(s['telegram_chat'], safe='@-')}"
                 f"?{query(params)}")
     if s["provider"] in ("discord", "discord_dm"):
@@ -6687,73 +6681,32 @@ def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
             params["ping"] = s["discord_mention"]
         return f"discordwh://{m.group(1)}/{m.group(2)}?{query(params)}"
     u = urlparse(s["server"])
-    scheme = "ntfys" if u.scheme == "https" else "ntfy"
-    # (private: this server only. Without it Apprise takes one it can't read,
-    # http://192.168.1.300 say, for a topic at ntfy.sh, and sends there)
-    params = {"image": "no", "priority": priority, "mode": "private"}
+    params = {"secure": "yes" if u.scheme == "https" else "no",
+              "priority": priority}
     items = button_items(s, rid, env)
     if items:
         params["actions"] = ntfy_actions(items)
-    if not (env.ntfy_token if env is not None else True) or \
-            s["auth"] == "basic" and not (
-                s["username"] + s["secret"]).isascii():
-        # An Apprise whose ntfy can't authenticate (1.2.0), or a password
-        # with letters it would send wrong (ü, a Russian one): pushraker's own
-        # sender (pushraker.ntfy), every auth mode alike
-        own = {"secure": "yes" if u.scheme == "https" else "no",
-               "priority": priority}
-        if "actions" in params:
-            own["actions"] = params["actions"]
-        if s["auth"] == "basic":
-            own.update(user=s["username"], **{"pass": s["secret"]})
-            if s["secret"] != s["secret"].strip():
-                # (Apprise takes the spaces off a value's ends)
-                own.update(quoted="pass", **{"pass": f'"{s["secret"]}"'})
-        elif s["auth"] == "token":
-            own["token"] = s["secret"]
-        return f"pntfy://{u.netloc}/{s['topic']}?{query(own)}"
-    userinfo = ""
-    extra = ""
     if s["auth"] == "basic":
-        userinfo = (quote(s["username"], safe="") + ":" +
-                    quote(s["secret"], safe="") + "@")
+        params.update(user=s["username"], **{"pass": s["secret"]})
     elif s["auth"] == "token":
-        extra = "&token=" + quote(s["secret"], safe="")
-    return (f"{scheme}://{userinfo}{u.netloc}/{s['topic']}?{query(params)}"
-            f"{extra}")
+        params["token"] = s["secret"]
+    return f"pntfy://{u.netloc}/{s['topic']}?{query(params)}"
 
 
 # What a webhook's "event" calls each of Progress's marks: by its place, as
 # the percentage can be changed (progress_25 and so on before 0.5.0b3)
 WEBHOOK_EVENTS = {f"progress_{m}": f"progress_{x}"
                   for m, x in zip(PROGRESS_MARKS, "abc")}
-# A webhook's own fields: Pushraker's two and Apprise's
+# A webhook's own fields
 WEBHOOK_FIELDS = ("event", "printer", "version", "title", "message",
                   "attachments", "type")
 
 
 def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
-    """Apprise JSON URL for the webhook: POSTs {"title", "message", "type",
+    """The webhook's address: it is sent {"title", "message", "type",
     "attachments": [image as base64], "event": <notification>, "printer":
-    <name>}. The webhook's own query parameters are kept (Apprise sends
-    "-name" parameters as-is)."""
-    u = urlparse(s["webhook_url"])
-    scheme = "jsons" if u.scheme == "https" else "json"
-    # urlparse leaves userinfo percent-encoded: keep it as given
-    userinfo = u.netloc.rsplit("@", 1)[0] + "@" if "@" in u.netloc else ""
-    host = u.netloc.rsplit("@", 1)[-1]      # keeps IPv6 brackets and port
-    own = [f"-{k}={v}" for k, v in
-           (part.split("=", 1) if "=" in part else (part, "")
-            for part in u.query.split("&") if part)]
-    base = (f"{scheme}://{userinfo}{host}{u.path or '/'}"
-            + ("?" + "&".join(own) if own else ""))
+    <name>} (webhooksend.py)."""
     event = WEBHOOK_EVENTS.get(rid, rid)
-
-    def twice(v: str) -> str:
-        """(Apprise decodes these fields twice: "50%20off" lost its %)"""
-        return quote(quote(v, safe="") if "%" in v else v, safe="")
-    params = [f":event={quote(event, safe='')}",
-              f":printer={twice(s['name'])}"]
     # The links, as fields (a webhook has no buttons)
     # (named as they always were: an MMU's panel by the unit's own name)
     names = {"Web UI": "web_ui", "Live Camera": "live_camera",
@@ -6786,40 +6739,21 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
                         and f"{c.get('id')}_{name}" not in fields), "button")
             name = f"{cid}_{name}"
         fields[name] = url
-    if not webhook.plain(s["webhook_url"]):
-        return webhook.url(s["webhook_url"], dict(
-            event=event, printer=s["name"], **fields))
-    params += [f":{k}={twice(url)}" for k, url in fields.items()]
-    return base + ("&" if own else "?") + "&".join(params)
-
-
-def _apprise_major() -> int:
-    try:
-        import apprise
-        return int(str(apprise.__version__).split(".")[0])
-    except Exception:
-        return 0
+    return webhook.url(s["webhook_url"], dict(
+        event=event, printer=s["name"], **fields))
 
 
 def email_url(s: Dict[str, Any], inline: bool = True) -> str:
-    """Apprise URL for email (SMTP). inline: the image shown in the HTML
+    """The address for email (mailsend.py). inline: the image shown in the HTML
     card (a backup file goes as a plain attachment)."""
     scheme = "mailto" if s["email_security"] == "none" else "mailtos"
     userinfo = ""
     if s["email_username"]:
         userinfo = (quote(s["email_username"], safe="") + ":" +
                     quote(s["email_password"], safe="") + "@")
-    # HTML card (pushraker.email_html) with the image inline; Apprise adds
-    # a plain-text version
-    params = {"from": s["email_from"], "to": ",".join(addresses.sendable(s["email_to"])),
-              "format": "html", "inline": "yes" if inline else "no"}
-    # The sender's name: from="Name <address>" where Apprise has
-    # deprecated name= (2.x); name= on the older ones printers ship
-    # (the Hi's 1.2.0)
-    if _apprise_major() >= 2:
-        params["from"] = f"Pushraker <{s['email_from']}>"
-    else:
-        params["name"] = "Pushraker"
+    params = {"from": s["email_from"], "name": "Pushraker",
+              "to": ",".join(addresses.sendable(s["email_to"])),
+              "inline": "yes" if inline else "no"}
     if s["email_security"] != "none":
         params["mode"] = s["email_security"]
     return (f"{scheme}://{userinfo}{s['email_host']}:{s['email_port']}"

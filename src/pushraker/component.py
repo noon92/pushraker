@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 # Push Notifications — print, progress and fault notifications with images,
-# sent through Apprise (ntfy, Pushover, Telegram, Discord, a webhook, email).
+# to a phone, by email or to a webhook.
 #
 # Sources:
 #  * Moonraker job events: started, paused, resumed, error (and complete /
@@ -27,7 +27,7 @@
 # The older form, still read: the section itself carries the notifications.
 # Each notification can go to a push service (`<notification>: ...`) and/or email
 # (`<notification>_email: ...`) and/or a webhook (`<notification>_webhook:
-# ...`), each `<render|snapshot|spool|none>, <apprise url>`;
+# ...`), each `<render|snapshot|spool|none>, <address>` (oldforms.py);
 # notifications that are not listed are disabled. Each destination is sent
 # and retried on its own. Emails, Telegram and Discord get the links (Web UI, Live
 # Camera, Error Index) in the text, since they have no buttons:
@@ -84,13 +84,7 @@ from typing import (
 )
 from urllib.parse import parse_qs, urlparse
 
-import apprise
-
-# Apprise's services loaded as they're used, not all 200 at once (about
-# 20 MB less; before ntfy.py and discord.py below, which register with it)
-from . import applite
-applite.install()
-
+from . import sending
 from . import codemirror
 from . import mmu as mmumod
 from . import mute as mutemod
@@ -112,15 +106,14 @@ except Exception as e:
     email_html = None  # type: ignore
 
 try:
-    # Registers pntfy://: ntfy with access tokens for an Apprise without
-    # (1.2.0, the Creality Hi's)
+    # Registers pntfy://
     from . import ntfy
 except Exception as e:
-    logging.warning("[pushraker] own ntfy sender unavailable: %s", e)
+    logging.warning("[pushraker] ntfy unavailable: %s", e)
     ntfy = None  # type: ignore
 
 try:
-    # Registers the discordwh:// and discorddm:// Apprise plugins
+    # Registers discordwh:// and discorddm://
     from . import discord
 except Exception as e:
     logging.warning("[pushraker] Discord unavailable: %s", e)
@@ -130,8 +123,16 @@ try:
     # Registers pjson://: a webhook's address exactly as it was entered
     from . import webhooksend
 except Exception as e:
-    logging.warning("[pushraker] own webhook sender unavailable: %s", e)
+    logging.warning("[pushraker] webhooks unavailable: %s", e)
     webhooksend = None  # type: ignore
+
+try:
+    # Registers tgram://, pover:// and gotify://
+    from . import pushsend
+except Exception as e:
+    logging.warning("[pushraker] Telegram, Pushover and Gotify "
+                    "unavailable: %s", e)
+    pushsend = None  # type: ignore
 
 from . import answers
 from . import arrived as arrivedmod
@@ -748,7 +749,7 @@ RANK = {"green": 0, "orange": 1, "red": 2}
 BODY_LIMITS = {"pushover": (True, 1024), "ntfy": (False, 4000),
                "telegram": (True, 3500), "discord": (True, 3500),
                **services.LIMITS}
-# Discord's embed colour (Apprise notification type) for each notification
+# Discord's embed and email's colour for each notification
 NOTIFY_TYPES = {"pushraker_error": "warning",
                 "complete": "success", "object_complete": "success",
                 "calibration": "success", "chamber_reached": "success",
@@ -1029,13 +1030,12 @@ STATUS_EXPIRY = 300.
 # checks during the print job are skipped (the one at the start still runs)
 USAGE_MIN_G = 0.5
 USAGE_GRACE = 0.05
-# Wait this long for the server's answer (Apprise default: 4 s), so a slow
+# Wait this long for the server's answer (each sender's TIMEOUT), so a slow
 # upload that the server accepted is not counted as failed and sent twice.
 SEND_READ_TIMEOUT = 60.
 # Driver running hot warns again once they've cooled this far below the
 # limit (°C)
 DRIVER_COOL = 10.
-# Apprise's default (4 s) is short for a slow or relayed connection
 SEND_CONNECT_TIMEOUT = 10.
 # One send to one server, at the very most: a server that sends a byte now
 # and then never trips the two above, and its destination's later
@@ -1700,12 +1700,6 @@ CHANNEL_NAMES = {"ntfy": "ntfy", "gotify": "Gotify", "pushover": "Pushover",
                  **services.LABELS,
                  "email": "email", "webhook": "webhook"}
 CHANNEL_ORDER = list(CHANNEL_NAMES)
-# Which service an Apprise log line is about: the file that logged it
-APPRISE_SOURCES = (("discord.py", "discord"),
-                   ("email", "email"), ("ntfy", "ntfy"),
-                   ("gotify", "gotify"), ("pushover", "pushover"),
-                   ("telegram", "telegram"), ("discord", "discord"),
-                   ("json", "webhook"), ("webhooksend.py", "webhook"))
 SMTP_PHRASES = {421: "server busy", 450: "mailbox busy", 451: "server busy",
                 530: "login required", 534: "login rejected",
                 535: "login rejected", 550: "rejected", 553: "rejected",
@@ -1713,7 +1707,7 @@ SMTP_PHRASES = {421: "server busy", 450: "mailbox busy", 451: "server busy",
 
 
 def short_cause(messages: List[str]) -> str:
-    """Why a send failed, in a few words, from what Apprise logged:
+    """Why a send failed, in a few words, from what its sender logged:
     "401 Unauthorized", "timed out", "SSL error", "535 login rejected"."""
     said = services.cause_of(messages)
     if said:
@@ -1931,24 +1925,21 @@ RX_GCODE_VALUE = re.compile(
 GCODE_VALUES = 20       # in one text
 
 
-class AppriseLog(logging.Handler):
-    """Apprise's messages per service (debug ones too), to say why a send
-    failed. Moonraker's log gets what it got before: Apprise's own logger
-    no longer passes records up, and this passes on those at the level it
-    logged at (debug lines can hold URLs with tokens)."""
-    installed: Optional["AppriseLog"] = None
+class SendLog(logging.Handler):
+    """What the senders log (sending.LOG; debug lines too), per send, to say
+    why one failed. Moonraker's log only gets what is worth reading: a debug
+    line can hold an address with its token."""
+    installed: Optional["SendLog"] = None
     # The send a thread is in the middle of: its own list of messages
     local = threading.local()
 
     @classmethod
     def tag(cls, ap: Any) -> List[str]:
-        """The messages of this Apprise object's next sends, apart from
-        every other destination's. Two destinations of one kind (two
-        ntfy servers) sending at once used to read each other's: one
-        timed out, read the other's "401", and wasn't tried again.
-        Each service's send() is wrapped once, so whichever thread
-        Apprise runs it in knows whose it is. What Apprise logs outside
-        send() is still filed by kind, as before."""
+        """The messages of these services' next sends, apart from every other
+        destination's. Two destinations of one kind (two ntfy servers)
+        sending at once would read each other's: one timed out, read the
+        other's "401", and wasn't tried again. Each service's send() is
+        wrapped once, so whichever thread runs it knows whose it is."""
         msgs: List[str] = []
         try:
             services = list(ap)
@@ -1979,20 +1970,29 @@ class AppriseLog(logging.Handler):
     def __init__(self, level: int) -> None:
         super().__init__(logging.DEBUG)
         self.forward_level = level
-        self.messages: Dict[str, List[str]] = {}
 
     @classmethod
-    def install(cls) -> "AppriseLog":
+    def install(cls) -> "SendLog":
         if cls.installed is None:
-            log = logging.getLogger("apprise")
-            # Never its debug lines (they hold URLs with tokens), also
-            # where everything is logged at debug (standalone's
-            # pushraker.log)
+            log = logging.getLogger(sending.LOG)
+            # Never the debug lines, also where everything is logged at debug
+            # (standalone's pushraker.log)
             cls.installed = cls(max(logging.INFO, log.getEffectiveLevel()))
             log.addHandler(cls.installed)
             log.setLevel(logging.DEBUG)
             log.propagate = False
         return cls.installed
+
+    @staticmethod
+    def give_back() -> None:
+        """The versions up to 0.5.0b4 sent with Apprise, and kept what it
+        logs from Moonraker's log but for what they passed on. After an
+        update within the same process (start.py, which takes their handler
+        off) Moonraker's own [notifier] has its lines there again."""
+        log = logging.getLogger("apprise")
+        if not log.propagate and not log.handlers:
+            log.propagate = True
+            log.setLevel(logging.NOTSET)
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.levelno >= self.forward_level:
@@ -2001,35 +2001,17 @@ class AppriseLog(logging.Handler):
         if mine is not None:
             try:
                 mine.append(record.getMessage()[:500])
-                arrivedmod.told(mine[-1])
                 del mine[:-20]
             except Exception:
                 pass
-            return
-        path = (record.pathname or "").replace("\\", "/")
-        # Lowercase: Apprise before 1.7 names its plugins NotifyNtfy.py,
-        # NotifyEmail.py...; newer ones ntfy.py, email/...
-        where = (path.rsplit("/apprise/", 1)[-1] if "/apprise/" in path
-                 else os.path.basename(path)).lower()
-        for key, channel in APPRISE_SOURCES:
-            if key in where:
-                try:
-                    msgs = self.messages.setdefault(channel, [])
-                    msgs.append(record.getMessage()[:500])
-                    del msgs[:-20]
-                except Exception:
-                    pass
-                return
 
-    def take(self, channel: str, mine: Optional[List[str]] = None
-             ) -> List[str]:
-        """The messages since the last take: this send's own (see tag)
-        when it has any, else the kind's."""
-        rest = self.messages.pop(channel, [])
+    @staticmethod
+    def take(mine: Optional[List[str]] = None) -> List[str]:
+        """The messages of a send (tag) since the last take."""
+        got = list(mine or [])
         if mine:
-            rest = list(mine)
             del mine[:]
-        return rest
+        return got
 
 
 def same_boot(a: str, b: str) -> bool:
@@ -2060,7 +2042,7 @@ IMAGE_SET = {"none": "none", "render": "render", "camera": "snapshot",
 
 class Destination(NamedTuple):
     channel: str             # "ntfy", "pushover", "email", ... (for logs)
-    ap: apprise.Apprise
+    ap: sending.Services
     email: bool
     name: str = ""           # the destination's name (a template picks by it)
     url: str = ""            # its address (progressmsg.py)
@@ -2085,8 +2067,7 @@ def dest_is_local(dest: "Destination") -> bool:
     address or name): no internet needed to reach it."""
     import ipaddress
     for srv in dest.ap:
-        host = str(getattr(srv, "host", None) or getattr(srv, "smtp_host", None)
-                   or "").strip("[]").lower()
+        host = str(getattr(srv, "host", None) or "").strip("[]").lower()
         if not host:
             return False        # a cloud service (Discord, Telegram, ...)
         try:
@@ -2118,7 +2099,7 @@ def _lan_ip() -> str:
 
 class PushNotifications:
     def __init__(self, config: ConfigHelper) -> None:
-        self.apprise_log = AppriseLog.install()
+        self.send_log = SendLog.install()
         # Errors pushraker logs: the pushraker errors notification
         ErrorLog.add(self)
         # Failed attempts waiting CONSOLE_GROUP to be joined into one line
@@ -2772,6 +2753,7 @@ class PushNotifications:
     async def component_init(self) -> None:
         """Moonraker, on the printer, once its components are loaded:
         start reading the printer over its API (load_component)."""
+        SendLog.give_back()
         if ErrorLog.installed is not None:
             # (an older Moonraker makes its components before its loop
             # runs: ErrorLog.add found none)
@@ -2805,6 +2787,7 @@ class PushNotifications:
     def _legacy_options(self, config: ConfigHelper) -> Dict[str, str]:
         """The options of a [pushraker] section that carries the
         notifications itself (URLs may refer to Moonraker's secrets)."""
+        from . import oldforms
         out: Dict[str, str] = {}
         for key in ("name", "snapshot_url", "layers_complete",
                     "first_layer_objects", "filament_change_events",
@@ -2824,7 +2807,8 @@ class PushNotifications:
                 for k in (key, f"{key}_names"):
                     v = self._option(config, k)
                     if v:
-                        out[k] = v
+                        out[k] = v if k.endswith("_names") else \
+                            oldforms.line(v)
         return out
 
     def _apply_options(self, opts: Dict[str, str]) -> None:
@@ -2878,9 +2862,11 @@ class PushNotifications:
                 if had:
                     ap = had.pop()
                 else:
-                    ap = apprise.Apprise()
-                    if not ap.add(url) or applite.astray(url, ap):
-                        if getattr(self, "store", None) is None:
+                    ap = sending.Services()
+                    if not ap.add(url):
+                        if getattr(self, "store", None) is None and (
+                                sending.known(url)
+                                or sending.read(url) is None):
                             raise ValueError(
                                 f"{key}: invalid notification URL")
                         # (only this one isn't sent: the others go on. The
@@ -2891,15 +2877,10 @@ class PushNotifications:
                             said.add(url)
                             logging.warning(
                                 "[pushraker] nothing is sent to %s: its "
-                                "address can't be used", dname or "a "
-                                "destination")
+                                "address can't be used", dname or
+                                f"the {url.partition('://')[0]}:// address "
+                                f"of {key}")
                         continue
-                    answers.limit(ap)
-                    for srv in ap:
-                        srv.socket_read_timeout = max(
-                            srv.socket_read_timeout, SEND_READ_TIMEOUT)
-                        srv.socket_connect_timeout = max(
-                            srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
                 used.setdefault((key, url), []).append(ap)
                 channel = "email" if email else \
                     services.kind_of(url) or url.split(":", 1)[0]
@@ -3436,9 +3417,6 @@ class PushNotifications:
 
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
-        # (the first time it looks through all of Apprise's files)
-        ntfy_token = ntfy is None or await self.eventloop.run_in_thread(
-            ntfy.apprise_has_token)
         cams: Dict[str, Dict[str, Any]] = {}
         turns: Dict[str, List[Tuple[str, int, bool]]] = {}
         try:
@@ -3577,7 +3555,6 @@ class PushNotifications:
                                       or "").partition("{host}")[2],
                           no_web_page=self._no_web_page(),
                           rows_missing=missing,
-                          ntfy_token=ntfy_token,
                           # The profile's own (the U1) or stock Klipper's
                           # (printers.Printer.generic_preprint: the Hi)
                           preprint=bool(self.printer.preprint_calibrations
@@ -4732,7 +4709,7 @@ class PushNotifications:
     async def _save(self, data: Any, own_only: bool = False,
                     then: Any = None) -> List[str]:
         """Validate, look up what the page can't (Telegram chat, Discord
-        owner), check the addresses with Apprise, store, apply live.
+        owner), check the addresses, store, apply live.
         data: what changes; or, for one worked out from the settings (a
         reset, a restore), a function that makes it from them (called
         more than once). then: a last change to them, validated.
@@ -4794,7 +4771,7 @@ class PushNotifications:
                         or key.startswith(("macro_", "custom_")):
                     # (one in use at this row already was read)
                     known = getattr(self, "_row_services", {})
-                    if all((key, url) in known or apprise.Apprise().add(url)
+                    if all((key, url) in known or sending.Services().add(url)
                            for url in (
                                line.split(",", 1)[1].strip()
                                for line in value.split("\n")
@@ -6649,28 +6626,21 @@ class PushNotifications:
             if email_html is not None:
                 body = email_html.render(title, body, [], "info", None,
                                          now, s["name"])
-        ap = apprise.Apprise()
+        ap = sending.Services()
         if not ap.add(url):
             raise self.server.error(i18n.t("srv.cmp.file.address"), 400)
-        answers.limit(ap)
-        for srv in ap:
-            srv.socket_connect_timeout = max(
-                srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
-            srv.socket_read_timeout = max(
-                srv.socket_read_timeout, SEND_READ_TIMEOUT)
-        channel = "email" if how == "email" else url.split(":", 1)[0]
         tmp = tempfile.mkdtemp(prefix=f"pushraker-{what_kind}-")
         try:
             path = os.path.join(tmp, name)
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
-            mine = AppriseLog.tag(ap)
-            self.apprise_log.take(channel, mine)
+            mine = SendLog.tag(ap)
+            self.send_log.take(mine)
             ok = await ap.async_notify(title=title, body=body, attach=path)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         if not ok:
-            why = short_cause(self.apprise_log.take(channel, mine))
+            why = short_cause(self.send_log.take(mine))
             raise self.server.error(i18n.t(
                 "srv.cmp.file.unsent", to=what, why=cause_text(why)), 502)
         return {"name": name, "sent": what}
@@ -7457,25 +7427,19 @@ class PushNotifications:
                         title, body, btns, "info",
                         os.path.basename(path) if path else None,
                         datetime.datetime.now(self.tz), s["name"])
-                ap = apprise.Apprise()
-                if not ap.add(url) or applite.astray(url, ap):
+                ap = sending.Services()
+                if not ap.add(url):
                     lines.append("!! " + i18n.t(
                         "srv.cmp.test.address", destination=target))
                     failed += 1
                     continue
-                answers.limit(ap)
-                for srv in ap:
-                    srv.socket_connect_timeout = max(
-                        srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
-                    srv.socket_read_timeout = max(
-                        srv.socket_read_timeout, SEND_READ_TIMEOUT)
                 channel = services.kind_of(url) or (
                     "email" if url.startswith("mailto") else
                     "webhook" if url.startswith(("json", "pjson")) else
                     {"pntfy": "ntfy", "ntfys": "ntfy"}.get(
                         url.split(":", 1)[0], url.split(":", 1)[0]))
-                mine = AppriseLog.tag(ap)
-                self.apprise_log.take(channel, mine)
+                mine = SendLog.tag(ap)
+                self.send_log.take(mine)
                 lines.append(i18n.t("srv.cmp.test.sending", destination=target))
                 ok, pictured, tries, why = await self._test_out(
                     ap, channel, mine, title, text or body, path, tlog,
@@ -7530,7 +7494,7 @@ class PushNotifications:
                                 **more)
         if not ok and sends and not got.over:
             why = "timed out" if ok is None else short_cause(
-                self.apprise_log.take(channel, mine))
+                self.send_log.take(mine))
             log.append([time.time(), "Attempt 1: " + (why or "failed")])
             again()
             # (MQTT's is data, which a line after it would spoil)
@@ -7546,7 +7510,7 @@ class PushNotifications:
             pictured = pictured and not services.no_picture(mine)
         else:
             why = "timed out" if ok is None else short_cause(
-                self.apprise_log.take(channel, mine)) or why
+                self.send_log.take(mine)) or why
         if got.arrived and got.missed:
             # Which of its recipients didn't get it
             ok, why = False, ", ".join(
@@ -7704,8 +7668,8 @@ class PushNotifications:
                         srv.headers = dict(headers)
             if d.channel == "discord" and discord is not None:
                 discord.carry_card(d.ap, carded)
-            mine = AppriseLog.tag(d.ap)
-            self.apprise_log.take(d.channel, mine)
+            mine = SendLog.tag(d.ap)
+            self.send_log.take(mine)
             log: List[List[Any]] = []
             ok, pictured, tries, why = await self._test_out(
                 d.ap, d.channel, mine, t, b.strip() or t, named, log,
@@ -12453,15 +12417,9 @@ class PushNotifications:
         for d, u in zip(whole, urls):
             if not any(d is x for x in push):
                 continue
-            ap = apprise.Apprise()
+            ap = sending.Services()
             if not ap.add(u):
                 continue
-            answers.limit(ap)
-            for srv in ap:
-                srv.socket_read_timeout = max(srv.socket_read_timeout,
-                                              SEND_READ_TIMEOUT)
-                srv.socket_connect_timeout = max(
-                    srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
             swap[id(d)] = Destination(d.channel, ap, d.email, d.name, u)
         return [swap.get(id(d), d) for d in dests]
 
@@ -12834,8 +12792,8 @@ class PushNotifications:
         self, rid: str, title: str, body: str
     ) -> Tuple[str, str]:
         """Telegram is sent as HTML: the text is escaped, and the links
-        are added as named links. Apprise joins blank lines in HTML, so a
-        blank line is kept as a line with a space."""
+        are added as named links. Line ends one after the other are sent as
+        one (pushsend.telegram), so a blank line is a line with a space."""
         def esc(t: str) -> str:
             return html.escape(t, quote=False)
         def a(t: str, u: str) -> str:
@@ -13310,8 +13268,6 @@ class PushNotifications:
 
         def unsent() -> None:
             # Said once, through the other destinations
-            if got.text_only:
-                return              # (all but its picture is there)
             if got.arrived:
                 logging.error("[pushraker] %s: not every recipient has it",
                               what, extra=REPORTED)
@@ -13361,10 +13317,8 @@ class PushNotifications:
                     result.update(cause=why[2])
                     if got.arrived:
                         # (to those who were left)
-                        result.update(ok=True, picture=pictured and
-                                      not got.text_only)
-                        if not got.text_only:
-                            result["missed"] = why[2]
+                        result.update(ok=True, picture=pictured,
+                                      missed=why[2])
                         return True
                     return False
                 if now is not dest:
@@ -13406,8 +13360,8 @@ class PushNotifications:
                 # is scheduled. The last one of the first minute is text
                 # only, in case the image is what the server rejects (e.g.
                 # no attachments allowed).
-                mine = AppriseLog.tag(ap)
-                self.apprise_log.take(dest.channel, mine)
+                mine = SendLog.tag(ap)
+                self.send_log.take(mine)
                 # (Telegram: a long text's picture is a message of its
                 # own. With it there, the text is what is left)
                 there = dest.channel == "telegram" and got.picture_there
@@ -13449,7 +13403,7 @@ class PushNotifications:
                                else " (without the picture)") + late])
                 result.update(attempts=attempt + 1)
                 break
-            why_not = self.apprise_log.take(dest.channel, mine)
+            why_not = self.send_log.take(mine)
             cause, asked = short_cause(why_not), answers.wait_of(why_not)
             if timed:
                 cause = "timed out"
@@ -13460,7 +13414,7 @@ class PushNotifications:
             # Whether the picture may be why
             about = pictured and not (dest.channel == "telegram"
                                       and got.picture_there)
-            if got.over or got.partly or cause.startswith(AUTH_CAUSES) or (
+            if got.over or cause.startswith(AUTH_CAUSES) or (
                     cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
                     # (400 may be about the picture)
                     and not (about and cause.startswith("400"))) \
@@ -13543,9 +13497,7 @@ class PushNotifications:
                          attempt < attempts else ", late")
         if not told and (not ok or got.arrived and got.missed):
             unsent()
-        if got.arrived and not ok and got.text_only:
-            ok, pictured = True, False
-        elif got.arrived and (got.missed or not ok):
+        if got.arrived and (got.missed or not ok):
             # Not everybody has it: said, and not a failure of the whole
             ok = True
             result["missed"] = missed()
@@ -13559,8 +13511,7 @@ class PushNotifications:
     def _people(dest: Destination) -> int:
         """How many a destination's messages go to, one after the other."""
         if dest.email:
-            return max([1] + [len(getattr(srv, "targets", None) or ())
-                              for srv in dest.ap])
+            return max([1] + [getattr(srv, "people", 1) for srv in dest.ap])
         if dest.channel == "signal":
             to = parse_qs(urlparse(dest.url).query).get("to") or [""]
             return max(1, len(services.people(to[0])))
@@ -13599,9 +13550,8 @@ class PushNotifications:
     @staticmethod
     async def _notify(ap: Any, people: int = 1, **kw: Any
                       ) -> Optional[bool]:
-        """One send through Apprise, SEND_LIMIT at most for each of its
-        servers and recipients. None: it never ended (the attempt failed,
-        "timed out")."""
+        """One send, SEND_LIMIT at most for each of its recipients. None: it
+        never ended (the attempt failed, "timed out")."""
         try:
             return bool(await asyncio.wait_for(
                 ap.async_notify(**kw),
@@ -14026,8 +13976,8 @@ class PushNotifications:
         ready, text, _ = self._prepare(LIVE_ROW, d, title, body, None)
         if d.channel == "telegram" and (path or m.get("pic")):
             # (a picture's text is shorter than a message's)
-            over = progressmsg.visible(ready + "\n" + text) \
-                - progressmsg.CAPTION_MAX
+            over = pushsend.visible(ready + "\n" + text) \
+                - pushsend.CAPTION_MAX
             if over > 0:
                 body = body[:max(0, len(body) - over - 1)].rstrip() + "…"
                 ready, text, _ = self._prepare(LIVE_ROW, d, title, body,

@@ -9,16 +9,14 @@ address (a camera's stream, a file) can answer with hundreds of megabytes,
 in Moonraker's own process on a printer. Here only the start of an answer
 is read, which is all any service needs: LIMIT.
 
-limit(ap) does it for one Apprise object's services, Apprise's own and
-Pushraker's (ntfy.py, discord.py). requests has no setting for it, so
-its adapter's send() is wrapped once for the process; the wrap does
-something only in a thread that is inside a send of such a service. All
-else (Moonraker's own [notifier], which shares Apprise and requests) gets
+limited() does it for what a thread sends inside it: sending.py's senders.
+requests has no setting for it, so its adapter's send() is wrapped once for
+the process; the wrap does something only in a thread that is inside
+limited(). All else (Moonraker's own [notifier], which shares requests) gets
 its answers as always."""
 
 from __future__ import annotations
 
-import base64
 import email.utils
 import functools
 import http.client
@@ -35,7 +33,7 @@ from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
 from urllib3.connection import HTTPConnection
 
-from . import arrived, within
+from . import within
 
 LIMIT = 64 * 1024
 PIECE = 4096
@@ -46,18 +44,19 @@ PIECE = 4096
 # sent (however long that takes: a picture over a slow connection)
 WITHIN = 30.
 # What a server that can't take it now may say with one of these: how long
-# to wait. Apprise doesn't pass it on, so it goes where its messages go
-# (component.AppriseLog), and wait_of() reads it there
+# to wait. It goes where the senders' messages go (component.SendLog), and
+# wait_of() reads it there
 WAIT_CODES = (408, 425, 429, 500, 502, 503, 504)
 WAIT_SAID = "Retry-After: "
+log = logging.getLogger("pushraker.send")   # (sending.LOG)
 _here = threading.local()
 _lock = threading.Lock()
 
 
-def _say_wait(answer: Any) -> None:
-    """The answer's Retry-After (seconds, or a date), as seconds."""
-    said = str(answer.headers.get("Retry-After") or "").strip()
-    if answer.status_code not in WAIT_CODES or not said:
+def say_wait(code: int, said: Any) -> None:
+    """A server's Retry-After (seconds, or a date), as seconds."""
+    said = str(said or "").strip()
+    if code not in WAIT_CODES or not said:
         return
     if not said.isdigit():
         try:
@@ -65,7 +64,7 @@ def _say_wait(answer: Any) -> None:
         except (TypeError, ValueError, OverflowError):
             return
         said = str(max(0, round(at - time.time())))
-    logging.getLogger("apprise").debug("%s%s", WAIT_SAID, said[:9])
+    log.debug("%s%s", WAIT_SAID, said[:9])
 
 
 def wait_of(messages: Sequence[str]) -> float:
@@ -89,57 +88,32 @@ def limited(stay: bool = False) -> Iterator[None]:
         _here.on, _here.stay = before
 
 
-def limit(ap: Any) -> None:
-    """Every service of an Apprise object sends with its answers
-    limited (its send() runs in a thread of its own)."""
-    for service in ap:
-        # (a webhook may answer so once it has the message: Google's do)
-        service.send = _limited_send(service.send, str(getattr(
-            service, "service_name", "")).lower().startswith(
-                ("ntfy", "gotify")))
-
-
-def _limited_send(send: Any, stay: bool = False) -> Any:
-    @functools.wraps(send)
-    def run(*args: Any, **kwargs: Any) -> Any:
-        with limited(stay):
-            return send(*args, **kwargs)
-    return run
-
-
 def _wrap() -> None:
     with _lock:
         real = HTTPAdapter.send
-        if getattr(real, "pushraker", False):
+        if getattr(real, "pushraker", None) is _here:
             return
+        # (an earlier version's, whose place this one took in the same
+        # process (start.py): it no longer hears which thread is sending)
+        real = _own(real)
 
         @functools.wraps(real)
         def send(self: Any, request: Any, *args: Any, **kwargs: Any) -> Any:
             if not getattr(_here, "on", False):
                 return real(self, request, *args, **kwargs)
-            # (a message that arrived at an earlier attempt: not again)
-            key, answer = arrived.before(request)
-            if answer is not None:
-                return answer
             # Not packed: a small answer could unpack into a huge one
             request.headers["Accept-Encoding"] = "identity"
-            # (ntfy's buttons: a header can't have a name in Russian)
-            said = request.headers.get("X-Actions")
-            if isinstance(said, str) and not said.isascii():
-                request.headers["X-Actions"] = "=?UTF-8?B?%s?=" % \
-                    base64.b64encode(said.encode("utf-8")).decode("ascii")
             answer = real(self, request, *args, **kwargs)
             if getattr(_here, "stay", False) and (
                     answer.status_code in (301, 302, 303)
                     or _elsewhere(request, answer)):
                 answer.headers.pop("Location", None)
-            _say_wait(answer)
+            say_wait(answer.status_code, answer.headers.get("Retry-After"))
             _cut(answer)
-            arrived.after(key, answer)
             return answer
-        send.pushraker = True       # type: ignore[attr-defined]
+        send.pushraker = _here      # type: ignore[attr-defined]
         HTTPAdapter.send = send     # type: ignore[method-assign]
-        begin = HTTPConnection.getresponse
+        begin = _own(HTTPConnection.getresponse)
 
         @functools.wraps(begin)
         def getresponse(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -158,6 +132,15 @@ def _wrap() -> None:
                     raise socket.timeout("timed out")
                 return answer
         HTTPConnection.getresponse = getresponse    # type: ignore
+
+
+def _own(method: Any) -> Any:
+    """A library's own method, from under a wrap of Pushraker's."""
+    while hasattr(method, "__wrapped__") and str(getattr(
+            method, "__globals__", {}).get("__name__")).startswith(
+                "pushraker"):
+        method = method.__wrapped__
+    return method
 
 
 def _elsewhere(request: Any, answer: Any) -> bool:

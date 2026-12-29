@@ -178,27 +178,6 @@ def config_dir(app_args: Dict[str, Any], data_path: str) -> str:
     return os.path.join(data_path, "config")
 
 
-def sender(schema: str, name: str) -> Callable[..., Any]:
-    """Apprise's @notify for a sender of Pushraker's own. Apprise takes a
-    schema once and keeps it for as long as the process runs, while a new
-    version of Pushraker can be loaded within it (start.py): what is
-    registered only hands over to the function that came last."""
-    def keep(fn: Callable[..., Any]) -> Callable[..., Any]:
-        import apprise
-        ours: Dict[str, Any] = apprise.__dict__.setdefault(
-            "_pushraker_senders", {})
-        new = schema not in ours
-        ours[schema] = fn
-        if new:
-            from apprise.decorators import notify
-
-            @notify(on=schema, name=name)
-            def hand_over(*args: Any, **kwargs: Any) -> Any:
-                return ours[schema](*args, **kwargs)
-        return fn
-    return keep
-
-
 def _endpoint_takes(server: Any) -> Any:
     """What this Moonraker's register_endpoint can be told. On a printer
     `server` stands in for Moonraker's own, which it keeps as its host, and

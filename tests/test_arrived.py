@@ -6,18 +6,13 @@
 """What of a notification has arrived is never sent again, and what failed
 is tried again or said (arrived.py): an email to several people, a Signal
 message to several people, a long text in pieces, Telegram's text and
-picture. Apprise's own senders and Pushraker's against stand-in servers on
-this computer. The minutes of the retries run in fractions of a second.
+picture. The senders against stand-in servers on this computer. The minutes of the retries run in fractions of a second.
 
   python3 tests/test_arrived.py [test_name ...]
-
-It runs with an older Apprise too (1.2.0, the Creality Hi's): its folder in
-PYTHONPATH.
 """
 
 import asyncio
 import concurrent.futures
-import contextlib
 import json
 import logging
 import os
@@ -36,22 +31,15 @@ import test_send_path as sp  # noqa: E402
 pn, st, tp = sp.pn, sp.st, sp.tp
 check, scaled, Svc, mk, entry_of = \
     sp.check, sp.scaled, sp.Svc, sp.mk, sp.entry_of
-import apprise  # noqa: E402
 
 K = 200.
 POOL = concurrent.futures.ThreadPoolExecutor(8)
 
 
 def real(c, name, channel, url):
-    """The destination `name` sends by a real Apprise service."""
-    ap = apprise.Apprise()
+    """The destination `name` sends by its real sender."""
+    ap = pn.sending.Services()
     assert ap.add(url), url
-    pn.answers.limit(ap)
-    for srv in ap:
-        try:
-            srv.request_rate_per_sec = 0
-        except AttributeError:
-            pass                    # (it works its own out)
     for r, (img, ds) in list(c.rows.items()):
         c.rows[r] = (img, [pn.Destination(
             channel, ap, channel == "email", name, url)
@@ -247,18 +235,18 @@ async def test_mail_busy_keeps_picture():
 async def test_mail_slow_server():
     print("A mail server that confirms late")
     scaled(K)
-    was = pn.arrivedmod.MAIL_TIMEOUT
+    from pushraker import mailsend
+    was = mailsend.CONNECT_TIMEOUT, mailsend.MAIL_TIMEOUT
     m = Mail(slow=1.)
     c = mail(["complete"], m, GOOD)
-    for srv in c.rows["complete"][1][0].ap:
-        srv.socket_connect_timeout = .5
+    mailsend.CONNECT_TIMEOUT = .5
     try:
         sent = await c._send("complete", "U1 complete", "x", plain=True)
     finally:
-        pn.arrivedmod.MAIL_TIMEOUT = was
+        mailsend.CONNECT_TIMEOUT = was[0]
     await parts.pause(.2)
     check("one email, not one more for each attempt", sent is True
-          and len(m.got) == 1 and was >= 60, (sent, len(m.got)))
+          and len(m.got) == 1 and was[1] >= 60, (sent, len(m.got)))
 
 
 async def test_mail_send_test():
@@ -267,7 +255,7 @@ async def test_mail_send_test():
     m = Mail(lambda a: "550 5.1.1 No such user" if a == GONE else None)
     c = mail(["complete"], m, f"{GONE}, {GOOD}")
     d = c.rows["complete"][1][0]
-    mine = pn.AppriseLog.tag(d.ap)
+    mine = pn.SendLog.tag(d.ap)
     ok, _pic, tries, why = await c._test_out(
         d.ap, "email", mine, "Test", "<!doctype html>x", tp.snapshot_file(),
         [])
@@ -348,25 +336,13 @@ async def test_signal():
           (len(got), c.errors))
 
 
-class Untracked:
-    """As with an Apprise that keeps no list of who has it (1.2.0)."""
-
-    def __enter__(self):
-        self.was = pn.arrivedmod._tracker
-        pn.arrivedmod._tracker = lambda: None
-
-    def __exit__(self, *a):
-        pn.arrivedmod._tracker = self.was
-
-
 async def telegram(answer, body, image=True):
     scaled(K)
     base, got = web(answer)
     _, c = mk(["complete"], {"T": Svc([], "telegram")}, image="snapshot")
-    ap = real(c, "T", "telegram", "tgram://123456789:abcdefghijklmnopqrstuvwx"
+    real(c, "T", "telegram", "tgram://123456789:abcdefghijklmnopqrstuvwx"
               "yz_ABCDEFG/42?format=html&image=no&content=after")
-    for srv in ap:
-        srv.notify_url = base + "/bot"
+    pn.pushsend.TELEGRAM = base + "/bot"
     snap = tp.snapshot_file() if image else None
     sent = await c._send("complete", "U1 complete", body, plain=True,
                          snapshot=snap, snapshot_ready=bool(snap))
@@ -376,8 +352,7 @@ async def telegram(answer, body, image=True):
 async def test_telegram_two_messages():
     print("Telegram: the text and the picture as two messages")
     long = "word " * 400            # (longer than a picture's caption)
-    for old in (False, True):
-        name = "an Apprise without a list" if old else "this Apprise"
+    if True:
         for bad in ("sendmessage", "sendphoto"):
             n = [0]
 
@@ -387,21 +362,19 @@ async def test_telegram_two_messages():
                     if n[0] < 3:
                         return 502, {"ok": False}
                 return 200, {"ok": True, "result": {}}
-            with Untracked() if old else contextlib.nullcontext():
-                c, got, sent = await telegram(answer, long)
+            c, got, sent = await telegram(answer, long)
             each = [len([1 for p in took(got) if p.lower().endswith(x)])
                     for x in ("sendmessage", "sendphoto")]
             e = entry_of(c, "U1 complete")["sends"][0]
-            check(f"{name}, {bad} failed twice: each arrives once",
+            check(f"{bad} failed twice: each arrives once",
                   sent is True and each == [1, 1] and e["ok"]
                   and e["picture"], (sent, each, e["log"]))
         # A picture that is refused for good
         def refuse(path, body):
             return (413, {"ok": False}) if path.lower().endswith(
                 "sendphoto") else (200, {"ok": True, "result": {}})
-        with Untracked() if old else contextlib.nullcontext():
-            c, got, sent = await telegram(refuse, long)
-        check(f"{name}, the picture refused: the text once, at once",
+        c, got, sent = await telegram(refuse, long)
+        check(f"the picture refused: the text once, at once",
               sent is True and len(took(got)) == 1 and len(got) <= 3,
               (sent, [(x[0][-12:], x[1]) for x in got]))
 
@@ -444,7 +417,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    # (not logging.disable: why a send failed is read from Apprise's log)
+    # (not logging.disable: why a send failed is read from the senders' log)
     logging.getLogger().addHandler(logging.NullHandler())
     logging.getLogger().setLevel(100)
     asyncio.run(main())

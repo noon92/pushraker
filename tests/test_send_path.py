@@ -72,7 +72,7 @@ def scaled(k):
 
 class Svc(tp.FakeService):
     """A destination that answers as rule(title, body, attach) says: ""
-    takes it, anything else is what Apprise would log for the failure."""
+    takes it, anything else is what its sender would log for the failure."""
 
     def __init__(self, log, channel, rule=None, delay=0.):
         super().__init__(log, channel, delay=delay)
@@ -247,7 +247,7 @@ async def test_refused_text():
         def rule(*a):
             state["n"] += 1
             return "" if state["n"] > 2 else \
-                "Socket Exception: (450, b'mailbox busy')"  # (Apprise's words)
+                "Socket Exception: (450, b'mailbox busy')"  # (as mailsend.py)
         server, c = mk(["paused"], {"D": Svc(log, channel, rule)})
         sent = await c._send("paused", "Paused", "x")
         check(f"{channel}: a 4xx is tried again", sent is True
@@ -890,18 +890,20 @@ async def test_spool_picture_no_temp():
 
 async def test_answer_limit_at_priority():
     print("A notification with its own priority or topic: answers limited")
-    import apprise
     server, c = mk(["paused"], {"Phone": Svc([], "ntfy")})
-    ap = apprise.Apprise()
+    ap = pn.sending.Services()
     ap.add("json://127.0.0.1:9/x")
     c.rows["paused"] = ("none", [pn.Destination("ntfy", ap, False, "Phone",
                                                 "json://127.0.0.1:9/x")])
     c.priority_urls = {"paused": "json://127.0.0.1:9/x",
                        "paused@max": "json://127.0.0.1:9/y"}
     moved = c._at_priority("paused", c.rows["paused"][1], "max")
-    sends = [getattr(s.send, "__wrapped__", None) for s in moved[0].ap]
+    seen = []
+    for s in moved[0].ap:
+        s._send = lambda *a: seen.append(pn.answers._here.on) or True
+    await moved[0].ap.async_notify(title="t", body="b")
     check("the address at a template's priority reads only the start of "
-          "an answer", moved[0].ap is not ap and all(sends), sends)
+          "an answer", moved[0].ap is not ap and seen == [True], seen)
 
 
 def trickle_server(trickle):
@@ -936,7 +938,6 @@ def trickle_server(trickle):
 
 async def test_trickling_answer():
     print("A server that trickles its answer")
-    import apprise
     from pushraker import answers
     real = answers.WITHIN if hasattr(answers, "WITHIN") else None
     answers.WITHIN = .5
@@ -945,9 +946,8 @@ async def test_trickling_answer():
     try:
         aps = []
         for s in servers:
-            ap = apprise.Apprise()
+            ap = pn.sending.Services()
             ap.add(f"json://127.0.0.1:{s.getsockname()[1]}/x")
-            answers.limit(ap)
             aps.append(ap)
         before = threading.active_count()
         for _ in range(14):
@@ -1358,7 +1358,8 @@ async def test_saved_while_retried():
         tried, down = [], [True]
 
         async def notify(ap, **kw):
-            tried.append((ap[0].topics, ap[0].priority,
+            tried.append(([ap[0].meta["fullpath"].strip("/")],
+                          ap[0].meta["qsd"]["priority"],
                           key in str(vars(ap[0]))))
             return not down[0]
         c._notify = notify
@@ -1745,13 +1746,12 @@ async def test_burst():
 
 async def test_pushraker_error_sent():
     print("A Pushraker error after one destination failed")
-    import apprise
     scaled(100.)
     server, c = mk([pn.ERROR_ROW], {})
 
     def dest(name, topic):
         url = f"ntfy://ntfy.example.org/{topic * 22}?priority=high"
-        ap = apprise.Apprise()
+        ap = pn.sending.Services()
         ap.add(url)
         return pn.Destination("ntfy", ap, False, name, url)
     phone, tablet = dest("Phone", "a"), dest("Tablet", "b")

@@ -16,10 +16,10 @@ for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY",
           "all_proxy", "ALL_PROXY"):
     os.environ.pop(k, None)
 
-import apprise                                              # noqa: E402
 import requests                                             # noqa: E402
 
-from pushraker import (addresses, applite, mqtt, services,           # noqa: E402
+from pushraker import (addresses, mailsend, mqtt, sending,  # noqa: E402
+                       pushsend, services,
                        servicesend, webhook, webhooksend)
 from pushraker import discord as discordmod                 # noqa: E402
 from pushraker import ntfy, settings as st                  # noqa: E402,F401
@@ -106,8 +106,8 @@ def stand_in(answer=None):
     """Every request that would leave: (method, address, its arguments)."""
     asked = []
 
-    def request(method, where, **kw):
-        asked.append((method, where, kw))
+    def request(method, url, **kw):
+        asked.append((method, url, kw))
         r = requests.Response()
         r.status_code, r._content = answer or (200, b"{}")
         return r
@@ -121,7 +121,7 @@ def sent(url, answer=None):
     requests.post = lambda where, *a, **kw: request(
         "POST", where, **dict(kw, data=a[0] if a else kw.get("data")))
     try:
-        ap = apprise.Apprise()
+        ap = sending.Services()
         ok = ap.add(url) and ap.notify(title="T", body="b")
     finally:
         requests.request, requests.post = was
@@ -141,11 +141,9 @@ def test_other_server():
             # (stored by an earlier version, or typed into the file)
             v = dict(st.view(s, d), server=server, auth=auth,
                      secret="tk_" + "a" * 29)
-            for own in (True, False):
-                asked, _ = sent(st.row_url(v, "complete", "high",
-                                           st.Env(ntfy_token=own)))
-                check("...and never sent to ntfy.sh", not [
-                    a for a in asked if "ntfy.sh" in a[1]], asked)
+            asked, _ = sent(st.row_url(v, "complete", "high", st.Env()))
+            check("...and never sent to ntfy.sh", not [
+                a for a in asked if "ntfy.sh" in a[1]], asked)
     s, d = saved("ntfy", "workshop_printer_1",
                  server="http://192.168.1.30:8080", auth="none")
     asked, ok = sent(st.row_url(st.view(s, d), "complete", "high", st.Env()))
@@ -160,7 +158,7 @@ def test_other_server():
               and asked[0][1].startswith(d["server"]), (d, asked))
         s, d = saved("gotify", gotify_server=server, secret="A" * 15)
         if "[" in server:
-            # (an older Apprise would send it to http://[fd00::]:8080)
+            # (up to 0.5.0b4 it could be sent to http://[fd00::]:8080)
             check("...Gotify: not taken", "gotify_server" in problems(d))
             continue
         asked, ok = sent(st.row_url(st.view(s, d), "complete", "high",
@@ -285,7 +283,7 @@ def test_webhook():
             del GOT[:]
             s, d = saved("webhook", webhook_url=f"http://{at}{path}")
             s["name"] = name
-            ap = apprise.Apprise()
+            ap = sending.Services()
             ok = ap.add(st.webhook_url(st.view(s, d), "complete", st.Env())
                         ) and ap.notify(title="T", body="b")
             right = ok and len(GOT) == 1 and GOT[0][0] == path and \
@@ -297,7 +295,7 @@ def test_webhook():
                         ("%D0%BA:p%40%2F", "к:p@/")):
         del GOT[:]
         s, d = saved("webhook", webhook_url=f"http://{login}@{at}/x")
-        ap = apprise.Apprise()
+        ap = sending.Services()
         ap.add(st.webhook_url(st.view(s, d), "complete", st.Env()))
         ap.notify(title="T", body="b")
         check(f"a login, {login}", GOT and GOT[0][1] == "Basic "
@@ -331,11 +329,11 @@ def test_email():
     v = st.view(s, d)
     check("recipients as they are usually written", not d.get("problem")
           and st.recipients(v) == ["a@x.example", "j@x.example"], problems(d))
-    ap = apprise.Apprise()
+    ap = sending.Services()
     ap.add(st.email_url(v))
-    check("...all of them for Apprise too", [t[1] for t in ap[0].targets]
-          == st.recipients(v), ap[0].targets if len(ap) else None)
-    # (Apprise takes o'brien@ for brien@, with a name before it)
+    to = mailsend.account(ap[0].meta).to if len(ap) else None
+    check("...all of them are sent to", to == st.recipients(v), to)
+    # (up to 0.5.0b4 an email for o'brien@ went to brien@)
     for odd in ("jürgen@x.example", "o'brien@x.example"):
         s, d = saved("email", f"a@x.example, {odd}", **base)
         check(f"{odd} can't be sent to: refused, and named",
@@ -380,7 +378,7 @@ def test_email():
     for host in ("my_mail", "[fd00::1]", "fd00::1"):
         _, d = saved("email", "a@x.example", **dict(
             base, email_host=host, email_username="me@b.example"))
-        check(f"a server Apprise can't read, {host}: refused",
+        check(f"a server that isn't taken, {host}: refused",
               "email_host" in problems(d), problems(d))
     for field, value in (("email_from", "jürgen@x.example"),
                          ("email_username", "имя"),
@@ -433,7 +431,7 @@ def test_kept_secret():
 
 
 def test_astray():
-    print("The last word: an address Apprise reads as another server's")
+    print("The last word: an address goes to the server it names, or nowhere")
     for url, bad in (
             ("ntfy://192.168.1.300/t", True), ("ntfy://ntfy-/t", True),
             ("ntfy://192.168.1.30:8080/t", False), ("ntfys://ntfy.sh/t", False),
@@ -441,26 +439,23 @@ def test_astray():
              "&to=a@x.example", True),
             ("mailtos://me:pw@smtp.example.com:587?from=me@b.example"
              "&to=a@x.example", False),
-            # (a mail provider's domain in place of its server, and an "Other"
-            # destination's own address: what Apprise makes of them is right)
+            # (a mail provider's domain in place of its server)
             *((f"mailtos://me:pw@{x}:587?from=me@{x}&to=a@x.example", False)
               for x in ("gmx.de", "gmx.net", "hotmail.com", "live.com",
                         "yahoo.ca", "yandex.com", "fastmail.fm", "gmail.com",
                         "outlook.com", "foxmail.com", "sendgrid.com")),
             ("json://127.0.0.1:80/x", False), ("gotify://a.example/" + "A" * 15,
                                                False)):
-        ap = apprise.Apprise()
+        ap = sending.Services()
         added = ap.add(url)
-        went = [getattr(x, "smtp_host", None) or getattr(x, "host", None)
-                for x in ap]
-        # (which Apprise reads one wrong differs: never both sent and wrong)
+        went = [x.host for x in ap]
+        want = urllib.parse.urlsplit("x" + url[url.index(":"):]).hostname
         if bad:
-            want = urllib.parse.urlsplit("x" + url[url.index(":"):]).hostname
             check(f"{url[:34]}: not sent elsewhere", not added
-                  or applite.astray(url, ap) or went == [want], went)
+                  or went == [want], went)
         else:
-            check(f"{url[:34]}: sent", added and not applite.astray(url, ap),
-                  went)
+            check(f"{url[:34]}: sent", added and went == [
+                mailsend.provider(want) or want], went)
 
 
 

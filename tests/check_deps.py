@@ -3,9 +3,9 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Whether pushraker works with the Apprise, Pillow and Jinja2 of the
-Python it runs with: every service's request is built by Apprise as for a
-real send, but requests and smtplib are replaced by recorders, so nothing
+"""Whether pushraker works with the requests, Pillow and Jinja2 of the
+Python it runs with: every service's request is built as for a real send,
+but requests and smtplib are replaced by recorders, so nothing
 leaves the machine. Run it with the Python Moonraker runs with, e.g. on a
 printer with old packages:
 
@@ -27,7 +27,6 @@ else:
     sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                  "..", "src"))
 
-import apprise  # noqa: E402
 import jinja2  # noqa: E402
 import PIL  # noqa: E402
 import requests  # noqa: E402
@@ -44,7 +43,7 @@ def check(name, ok, detail=""):
         failures += 1
 
 
-print(f"python {sys.version.split()[0]}, apprise {apprise.__version__}, "
+print(f"python {sys.version.split()[0]}, "
       f"Pillow {PIL.__version__}, Jinja2 {jinja2.__version__}, "
       f"requests {requests.__version__}")
 
@@ -112,6 +111,8 @@ requests.Session.request = lambda self, method, url, *a, **kw: \
 
 
 class FakeSMTP:
+    sock = None
+
     def __init__(self, host="", port=0, *a, **kw):
         self.host, self.port = host, port
 
@@ -151,8 +152,10 @@ smtplib.SMTP_SSL = FakeSMTP
 # ---- pushraker -----------------------------------------------------------
 
 from pushraker import settings as cfg  # noqa: E402
-from pushraker import discord as _discord  # noqa: E402,F401  (registers it)
-from pushraker import email_html, engine, images  # noqa: E402
+# (each registers what it sends to)
+from pushraker import (discord, ntfy, pushsend, servicesend,  # noqa: E402,F401
+                       webhooksend)
+from pushraker import email_html, engine, images, sending  # noqa: E402
 
 work = tempfile.mkdtemp(prefix="pushraker_deps_")
 jpg = images.problem("No camera picture", "check_deps.py test",
@@ -187,11 +190,7 @@ except Exception as e:
     check("the Jinja engine loads", False, repr(e))
 
 s = cfg.defaults("Hi")
-# As the component builds it: with an Apprise whose ntfy can't take a
-# token, pushraker's own ntfy sender
-from pushraker import ntfy as _ntfy  # noqa: E402
-env = cfg.Env(ntfy_token=_ntfy.apprise_has_token())
-print(f"Apprise's own ntfy takes a token: {env.ntfy_token}")
+env = cfg.Env()
 TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123"
 services = {
     "ntfy": dict(provider="ntfy", server="https://ntfy.sh", topic="hi_test_x9",
@@ -214,16 +213,13 @@ services = {
 }
 
 
-async def send(url, attach=True, body="Body *text*", fmt=None):
-    ap = apprise.Apprise()
+async def send(url, attach=True, body="Body *text*"):
+    ap = sending.Services()
     if not ap.add(url):
-        return None, "Apprise rejected the URL"
+        return None, "the address wasn't taken"
     n = len(SENT)
-    kw = {}
-    if fmt:
-        kw["body_format"] = fmt
     ok = await ap.async_notify(title="Benchy complete", body=body,
-                               attach=jpg if attach else None, **kw)
+                               attach=jpg if attach else None)
     return ok, SENT[n:]
 
 
@@ -284,7 +280,7 @@ async def main():
         except Exception as e:
             check(f"email ({sec}): URL", False, repr(e))
             continue
-        ok, sent = await send(url, body=html, fmt="html")
+        ok, sent = await send(url, body=html)
         check(f"email ({sec}): message built", ok and bool(sent),
               sent if isinstance(sent, str) else f"ok={ok}")
         if ok and sent:

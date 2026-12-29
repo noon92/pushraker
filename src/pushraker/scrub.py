@@ -2452,7 +2452,7 @@ def _matrix_servers(settings: Dict[str, Any]) -> List[str]:
                                urllib.parse.unquote(str(x or ""))):
             out.add(room)
     for d in settings.get("destinations") or []:
-        # ("Other": an Apprise address of Matrix's)
+        # (0.5.0b3's "Other": any address of Apprise's, here Matrix's)
         other = re.match(r"(?i)matrixs?://(.+)", str(d.get("secret") or ""),
                          re.S)
         if d.get("type") != "matrix" and not other:
@@ -2528,7 +2528,7 @@ def settings_literals(settings: object) -> List[str]:
             add(d.get("email_host"))
         for key in ("secret", "email_password", "webhook_url"):
             add(d.get(key), 6)
-            # ("Other": an Apprise address, whole in the secret)
+            # (0.5.0b3's "Other": an address of Apprise's, whole in it)
             pieces(address_pieces(str(d.get(key) or "")))
             whole = str(d.get(key) or "").strip()
             if len(whole) >= 6 and re.search(r"[,\s]", whole):

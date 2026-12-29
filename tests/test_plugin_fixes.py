@@ -597,7 +597,6 @@ class Answer:
 
 async def test_refusals():
     print("What each service answers when it refuses")
-    import apprise
     import requests
     _log, _server, c = world()
     calls, answer = [], [None]
@@ -638,7 +637,7 @@ async def test_refusals():
                  "429 Too Many Requests"),
                 ("telegram", tgram, 401, {"ok": False}, None, 1,
                  "401 Unauthorized")):
-            ap = apprise.Apprise()
+            ap = pn.sending.Services()
             assert ap.add(url), url
             for service in ap:
                 service.request_rate_per_sec = 0
@@ -705,7 +704,6 @@ class Server(threading.Thread):
 
 async def test_huge_answers():
     print("A destination that answers with 50 MB: only its start is read")
-    import apprise
     import requests
     big = Server(50 << 20)
     kept = []
@@ -719,8 +717,8 @@ async def test_huge_answers():
     tp.reset_world()
     at = f"127.0.0.1:{big.port}"
     urls = {"webhook": f"json://{at}/hook",
-            "ntfy (Apprise's)": f"ntfy://{at}/topic",
-            "ntfy (Pushraker's)": f"pntfy://{at}/topic?secure=no&token=x",
+            "ntfy": f"ntfy://{at}/topic",
+            "ntfy, with a token": f"pntfy://{at}/topic?secure=no&token=x",
             "Gotify": f"gotify://{at}/tokentokentoken"}
     c = pn.PushNotifications(tp.Config(tp.Server(), dict(
         name="U1", settings="options",
@@ -735,27 +733,24 @@ async def test_huge_answers():
             check(f"{name}: 64 kB kept, the rest never fetched",
                   kept == [65536] and big.sent < 20 << 20,
                   (kept, big.sent))
-        # Moonraker's own [notifier]: the same Apprise, in the same process
+        # Moonraker's own [notifier]: the same requests, in the same process
         few = Server(1 << 20)
-        ap = apprise.Apprise()
-        ap.add(f"json://127.0.0.1:{few.port}/hook")
         kept.clear()
-        ok = await ap.async_notify(title="t", body="b")
-        check("someone else's Apprise gets its answers whole",
-              ok and kept == [1 << 20], (ok, kept))
+        await asyncio.get_running_loop().run_in_executor(
+            None, lambda: requests.post(f"http://127.0.0.1:{few.port}/hook"))
+        check("whoever else sends with requests gets its answers whole",
+              kept == [1 << 20], kept)
         # A short answer is as it was
         small = Server(20)
         kept.clear()
-        ap = apprise.Apprise()
+        ap = pn.sending.Services()
         ap.add(f"json://127.0.0.1:{small.port}/hook")
-        pn.answers.limit(ap)
         ok = await ap.async_notify(title="t", body="b")
         check("a short answer: whole, and sent", ok and kept == [20],
               (ok, kept))
         no = Server(50 << 20, 500)
-        ap = apprise.Apprise()
+        ap = pn.sending.Services()
         ap.add(f"json://127.0.0.1:{no.port}/hook")
-        pn.answers.limit(ap)
         ok = await ap.async_notify(title="t", body="b")
         check("a refusal with a huge page: not sent", not ok, ok)
     done(c)
