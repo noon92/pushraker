@@ -91,3 +91,24 @@ def free_port():
             return port
         except OSError:
             pass
+
+
+def stay_here():
+    """Nothing a test starts reaches another computer: any name or address
+    but this one's isn't found. (A stand-in's settings name servers, and a
+    Pushraker error is really sent to them)"""
+    for k in ("http_proxy", "https_proxy", "all_proxy"):
+        os.environ.pop(k, None)
+        os.environ.pop(k.upper(), None)
+    if getattr(socket.getaddrinfo, "stays_here", False):
+        return
+    look_up = socket.getaddrinfo
+
+    def only_here(host, *a, **kw):
+        name = host.decode() if isinstance(host, bytes) else str(host or "")
+        if name in ("", "localhost", "::1", "0.0.0.0", "::") \
+                or name.startswith("127."):
+            return look_up(host, *a, **kw)
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+    only_here.stays_here = True
+    socket.getaddrinfo = only_here

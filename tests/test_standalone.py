@@ -31,6 +31,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 import parts  # noqa: E402
 
+parts.stay_here()
+
 _passes = 0
 _failures = 0
 

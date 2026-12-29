@@ -50,6 +50,10 @@ os.environ["PUSHRAKER_PARITY"] = "1"
 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
 
 
+# (nor to anywhere else but this computer)
+parts.stay_here()
+
+
 def _no_to(rows):
     """Rows without their destinations (the page's view fills them in)."""
     return {k: {f: x for f, x in v.items() if f != "to"}
