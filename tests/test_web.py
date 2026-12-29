@@ -341,8 +341,8 @@ def test_redirects():
           and b"SECRET" not in seen[-1][0] and seen[-1][1] == b"b"
           and b"Content-Type: text/x" in seen[-1][0], seen[-1])
     web.post(to(f"http://127.0.0.1:{end}/x"), data=b"b", headers=keys)
-    check("the same name, another port: no login",
-          b"Bearer" not in seen[-1][0], seen[-1])
+    check("the same name, another port: no login and no key",
+          b"SECRET" not in seen[-1][0], seen[-1])
     at = web._at
     for a, b, stays in (
             ("http://a/x", "https://a/y", True),
@@ -471,7 +471,7 @@ def test_hostile():
         text[0] = bytes(x)
         try:
             r = web.post(f"http://127.0.0.1:{port}/", timeout=(2, 2))
-            answers.what(r), r.text
+            answers.refused(r, lambda x: x.get("ok")), r.text
         except web.RequestException:
             pass
         except Exception as e:

@@ -88,10 +88,8 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     except web.RequestException as e:
         log.warning("ntfy: %s", sending.why(e))
         return False
-    if r.status_code == 200:
-        # (the message as JSON, its id in it; from the very first versions,
-        # 1.0 to 1.2, an empty answer)
-        no = answers.refused(r, "empty", has="id")
+    if 200 <= r.status_code < 300:
+        no = answers.refused(r, lambda x: x.get("error"))
         if no:
             log.warning("ntfy: %s", services.cause(no))
         return not no

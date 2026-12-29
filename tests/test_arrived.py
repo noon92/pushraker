@@ -959,10 +959,40 @@ async def test_not_the_service():
         e = entry_of(c, "U1 complete")["sends"][0]
         check("...and says so in History", sent is False and len(asked) > 3
               and e["cause"] == page, (len(asked), e))
-    with answering(says(b"hello", b"text/plain")) as (at, _, _):
-        for kind, url in at.items():
-            got = await ask_one(url)
-            check(f"{kind}: nor is anything else", got[0] is False, got)
+    print("...or something nobody knows: the message is there, once")
+    for body, type_ in ((b"{}", b"application/json"), (b"ok", b"text/plain"),
+                        (b"ok", b"text/html"), (b"", b"text/html"),
+                        (b"", b"text/plain"), (b"[]", b"application/json"),
+                        (b"null", b"application/json"),
+                        (b'{"healthy":true}', b"application/json"),
+                        (b'{"status":"up"}', b"application/json"),
+                        (b'<?xml version="1.0"?><r/>', b"text/xml"),
+                        (b"\xff\xfe\x00\x01", b"application/octet-stream")):
+        for kind in OWN:
+            def first(line, b=body, t=type_):
+                # (without the chat's id Discord can't be sent anything)
+                return says(b'{"id":"9"}')(line) if b"/@me/" in line \
+                    else says(b, t)(line)
+            pn.discord._dm_channels.clear()
+            with answering(first) as (at, asked, _):
+                scaled(K)
+                _, c = mk(["complete"], {"T": Svc([], "telegram")})
+                real(c, "T", kind, at[kind])
+                sent = await c._send("complete", "U1 complete", "x",
+                                     plain=True)
+                n = len([x for x in asked if b"/@me/" not in x])
+                check(f"{kind}, {body!r} as {type_.decode()}", sent is True
+                      and n == 1, (sent, asked))
+    pn.discord._dm_channels.clear()
+    for name, body, type_ in (
+            ("begins with a comment", b"<!-- x -->\n<html>", b"text/plain"),
+            ("of another kind", PAGE, b"application/json"),
+            ("in capitals", b"\r\n<HTML><HEAD>", b""),
+            ("only says so", b"Sign in<br>", b"text/html"),
+            ("in UTF-16", PAGE.decode().encode("utf-16"), b"text/html")):
+        with answering(says(body, type_)) as (at, _, _):
+            got = await ask_one(at["ntfy"])
+            check(f"a web page that {name}", got == (False, page), got)
     for kind, own in OWN.items():
         with answering(says(own)) as (at, _, _):
             got = await ask_one(at[kind])
@@ -970,8 +1000,14 @@ async def test_not_the_service():
     for kind, own, ok in (
             ("telegram", b'{"ok":false}', False),
             ("pushover", b'{"status":0}', False),
-            ("gotify", b'{"status":"up"}', False),
-            ("ntfy", b'{"healthy":true}', False),
+            ("pushover", b'{"status":1,"errors":["x"]}', False),
+            ("gotify", b'{"error":"Unauthorized","errorCode":401}', False),
+            ("ntfy", b'{"code":40301,"http":403,"error":"forbidden"}', False),
+            ("discord", b'{"code":10015,"message":"Unknown Webhook"}', False),
+            ("discord_dm", b'{"code":50007,"message":"Cannot"}', False),
+            ("slack", b'{"ok":false,"error":"invalid_auth"}', False),
+            ("signal", b'{"error":"no such account"}', False),
+            ("bark", b'{"code":400,"message":"failed to get device"}', False),
             # (ntfy 1.0 to 1.2)
             ("ntfy", b"", True),
             # (one whose message was very long)

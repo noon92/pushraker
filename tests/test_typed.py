@@ -307,7 +307,7 @@ def test_webhook():
         s, d = saved("webhook", webhook_url=u)
         asked, _ = sent(st.webhook_url(st.view(s, d), "complete", st.Env()))
         kw = asked[0][2]
-        fields[u] = (sorted(json.loads(kw["data"])),
+        fields[u] = (sorted(kw["json"]),
                      kw["headers"]["Content-Type"])
     check("both senders give the same fields", len(
         set(map(str, fields.values()))) == 1, fields)

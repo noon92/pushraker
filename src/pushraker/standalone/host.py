@@ -1366,6 +1366,7 @@ class Host:
 
     async def _startup(self, _app: web.Application) -> None:
         self.session = webclient.ClientSession()
+        within.on_again()       # (one stopped in this process before)
         earlier.ready()
         sending.threads(SENDING_THREADS)
         # (its own computer, as the printers' pages and a phone reach it)

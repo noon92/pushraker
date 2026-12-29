@@ -127,6 +127,20 @@ def _error(r: web.Response) -> Tuple[int, str]:
         return 0, ""
 
 
+def _failed(got: Dict[str, Any]) -> bool:
+    """Discord's error object (a message has an id)."""
+    return "id" not in got and bool(
+        isinstance(got.get("code"), int) and got["code"] or got.get("errors"))
+
+
+def _id(r: web.Response) -> str:
+    try:
+        got = r.json()
+    except ValueError:
+        return ""
+    return str(got.get("id") or "") if isinstance(got, dict) else ""
+
+
 def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],
           attach: Any) -> web.Response:
     """Post a message, with the first attachment shown inside the embed
@@ -336,9 +350,8 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
     except web.RequestException as e:
         log.warning("Discord: could not connect (%s)", _why(e))
         return False
-    if r.status_code in (200, 204):
-        # (204: it has no answer to give)
-        no = "" if r.status_code == 204 else answers.refused(r, has="id")
+    if 200 <= r.status_code < 300:
+        no = answers.refused(r, _failed)
         if no:
             log.warning("Discord: %s", services.cause(no))
         return not no
@@ -412,7 +425,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
             r = web.post(f"{API}/users/@me/channels", timeout=TIMEOUT,
                               headers=dict(auth, **{"User-Agent": USER_AGENT}),
                               json={"recipient_id": user_id})
-            if r.status_code != 200:
+            if not 200 <= r.status_code < 300:
                 code, msg = _error(r)
                 if r.status_code == 401:
                     log.warning("Discord: the bot token is wrong or was "
@@ -422,11 +435,12 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
                     log.warning("Discord: could not open the DM: error=%d, %s",
                                 r.status_code, msg or "error")
                 return False
-            no = answers.refused(r, has="id")
-            if no:
-                log.warning("Discord: %s", services.cause(no))
+            # (nothing was sent yet, and without it nothing can be)
+            channel = _id(r)
+            if not channel:
+                log.warning("Discord: %s", services.cause(
+                    answers.refused(r, _failed) or "odd"))
                 return False
-            channel = str(r.json()["id"])
             _dm_channels[(token, user_id)] = channel
         r = _post(f"{API}/channels/{channel}/messages", auth,
                   _payload(body, title, notify_type, meta["qsd"]),
@@ -434,8 +448,8 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
     except (web.RequestException, KeyError, ValueError) as e:
         log.warning("Discord: could not send (%s)", _why(e))
         return False
-    if r.status_code == 200:
-        no = answers.refused(r, has="id")
+    if 200 <= r.status_code < 300:
+        no = answers.refused(r, _failed)
         if no:
             log.warning("Discord: %s", services.cause(no))
         return not no

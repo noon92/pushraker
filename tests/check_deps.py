@@ -62,7 +62,7 @@ class FakeResponse:
     def __init__(self, url):
         self.url = url
         # Telegram wants ok/result; Discord a message or channel id
-        self.content = json.dumps({"ok": True, "result": {"message_id": 1}, "status": 1,
+        self.content = json.dumps({"ok": True, "result": {"message_id": 1},
                                    "id": "1"}).encode()
         self.text = self.content.decode()
 

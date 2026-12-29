@@ -23,7 +23,7 @@ import threading
 import time
 import zlib
 from contextlib import contextmanager
-from typing import Any, Iterator, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, Sequence, Tuple
 from urllib.parse import urljoin
 
 from . import within
@@ -49,42 +49,36 @@ _here = threading.local()
 # The longest that one answer holds up its destination's later messages: a
 # server (or what stands before it) can say an hour
 WAIT_MOST = 120.
-# An answer that begins like this is a web page: that of a hotspot that wants
-# a login, or of whatever else is at a wrong address
-_PAGE = re.compile(rb"(\xef\xbb\xbf)?\s*<")
+# A web page: that of a hotspot that wants a login, or of whatever else is at
+# a wrong address
+_PAGE = re.compile(rb"<(?:!doctype\s+html|/?(?:html|head|body|title|meta|"
+                   rb"script|style|h1|center)\b)", re.I)
+_TAG = re.compile(rb"<[!/a-z]", re.I)
 
 
-def what(answer: Any) -> str:
-    """What a good answer (2xx) has in it: "json" (an object), "page",
-    "empty", "part" (it stopped partway: most likely the message is there, and
-    sending it again would show it twice) or "other"."""
-    text = answer.content or b""
-    kind = str(answer.headers.get("Content-Type") or "").lower()
-    if _PAGE.match(text) or "text/html" in kind and not \
-            text.lstrip().startswith(b"{"):
+def is_page(answer: Any) -> bool:
+    # (without the zeros of UTF-16)
+    text = (answer.content or b"").replace(b"\0", b"").lstrip(
+        b"\xef\xbb\xbf\xff\xfe \t\r\n")
+    if "text/html" in str(answer.headers.get("Content-Type") or "").lower():
+        return text[:1] not in (b"{", b"[") and bool(_TAG.search(text))
+    return text[:1] == b"<" and bool(_PAGE.search(text))
+
+
+def refused(answer: Any, failed: Callable[[Dict[str, Any]], Any]) -> str:
+    """Why a good answer (2xx) means that the message isn't there (a reason
+    of services.CAUSES); "": it is. Only a web page does, and a service that
+    says itself that it failed (failed: whether its JSON does). Whatever else
+    comes, an answer that is empty or that nobody knows, the message is there:
+    a proxy or a compatible server can have one of its own, and it would be
+    sent again and again."""
+    if is_page(answer):
         return "page"
     try:
-        if isinstance(answer.json(), dict):
-            return "json"
+        got = answer.json()
     except ValueError:
-        # (LIMIT: a message that was very long comes back in its answer)
-        if getattr(answer, "pushraker_part", False) or len(text) >= LIMIT:
-            return "part"
-    return "other" if text.strip() not in (b"", b"null") else "empty"
-
-
-def refused(answer: Any, *good: str, has: str = "",
-            says: Any = None) -> str:
-    """Why a good answer (2xx) isn't the service's own (a reason of
-    services.CAUSES); "": it is. good: what else than its JSON may come. has:
-    what is in that; says: its value."""
-    kind = what(answer)
-    if kind == "json" and has:
-        got = answer.json().get(has)
-        kind = "json" if (got == says if says is not None else got
-                          not in (None, "")) else "other"
-    return "" if kind in ("json", "part") + good else \
-        "page" if kind == "page" else "odd"
+        return ""
+    return "odd" if isinstance(got, dict) and failed(got) else ""
 
 
 def say_wait(code: int, said: Any) -> None:

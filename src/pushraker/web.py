@@ -95,7 +95,7 @@ class Response:
                  content: bytes = b"", url: str = "") -> None:
         self.status_code, self.content, self.url = status, content, url
         self.headers: Any = {} if headers is None else headers
-        self.pushraker_part = False     # (it stopped partway: answers.what)
+        self.pushraker_part = False     # (it stopped partway)
 
     @property
     def text(self) -> str:
@@ -229,7 +229,8 @@ def _body(data: Any, json: Any, files: Any) -> Optional[_Body]:
     elif hasattr(data, "read"):
         parts, kind_ = [_file(data)], ""
     elif data:
-        parts = [data.encode("utf-8", "replace") if isinstance(data, str) else data]
+        parts = [data.encode("utf-8", "replace")
+                 if isinstance(data, str) else data]
         kind_ = ""
     else:
         return None
@@ -579,8 +580,7 @@ def request(method: str, url: str, params: Any = None, data: Any = None,
                     method = "GET"
             if not _login_stays(at, new):
                 _drop(said, "Authorization")
-            if (at.host, at.port) != (new.host, new.port) \
-                    and at.host != new.host:
+            if not within.same_server(at.url, new.url):
                 _drop(said, *(k for k in said if k.lower() not in HARMLESS))
             at = new
     raise RequestException("sent on too many times")

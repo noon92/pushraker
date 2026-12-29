@@ -399,8 +399,15 @@ def t_failures():
               ok is False and why == en["page"]
               and not services.is_final(why), why)
         ok, why = with_odd(("POST", where), (200, b"hello"), kind)
-        check("...one that is no web page", ok is False and why == en["odd"],
-              why)
+        # (Matrix hasn't been sent anything yet: the room isn't known)
+        check("...an answer nobody knows: it was taken", (
+            ok is False and why == en["odd"]) if kind == "matrix" else ok
+            is True, (ok, why))
+    for odd in ({}, b"ok", b""):
+        ok, why = with_odd(("PUT", "/_matrix"), (200, odd), "matrix")
+        check(f"matrix, {odd!r} for the message: taken, once", ok is True
+              and len([g for g in GOT if g["method"] == "PUT"]) == 1,
+              (ok, why, GOT))
     ok, why = go("matrix", service_server="http://127.0.0.1:9")
     check("nothing at the address: in words Pushraker already has",
           ok is False and pn.CAUSE_KEYS.get(why), why)

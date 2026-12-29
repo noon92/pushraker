@@ -413,7 +413,7 @@ def test_destination_that_trickles():
             # (it has said 200: the message is there)
             check("...as one that has it, the answer in part",
                   getattr(got, "status_code", 0) == 200
-                  and answers.what(got) == "part", repr(got))
+                  and got.pushraker_part, repr(got))
         with server(lambda h: b"fine") as url, answers.limited():
             check("one that answers: as ever",
                   web.post(url, data=b"x", timeout=4).text == "fine")
