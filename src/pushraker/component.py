@@ -1999,7 +1999,7 @@ class SendLog(logging.Handler):
 
     @staticmethod
     def give_back() -> None:
-        """The versions up to 0.5.0b4 sent with Apprise, and kept what it
+        """The versions up to 0.5.0b3 sent with Apprise, and kept what it
         logs from Moonraker's log but for what they passed on. After an
         update within the same process (start.py, which takes their handler
         off) Moonraker's own [notifier] has its lines there again. (Apprise

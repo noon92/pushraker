@@ -15,6 +15,7 @@ recorded Dec 2026, serial number replaced) and the job's real
 """
 
 import asyncio
+import importlib
 import inspect
 import datetime
 import json
@@ -659,7 +660,6 @@ async def test_host(bp, tmp):
         data_, why = await asyncio.get_event_loop().run_in_executor(
             None, comp.printer.snapshot, "camera", {})
         check("the camera picture through the harness", data_ == jpg, why)
-        import importlib
         diag = importlib.import_module(
             exmod.REGISTRY.module("bambu").__name__ + ".diagnostics")
         diag.RECORD = 1.

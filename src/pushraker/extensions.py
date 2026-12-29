@@ -953,7 +953,6 @@ class Registry:
                lines: List[str]) -> Tuple[str, bytes]:
         """The manifest's build for this computer, downloaded from its
         release and checked: ("bin/<program>", its bytes)."""
-        import gzip
         key = build_key()
         b = (entry.get("builds") or {}).get(key)
         name = str(entry.get("name") or ext_id)

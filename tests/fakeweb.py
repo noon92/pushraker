@@ -27,6 +27,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "src"))
+from tornado import netutil  # noqa: E402
 from pushraker.standalone import webserver  # noqa: E402
 from pushraker.webclient import WSMsgType  # noqa: E402
 
@@ -138,10 +139,31 @@ class WebSocketResponse(webserver.StreamResponse):
         self._stream.close()
 
 
-# The server's names, with websockets
+class UnixSite(webserver._Site):
+    """A program's socket on this computer (Tailscale's)."""
+
+    def __init__(self, runner, path):
+        super().__init__(runner)
+        self.path = path
+
+    def _sockets(self):
+        return [netutil.bind_unix_socket(self.path)]
+
+
+class HTTPForbidden(webserver.HTTPException):
+    code = 403
+
+
+class HTTPServiceUnavailable(webserver.HTTPException):
+    code = 503
+
+
+# The server's names, with websockets and what only the stand-ins need
 web = types.SimpleNamespace(**{k: v for k, v in vars(webserver).items()
                                if not k.startswith("_")},
                             WebSocketResponse=WebSocketResponse,
+                            UnixSite=UnixSite, HTTPForbidden=HTTPForbidden,
+                            HTTPServiceUnavailable=HTTPServiceUnavailable,
                             WSMsgType=WSMsgType)
 
 

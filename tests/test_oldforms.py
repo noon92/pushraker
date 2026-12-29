@@ -4,7 +4,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Addresses written by hand in moonraker.conf, in the forms the versions up
-to 0.5.0b4 took: each still sends, and where to (oldforms.py).
+to 0.5.0b3 took: each still sends, and where to (oldforms.py).
 
   python3 tests/test_oldforms.py
 """

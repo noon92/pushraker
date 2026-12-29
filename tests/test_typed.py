@@ -159,7 +159,7 @@ def test_other_server():
               and asked[0][1].startswith(d["server"]), (d, asked))
         s, d = saved("gotify", gotify_server=server, secret="A" * 15)
         if "[" in server:
-            # (up to 0.5.0b4 it could be sent to http://[fd00::]:8080)
+            # (up to 0.5.0b3 it could be sent to http://[fd00::]:8080)
             check("...Gotify: not taken", "gotify_server" in problems(d))
             continue
         asked, ok = sent(st.row_url(st.view(s, d), "complete", "high",
@@ -334,7 +334,7 @@ def test_email():
     ap.add(st.email_url(v))
     to = mailsend.account(ap[0].meta).to if len(ap) else None
     check("...all of them are sent to", to == st.recipients(v), to)
-    # (up to 0.5.0b4 an email for o'brien@ went to brien@)
+    # (up to 0.5.0b3 an email for o'brien@ went to brien@)
     for odd in ("jürgen@x.example", "o'brien@x.example"):
         s, d = saved("email", f"a@x.example, {odd}", **base)
         check(f"{odd} can't be sent to: refused, and named",
