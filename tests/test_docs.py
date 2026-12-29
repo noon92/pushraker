@@ -155,8 +155,7 @@ def run_facts_tests():
              "homeassistant": "Home Assistant", "ntfy": "ntfy",
              "telegram": "Telegram", "webhook": "Webhook", "bark": "Bark",
              "gotify": "Gotify", "matrix": "Matrix", "mqtt": "MQTT", "pushover": "Pushover",
-             "signal": "Signal", "slack": "Slack",
-             "apprise": "Other (Apprise address)"}
+             "signal": "Signal", "slack": "Slack"}
     check("destinations: every type has its section",
           set(steps) == set(settings.DEST_TYPES),
           sorted(set(steps) ^ set(settings.DEST_TYPES)))

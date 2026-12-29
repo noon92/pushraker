@@ -24382,13 +24382,6 @@ msgctxt "login.forgot"
 msgid "Forgot the password?"
 msgstr "ngoq Dalij'a'?"
 
-#. The list of destination types: any service Apprise knows, by its address. Apprise is a program's name.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.type.other"
-msgid "Other (Apprise address)"
-msgstr "latlh (Apprise Daq)"
-
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
 # Machine translated.
 #, fuzzy
@@ -24500,41 +24493,6 @@ msgstr "latlh Daq ghaj turwI', http https joq yI'ol"
 msgctxt "srv.svc.why.odd"
 msgid "unexpected answer, check the server URL"
 msgstr "jangpu' 'ach pIHlu'be', turwI' Daq yI'ol"
-
-#. In red, when a destination's setting is wrong.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.other.shape"
-msgid "Enter an Apprise address. It starts with the service's name and ://"
-msgstr "Apprise Daq yIghItlh. turwI' pong, :// je tagh"
-
-#. In red, when a destination's setting is wrong. {kind}: dbus://, for example.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.other.local"
-msgid "{kind} shows notifications on the computer Pushraker runs on: not supported"
-msgstr "Pushraker De'wI'Daq ghuHmoHwI'mey 'ang {kind}: lo'laHbe'lu'"
-
-#. In red, when a destination's setting is wrong. {kind}: zulip://, for example. {version}: Apprise's.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.other.unknown"
-msgid "The Apprise installed here ({version}) has no {kind}"
-msgstr "{kind} Hutlh naDev Apprise ({version})"
-
-#. In red, when a destination's setting is wrong. {kind}: mqtt://, for example.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.other.library"
-msgid "{kind} needs a library that isn't installed here"
-msgstr "ngoq Hutlhlu'bogh poQ {kind}"
-
-#. In red, when a destination's setting is wrong. {kind}: zulip://, for example.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.other.parts"
-msgid "Something is missing or wrong in the {kind} address"
-msgstr "{kind} Daq 'ay' Hutlhlu' pagh lughbe' 'ay'"
 
 #. In red, when a destination's setting is wrong. {service}: a service's name.
 # Machine translated.
@@ -24718,13 +24676,6 @@ msgctxt "srv.svc.tip.bark"
 msgid "Bark: free and open source, for iPhone. Use the public server or a self-hosted one."
 msgstr "Bark: Huch poQbe', Hal poS ghaj, iPhonevaD. turwI' poS pagh turwI' DaSeHbogh yIlo'."
 
-#. The ? beside a destination's Type: what the service is and what it costs. Apprise is the program Pushraker sends with.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.tip.other"
-msgid "Any other service that Apprise, the software Pushraker sends with, can reach."
-msgstr "latlh turwI' SIchlaHbogh Apprise; ngeHmeH Apprise lo' Pushraker."
-
 #. A destination's tab: label of a box.
 # Machine translated.
 #, fuzzy
@@ -24809,20 +24760,6 @@ msgctxt "srv.svc.secret.bark.tip"
 msgid "In the Bark app: the part of your address after the server's name."
 msgstr "Bark ngoqDe'Daq: DaqlIj 'ay', turwI' pong tlha'bogh."
 
-#. A destination's tab: label of a box.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.other"
-msgid "Apprise address"
-msgstr "Apprise Daq"
-
-#. A destination's tab: the ? beside a box. Apprise is a program's name.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.other.tip"
-msgid "How to write a service's address is at appriseit.com. Kept as a secret."
-msgstr "appriseit.comDaq turwI' Daq ghItlhmeH mIw tu'lu'. pegh 'oH."
-
 #. A destination's tab: label of a box. Who a message mentions.
 # Machine translated.
 #, fuzzy
@@ -24836,13 +24773,6 @@ msgstr "qImmoHlu'bogh ghot"
 msgctxt "srv.svc.mention.slack.tip"
 msgid "High and max priority mention whoever is entered here: a member ID, or the word here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
 msgstr "jenchugh pagh jenqu'chugh potlh patlh, ghotvam mI', here, channel, everyone ghap qImmoH. qImmoHlu'chugh neH ghum Slack ghogh HablI', latlh Dara'be'chugh."
-
-#. A destination's tab, in red under its type: a limit of the service.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.warn.other"
-msgid "Only the text is sure to arrive, and perhaps the picture. Buttons, priority and channels don't apply."
-msgstr "paw mu'mey 'e' DaSovlaH neH, chaq mIllogh je. leQmey, potlh patlh, Hemey je lo'be'lu'."
 
 #. A destination's tab, in red under its type: a limit of the service.
 # Machine translated.
@@ -29176,13 +29106,6 @@ msgstr "mqtt Qu'"
 msgctxt "dest.start.bark"
 msgid "Free, open-source iPhone app for push notifications"
 msgstr "bark Qu'"
-
-#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
-# Machine translated.
-#, fuzzy
-msgctxt "dest.start.apprise"
-msgid "Reaches many other services, each by an address of its own"
-msgstr "apprise Qu'"
 
 #. Standalone, a window after Save & Apply: a printer is being removed, and Pushraker's own notifications go to its topic.
 # Machine translated.

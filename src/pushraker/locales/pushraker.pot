@@ -17466,11 +17466,6 @@ msgctxt "login.forgot"
 msgid "Forgot the password?"
 msgstr ""
 
-#. The list of destination types: any service Apprise knows, by its address. Apprise is a program's name.
-msgctxt "srv.svc.type.other"
-msgid "Other (Apprise address)"
-msgstr ""
-
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.token"
 msgid "access refused, check the token"
@@ -17549,31 +17544,6 @@ msgstr ""
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.odd"
 msgid "unexpected answer, check the server URL"
-msgstr ""
-
-#. In red, when a destination's setting is wrong.
-msgctxt "srv.svc.other.shape"
-msgid "Enter an Apprise address. It starts with the service's name and ://"
-msgstr ""
-
-#. In red, when a destination's setting is wrong. {kind}: dbus://, for example.
-msgctxt "srv.svc.other.local"
-msgid "{kind} shows notifications on the computer Pushraker runs on: not supported"
-msgstr ""
-
-#. In red, when a destination's setting is wrong. {kind}: zulip://, for example. {version}: Apprise's.
-msgctxt "srv.svc.other.unknown"
-msgid "The Apprise installed here ({version}) has no {kind}"
-msgstr ""
-
-#. In red, when a destination's setting is wrong. {kind}: mqtt://, for example.
-msgctxt "srv.svc.other.library"
-msgid "{kind} needs a library that isn't installed here"
-msgstr ""
-
-#. In red, when a destination's setting is wrong. {kind}: zulip://, for example.
-msgctxt "srv.svc.other.parts"
-msgid "Something is missing or wrong in the {kind} address"
 msgstr ""
 
 #. In red, when a destination's setting is wrong. {service}: a service's name.
@@ -17706,11 +17676,6 @@ msgctxt "srv.svc.tip.bark"
 msgid "Bark: free and open source, for iPhone. Use the public server or a self-hosted one."
 msgstr ""
 
-#. The ? beside a destination's Type: what the service is and what it costs. Apprise is the program Pushraker sends with.
-msgctxt "srv.svc.tip.other"
-msgid "Any other service that Apprise, the software Pushraker sends with, can reach."
-msgstr ""
-
 #. A destination's tab: label of a box.
 msgctxt "srv.svc.server"
 msgid "Server URL"
@@ -17771,16 +17736,6 @@ msgctxt "srv.svc.secret.bark.tip"
 msgid "In the Bark app: the part of your address after the server's name."
 msgstr ""
 
-#. A destination's tab: label of a box.
-msgctxt "srv.svc.secret.other"
-msgid "Apprise address"
-msgstr ""
-
-#. A destination's tab: the ? beside a box. Apprise is a program's name.
-msgctxt "srv.svc.secret.other.tip"
-msgid "How to write a service's address is at appriseit.com. Kept as a secret."
-msgstr ""
-
 #. A destination's tab: label of a box. Who a message mentions.
 msgctxt "srv.svc.mention"
 msgid "Mention"
@@ -17789,11 +17744,6 @@ msgstr ""
 #. A destination's tab: the ? beside a box. The words here, channel and everyone are typed as they are.
 msgctxt "srv.svc.mention.slack.tip"
 msgid "High and max priority mention whoever is entered here: a member ID, or the word here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
-msgstr ""
-
-#. A destination's tab, in red under its type: a limit of the service.
-msgctxt "srv.svc.warn.other"
-msgid "Only the text is sure to arrive, and perhaps the picture. Buttons, priority and channels don't apply."
 msgstr ""
 
 #. A destination's tab, in red under its type: a limit of the service.
@@ -20884,11 +20834,6 @@ msgstr ""
 #. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
 msgctxt "dest.start.bark"
 msgid "Free, open-source iPhone app for push notifications"
-msgstr ""
-
-#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
-msgctxt "dest.start.apprise"
-msgid "Reaches many other services, each by an address of its own"
 msgstr ""
 
 #. Standalone, a window after Save & Apply: a printer is being removed, and Pushraker's own notifications go to its topic.

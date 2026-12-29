@@ -42,7 +42,7 @@ from .extensions import DOCS_MAIN
 from .wholefile import to_disk as _to_disk
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
-             "discord_dm", *services.TYPES, services.OTHER]
+             "discord_dm", *services.TYPES]
 EMAIL_SECURITY = ["starttls", "ssl", "none"]
 PRIORITIES = ["min", "low", "default", "high", "max"]
 # Pushover emergency (2) repeats until acknowledged, beyond ntfy's "max";
@@ -1391,7 +1391,7 @@ def _dnd_level(service: str, priority: str) -> Any:
         return priority in ("min", "low")
     if service == "bark":
         return {"min": 0, "low": 0, "default": 1}.get(priority, 2)
-    if service in ("signal", services.OTHER):
+    if service == "signal":
         return ""
     return priority
 
@@ -5270,7 +5270,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     return found
 
 
-LABELLED_SERVICES = (*services.TYPES, services.OTHER)
+LABELLED_SERVICES = services.TYPES
 
 
 def clean_text(value: Any, cap: int) -> str:
@@ -5629,20 +5629,18 @@ def dest_label(dtype: str) -> str:
     """A destination type's name in the page's list of them."""
     keys = {"email": "srv.set.type.email", "webhook": "srv.set.type.webhook",
             "discord": "srv.set.type.discord",
-            "discord_dm": "srv.set.type.discord_dm",
-            services.OTHER: "srv.svc.type.other"}
+            "discord_dm": "srv.set.type.discord_dm"}
     return i18n.t(keys[dtype]) if dtype in keys else type_name(dtype)
 
 
 def dest_types() -> List[Dict[str, Any]]:
     """The types as the page lists them: the popular ones, then the rest,
-    each group by name; Other (what is for everything else) last."""
+    each group by name."""
     return sorted(
         ({"type": t, "label": dest_label(t), "kind": dest_kind(t),
           "group": dest_group(t),
           "popular": t in DEST_POPULAR} for t in DEST_TYPES),
-        key=lambda d: (not d["popular"], d["type"] == services.OTHER,
-                       str(d["label"]).casefold()))
+        key=lambda d: (not d["popular"], str(d["label"]).casefold()))
 
 
 def type_name(dtype: str) -> str:
@@ -5650,8 +5648,7 @@ def type_name(dtype: str) -> str:
     is stored."""
     return {"email": "Email", "webhook": "Webhook",
             "discord": "Discord (server channel)",
-            "discord_dm": "Discord (direct message)",
-            services.OTHER: "Other (Apprise address)"}.get(
+            "discord_dm": "Discord (direct message)"}.get(
         dtype, PROVIDER_LABELS.get(dtype, dtype))
 
 
@@ -7111,6 +7108,10 @@ def restore_destinations(theirs: Any, here: List[Dict[str, Any]]
     stays as it is: a restore adds and overwrites, it never deletes."""
     if not isinstance(theirs, list):
         raise ConfigError(i18n.t("srv.set.backup.dest_damaged"))
+    # (0.5.0b3 had a type more, "apprise", for any address of Apprise's:
+    # the rest of such a backup is restored)
+    theirs = [d for d in theirs if not isinstance(d, dict)
+              or d.get("type") != "apprise"]
     ids = dest_map(theirs, here)
     used = set(ids.values()) | {h["id"] for h in here}
     new: Dict[str, Dict[str, Any]] = {}

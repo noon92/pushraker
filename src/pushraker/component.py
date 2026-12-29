@@ -7477,12 +7477,9 @@ class PushNotifications:
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(channel, mine)
                 lines.append(i18n.t("srv.cmp.test.sending", destination=target))
-                fmt = {"body_format": "text"} \
-                    if channel == services.OTHER else {}
                 ok, pictured, tries, why = await self._test_out(
                     ap, channel, mine, title, text or body, path, tlog,
-                    lambda: lines.append(i18n.t("srv.cmp.test.retry")),
-                    **fmt)
+                    lambda: lines.append(i18n.t("srv.cmp.test.retry")))
                 if ok:
                     lines.append("++ " + i18n.t(
                         "srv.cmp.test.sent", destination=target,
@@ -7524,7 +7521,7 @@ class PushNotifications:
         picture; if that fails, once more without. No later attempts:
         somebody is waiting for the answer. (sent, with its picture,
         attempts, why not.) log: each attempt, for Notification history."""
-        sends = path if self._takes_picture(channel, ap) else None
+        sends = path if self._takes_picture(channel) else None
         pictured, tries, why = bool(sends), 1, ""
         # (who has it at the first attempt doesn't get it again)
         got = arrivedmod.Record()
@@ -7712,8 +7709,7 @@ class PushNotifications:
             log: List[List[Any]] = []
             ok, pictured, tries, why = await self._test_out(
                 d.ap, d.channel, mine, t, b.strip() or t, named, log,
-                notify_type=NOTIFY_TYPES.get(rid, "info"),
-                **self._format(d))
+                notify_type=NOTIFY_TYPES.get(rid, "info"))
             if hist is not None:
                 await self._hist_add(
                     hist, d, shown_title, text if d.email else b, named,
@@ -13082,14 +13078,10 @@ class PushNotifications:
                             i18n.in_english(e))
 
     @staticmethod
-    def _takes_picture(channel: str, ap: Any) -> bool:
+    def _takes_picture(channel: str) -> bool:
         """Whether a destination can carry a picture at all: Gotify's and
-        Bark's messages can't, and an "Other" service that Apprise says
-        can't isn't tried with one."""
-        if channel in ("gotify", "gotifys", "bark"):
-            return False
-        return channel != services.OTHER or any(
-            getattr(srv, "attachment_support", True) for srv in ap)
+        Bark's messages can't."""
+        return channel not in ("gotify", "gotifys", "bark")
 
     @staticmethod
     def _takes_card(dest: Destination) -> bool:
@@ -13268,9 +13260,8 @@ class PushNotifications:
         what = f"{rid} ({dest.channel})"
         ap = dest.ap
         body = body.strip() or title
-        if not self._takes_picture(dest.channel, ap):
+        if not self._takes_picture(dest.channel):
             path = None
-        fmt = self._format(dest)
         ok = False
         attempts = 1 + len(SEND_RETRY_DELAYS)
         kind = NOTIFY_TYPES.get(rid, "info")
@@ -13386,8 +13377,7 @@ class PushNotifications:
                     dest = t.given(now) if t.given else now
                     ap = dest.ap
                     got = got.moved(dest.email)
-                    fmt = self._format(dest)
-                    if not self._takes_picture(dest.channel, ap):
+                    if not self._takes_picture(dest.channel):
                         path = None
                 if not attempt and time.monotonic() - t.created > \
                         max(SEND_LATER_FOR, INTERNET_WAIT) \
@@ -13428,7 +13418,7 @@ class PushNotifications:
                     got.attempt(ap, pictured)
                     ok = await self._notify(ap, people=people, body=body,
                                             title=title, attach=path,
-                                            notify_type=kind, **fmt)
+                                            notify_type=kind)
                 else:
                     pictured = False
                     if email_html is not None and email_html.is_page(body):
@@ -13441,8 +13431,7 @@ class PushNotifications:
                         last = body + "\n" + i18n.t("srv.cmp.no_image")
                     got.attempt(ap, False)
                     ok = await self._notify(ap, people=people, body=last,
-                                            title=title, notify_type=kind,
-                                            **fmt)
+                                            title=title, notify_type=kind)
             finally:
                 t.gate.last_sent = time.monotonic()
                 await (t.gate.done if loose else t.gate.release)(t.ticket)
@@ -13606,13 +13595,6 @@ class PushNotifications:
             return ("too old", "too old (sent more than %d min after it "
                     "happened)" % (STATUS_EXPIRY // 60), "too old")
         return None
-
-    @staticmethod
-    def _format(dest: Destination) -> Dict[str, Any]:
-        """An "Other" address: Apprise turns the text into what its
-        service shows (HTML, Markdown)."""
-        return {"body_format": "text"} \
-            if dest.channel == services.OTHER else {}
 
     @staticmethod
     async def _notify(ap: Any, people: int = 1, **kw: Any

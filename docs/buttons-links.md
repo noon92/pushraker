@@ -205,7 +205,6 @@ Not every destination can show buttons.
 | Matrix | As links in the notification's text |
 | MQTT | Not included |
 | ntfy | As buttons |
-| Other (Apprise address) | As addresses under the notification's text |
 | Pushover | Only the first button |
 | Signal | As addresses under the notification's text |
 | Slack | As links in the notification's text |

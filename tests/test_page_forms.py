@@ -101,8 +101,7 @@ EMPTY = {
     "signal": ["nt-sv-server", "nt-sv-user", "chan:"],
     "homeassistant": ["nt-sv-server", "nt-sv-secret", "chan:"],
     "bark": ["nt-sv-secret"],
-    "mqtt": ["nt-sv-server", "chan:"],
-    "apprise": ["nt-sv-secret"]}
+    "mqtt": ["nt-sv-server", "chan:"]}
 
 
 def test_every_type(b, url, errors):

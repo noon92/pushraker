@@ -83,11 +83,6 @@ Slack app needs the permission `files:write`, and Home Assistant needs the
 token of an administrator. See [Slack](destinations.md#slack) and [Home
 Assistant](destinations.md#home-assistant).
 
-**A destination's tab says that the Apprise installed there has no such
-service.** Apprise is the software Pushraker sends with, and the version on
-some printers is an older one. See [Other (Apprise
-address)](destinations.md#other-apprise-address).
-
 **No layer notifications arrive.** Pushraker needs layer information
 from the slicer. Turn on layer information in your slicer's settings.
 

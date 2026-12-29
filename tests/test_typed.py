@@ -258,36 +258,6 @@ def test_fields():
           "secret" in problems(d), problems(d))
 
 
-def test_links_of_services():
-    print("Microsoft Teams and Google Chat: the link as the service gives it")
-    for link in (
-            "https://prod-1.westeurope.logic.azure.com:443/workflows/"
-            + "a" * 32 + "/triggers/manual/paths/invoke?api-version="
-            "2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=" + "S" * 43,
-            "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=kkk"
-            "&token=ttt"):
-        if "azure" in link and not applite.has("workflows"):
-            continue            # (Apprise 1.2.0, the Creality Hi's)
-        s, d = saved("apprise", secret=link)
-        check(f"{link[:40]}: taken", not d.get("problem")
-              and "://" in d["secret"] and not d["secret"].startswith("http"),
-              (d["secret"], problems(d)))
-        if d.get("problem"):
-            continue
-        asked, ok = sent(st.row_url(st.view(s, d), "complete", "high",
-                                    st.Env()))
-        a, b = urllib.parse.urlsplit(link), urllib.parse.urlsplit(
-            asked[0][1] if asked else "")
-        q = dict(urllib.parse.parse_qsl(b.query),
-                 **(asked[0][2].get("params") or {})) if asked else {}
-        check("...and arrives there", ok and a.hostname == b.hostname
-              and a.path == b.path and all(
-                  q.get(k) == v for k, v in urllib.parse.parse_qsl(a.query)
-                  if k in ("key", "token", "sig")), asked)
-    s, d = saved("apprise", secret="https://example.com/x")
-    check("any other link: refused as before", "secret" in problems(d))
-
-
 GOT = []
 
 
@@ -477,12 +447,6 @@ def test_astray():
               for x in ("gmx.de", "gmx.net", "hotmail.com", "live.com",
                         "yahoo.ca", "yandex.com", "fastmail.fm", "gmail.com",
                         "outlook.com", "foxmail.com", "sendgrid.com")),
-            ("ntfy://mytopic?" + services.MARK, False),
-            ("mailtos://me:pw@example.org?smtp=mail.host.example&"
-             + services.MARK, False),
-            ("ntfys://mytopic?token=tk_x&" + services.MARK, False),
-            ("ntfys://me:pw@ntfy.sh/t?" + services.MARK, False),
-            ("mailtos://me:pw@gmx.net?" + services.MARK, False),
             ("json://127.0.0.1:80/x", False), ("gotify://a.example/" + "A" * 15,
                                                False)):
         ap = apprise.Apprise()
@@ -498,21 +462,6 @@ def test_astray():
             check(f"{url[:34]}: sent", added and not applite.astray(url, ap),
                   went)
 
-
-    for a, bad in (
-            ("mailtos://steve%40b.example:pw@my_mail:587?to=a@x.example", 1),
-            ("mailtos://steve%40gmail.com:pw@my_mail:587?to=a@x.example", 1),
-            ("ntfys://ntfy-/printer?token=tk_x", 1),
-            ("ntfy://mytopic", 0), ("ntfys://mytopic?token=tk_x", 0),
-            ("mailtos://me:pw@hotmail.com", 0),
-            ("ntfy://me:pw@my_server/topic", 0)):
-        ap = apprise.Apprise()
-        astray = ap.add(a) and applite.astray(a + (
-            "&" if "?" in a else "?") + services.MARK, ap)
-        check(f"Other, {a[:36]}: " + ("refused where Apprise reads another "
-              "server" if bad else "taken"), bool(astray) == bool(
-                  services.check_address(a)) and (bad or not astray),
-              (astray, services.check_address(a)))
 
 
 def test_unseen():
@@ -576,7 +525,7 @@ def test_causes():
 def main():
     assert webhook and webhooksend and mqtt and discordmod
     for t in (test_addresses, test_other_server, test_fields,
-              test_links_of_services, test_webhook, test_email, test_kept_secret,
+              test_webhook, test_email, test_kept_secret,
               test_astray, test_unseen,
               test_causes):
         t()

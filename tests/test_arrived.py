@@ -406,63 +406,6 @@ async def test_telegram_two_messages():
               (sent, [(x[0][-12:], x[1]) for x in got]))
 
 
-async def test_pieces():
-    print("An \"Other\" destination's long text, in pieces")
-    scaled(K)
-    n = [0]
-
-    def answer(path, body):
-        n[0] += 1
-        return (503, {}) if n[0] == 2 else (200, {})
-    base, got = web(answer)
-    _, c = mk(["complete"], {"O": Svc([], "apprise")})
-    real(c, "O", "apprise", base.replace("http:", "json:")
-         + "/x?overflow=split&prkr=other")
-    for d in c.rows["complete"][1]:
-        for srv in d.ap:
-            srv.body_maxlen = 300
-    text = " ".join(f"w{i:03}" for i in range(150))
-    sent = await c._send("complete", "U1 complete", text, plain=True)
-    said = "".join(json.loads(b)["message"] for _p, code, b in got
-                   if code < 300)
-    check("the piece that failed is sent again, the others aren't",
-          sent is True and n[0] > 2 and [said.count(f"w{i:03}") for i in
-                                         range(150)] == [1] * 150,
-          (sent, n[0], [said.count(f"w{i:03}") for i in range(150)]))
-
-
-async def test_other_recipients():
-    print("An \"Other\" destination with two recipients, one fails")
-    for old in (False, True):
-        if not old and pn.arrivedmod._tracker() is None:
-            continue
-        scaled(K)
-        n = [0]
-
-        def answer(path, body):
-            if b"two" not in body and "two" not in path:
-                return 200, {}
-            n[0] += 1
-            return (503, {}) if n[0] < 3 else (200, {})
-        base, got = web(answer)
-        _, c = mk(["complete"], {"O": Svc([], "apprise")})
-        real(c, "O", "apprise", base.replace("http:", "ntfy:")
-             + "/one/two?prkr=other")
-        c.errors = []
-        c._pushraker_error = lambda what, *a, **k: c.errors.append(what)
-        with Untracked() if old else contextlib.nullcontext():
-            sent = await c._send("complete", "U1 complete", "x", plain=True)
-        one = len(took(got)) - (n[0] == 3)
-        if old:
-            check("an Apprise without a list: the one that has it gets it "
-                  "once, and it is said that the other doesn't", sent is True
-                  and one == 1 and n[0] == 1 and "didn't reach everyone"
-                  in "".join(c.errors), (sent, one, n, c.errors))
-        else:
-            check("this Apprise: each has it once", sent is True and one == 1
-                  and n[0] == 3 and not c.errors, (sent, one, n, c.errors))
-
-
 async def test_matrix_answer_lost():
     print("Matrix: the message arrived, its answer didn't")
     scaled(K)

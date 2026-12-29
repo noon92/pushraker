@@ -283,9 +283,6 @@ four settings. Each type uses the ones that its tab shows:
 | `service_channel` | The channel, room, recipients, notify action or topic of a printer that has none of its own in `dest_channels` |
 | `service_mention` | Who is mentioned at high and max priority |
 
-The type `apprise` is **Other (Apprise address)**. The address is in
-`pushraker.secrets`, as `<id>.secret`.
-
 ## Notifications
 
 Each stock notification has one line in the `[pushraker]` section:
@@ -352,11 +349,14 @@ explains each value.
 
 ## Other notification services
 
-Pushraker reaches a service that has no destination type of its own through
-[Other (Apprise address)](destinations.md#other-apprise-address). When
+Pushraker sends to the services on the
+[Destinations](destinations.md) page. For a service that isn't there, send
+the notifications to a program of your own with a
+[webhook](destinations.md#webhook) and let that program pass them on. When
 Pushraker is installed on a printer, Moonraker's own
 [`[notifier]` ↗](https://moonraker.readthedocs.io/en/latest/configuration/#notifier)
-section can send notifications to them. It is separate from Pushraker.
+section can also send notifications to other services. It is separate from
+Pushraker.
 
 <a id="going-back-to-an-older-version"></a>
 

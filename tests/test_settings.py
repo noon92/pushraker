@@ -1630,6 +1630,30 @@ def run_review2_tests():
           == [("d1", "Email"), ("d2", "NTFY"), (ids["d1"], "Email 2")]
           and ids["d5"] == "d2" and ids["d1"] not in ("d1", "d2")
           and new[1].get("server") == "https://n.example", (new, ids))
+    # 0.5.0b3's "Other (Apprise address)": the rest is restored without it
+    old = {"id": "d3", "type": "apprise", "name": "Zulip"}
+    new, ids = st.restore_destinations(
+        [old, {"id": "d5", "type": "ntfy", "name": "ntfy"}], here2)
+    check("restore_destinations: a type there is no more is left out",
+          ids == {"d5": "d2"} and [d["type"] for d in new]
+          == ["email", "ntfy"], (new, ids))
+    with tempfile.TemporaryDirectory() as tmp:
+        store = st.Store(tmp, tmp, "U1")
+        s = st.validate(dict(enabled=True, dest_channels={"d1": "topic_1"},
+                             destinations=[dict(
+                                 id="d1", type="ntfy", name="Phone",
+                                 server="https://n.example")]),
+                        st.defaults("U1"))
+        store.save(s)
+        with open(store.settings_path, "a", encoding="utf-8") as f:
+            f.write("\n[pushraker destination d3]\ntype: apprise\n"
+                    "name: Zulip\n")
+        for again in ("loaded", "saved and loaded again"):
+            got = st.Store(tmp, tmp, "U1").load()
+            check(f"a settings file with one, {again}: the others are sent "
+                  "to", [d["id"] for d in got["destinations"]] == ["d1"]
+                  and len(st.push_views(got)) == 1, got["destinations"])
+            st.Store(tmp, tmp, "U1").save(got)
     # A notification this printer doesn't have uses no destination
     import copy
     base = st.validate(dict(enabled=True, provider="ntfy",

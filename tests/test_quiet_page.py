@@ -213,27 +213,26 @@ def test_types_and_banner(url, p):
         groups = pg.evaluate(
             "[...document.querySelectorAll('#ds-type optgroup')].map(g => "
             "[g.label, [...g.children].map(o => o.textContent)])")
-        check("two groups, each by name, Other last", groups == [
+        check("two groups, each by name", groups == [
             ["Popular", ["Discord (direct message)",
                          "Discord (server channel)", "Email",
                          "Home Assistant", "ntfy", "Telegram"]],
             ["More", ["Bark", "Gotify", "Matrix", "MQTT", "Pushover",
-                      "Signal", "Slack", "Webhook",
-                      "Other (Apprise address)"]]], groups)
+                      "Signal", "Slack", "Webhook"]]], groups)
         gap = """() => { const w = document.querySelector(
             '#nt-provider-hint .nt-public');
             return w && w.checkVisibility() ? [w.textContent,
             w.getBoundingClientRect().top - document.querySelector('#ds-type')
             .getBoundingClientRect().bottom] : null; }"""
         got = {}
-        for kind in ("gotify", "bark", "matrix", "apprise",
+        for kind in ("gotify", "bark", "matrix",
                      "email", "webhook", "ntfy"):
             pg.select_option("#ds-type", kind)
             settle(pg, 150)
             got[kind] = pg.evaluate(gap)
         check("each limit right under the drop-down, and only where there "
               "is one", all(got[k] and 0 <= got[k][1] <= 8 for k in (
-                  "gotify", "bark", "matrix", "apprise"))
+                  "gotify", "bark", "matrix"))
               and not any(got[k] for k in ("email", "webhook", "ntfy")), got)
         colours = pg.evaluate("""['pr-data-delete', 'pr-data-reset',
             'nx-send', 'pr-data-cancel'].map(i => { const n =

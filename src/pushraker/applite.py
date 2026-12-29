@@ -38,7 +38,7 @@ import re
 import tempfile
 import threading
 from typing import Any, Dict, Iterable, Optional
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 
 log = logging.getLogger(__name__)
 
@@ -323,24 +323,6 @@ def _table() -> Any:
     return {}
 
 
-def has(kind: str) -> bool:
-    """Whether the installed Apprise has a service for this kind of
-    address. Nothing is loaded for it (where services load one by one):
-    a typo must not load them all."""
-    if _installed and not _full:
-        return dict.__contains__(_mgr._schema_map, kind) or kind in index()
-    return kind in _table()
-
-
-def service(kind: str) -> Any:
-    """The installed Apprise's class for this kind of address, loaded."""
-    return _table()[kind]
-
-
-# At the end of an "Other" destination's address (services.MARK)
-OTHERS = "prkr=other"
-
-
 @functools.lru_cache(maxsize=32)
 def _provider(domain: str) -> str:
     """The server Apprise uses for a mail provider's domain entered in its
@@ -387,15 +369,6 @@ def astray(url: str, services: Any) -> bool:
         want = (parts.hostname or "").rstrip(".").lower()
     except ValueError:
         return True
-    if url.endswith(OTHERS):
-        # Apprise's own address: a name in the server's place can be meant
-        # as something else there (ntfy://topic, an email domain with smtp=)
-        q = parse_qs(parts.query)
-        if "smtp" in q if kind.startswith("mailto") else (
-                kind.startswith("ntfy") and (
-                    "mode" in q or not parts.path.strip("/")
-                    or not ("@" in parts.netloc or "token" in q))):
-            return False
     for service in services:
         got = getattr(service, "smtp_host" if kind.startswith("mailto")
                       else "host", ...)
@@ -428,14 +401,6 @@ def threads(most: int) -> None:
     for name in ("_shared_executor", "_coordinator_executor"):
         if getattr(made, name, 0) is None:
             setattr(made, name, ThreadPoolExecutor(most))
-
-
-def usable(kind: str) -> bool:
-    """False: its service needs a library that isn't installed."""
-    try:
-        return bool(getattr(_table()[kind], "enabled", True))
-    except Exception:
-        return True
 
 
 def state() -> Dict[str, Any]:

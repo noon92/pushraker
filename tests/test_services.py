@@ -3,8 +3,8 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Slack, Matrix, Signal, Home Assistant, Bark and "Other (Apprise
-address)" (services.py, servicesend.py), against stand-ins on this computer that answer as each one's docs say.
+"""Slack, Matrix, Signal, Home Assistant, Bark and MQTT
+(services.py, servicesend.py), against stand-ins on this computer that answer as each one's docs say.
 
   python3 tests/test_services.py
 """
@@ -416,58 +416,18 @@ def t_failures():
         and "+1555" not in text, text[:600])
 
 
-def t_other():
-    print("Other (Apprise address)")
-
-    def why(address):
-        return services.check_address(address)
-    check("an address Apprise knows", why("ntfys://ntfy.example.com/topic")
-          == "", why("ntfys://ntfy.example.com/topic"))
-    before = applite.state()
-    for a in ("https://hooks.example.com/x", "just words", "", "slack"):
-        check(f"{a!r}: how one looks is said",
-              why(a) == i18n.t("srv.svc.other.shape"), why(a))
-    said = why("nosuchservice://token/x")
-    check("a service this Apprise hasn't: said, with its version",
-          "nosuchservice://" in said and apprise.__version__ in said, said)
-    check("...and Pushraker's own kinds aren't Apprise's",
-          "psvc://" in why("psvc://x/slack?at=http://x"))
-    check("...nor what would show on the printer itself",
-          "dbus://" in why("dbus://"), why("dbus://"))
-    check("nothing loaded for any of that", applite.state() == before,
-          (before, applite.state()))
-    check("a part missing: said", "tgram://" in why("tgram://nope"),
-          why("tgram://nope"))
-    if LAZY:
-        got = applite.state()
-        check("only the services asked about are loaded", not got["all"]
-              and set(got["loaded"]) <= {"ntfy", "telegram"}, got)
-    host = BASE[len("http://"):]
-    d = dest("apprise", secret=f"ntfy://{host}/topic")
-    url = made(d)
-    check("its address, and nothing of Pushraker's ntfy in it",
-          url.startswith(f"ntfy://{host}/topic?")
-          and "actions" not in url and services.kind_of(url) == "apprise"
-          and st.with_topic(url, "other") is None
-          and st.with_buttons(url, [("ui", "Web UI", WEB)]) == url, url)
-    check("one that says how it divides long texts keeps that", "split" not in
-          made(dest("apprise", secret=f"ntfy://{host}/t?overflow=truncate")))
-
-
 def t_component():
     print("Through the component")
     s = dict(st.defaults("U1"), enabled=True, printer_url="http://192.0.2.7")
     s["destinations"] = [dict(dest(k), id=f"d{i}", name=k) for i, k in
                          enumerate(services.TYPES)]
-    s["destinations"].append(dict(dest("apprise"), id="d9", name="else",
-                                  secret="ntfy://127.0.0.1:1/topic"))
     opts = st.render_options(s, ENV)
     kinds = [x.split(",", 1) for x in opts["complete"].split("\n")]
     names = [services.kind_of(u.strip()) for _, u in kinds]
     check("each destination's address, its type known from it",
-          names == list(services.TYPES) + ["apprise"], names)
+          names == list(services.TYPES), names)
     check("the links for the texts are handed on", "buttons" in opts)
-    for kind in services.TYPES + (services.OTHER,):
+    for kind in services.TYPES:
         check(f"{kind}: named in the console", kind in pn.CHANNEL_NAMES)
     loc = pn.Destination("slack", apprise.Apprise(), False)
     loc.ap.add(made(dest("slack")).replace(
@@ -482,7 +442,7 @@ def t_component():
     c._links = lambda rid, changes=True: [("Web UI", WEB)]
     c._update_links = []
     for kind, end in (("slack", f"<{WEB}|Web UI>"), ("signal", WEB),
-                      ("homeassistant", "<b>"), ("apprise", WEB)):
+                      ("homeassistant", "<b>")):
         _, body, _ = c._prepare("complete", pn.Destination(kind, None, False),
                                 "T", "a <b>", None)
         check(f"{kind}: its own kind of text", body.endswith(end)
@@ -491,8 +451,8 @@ def t_component():
         "slack", None, False), "T", "x" * 9000, None)
     check("a text too long for it is cut, the links kept",
           len(body) < 3600 and body.endswith("|Web UI>"), len(body))
-    check("pictures: not to Bark", not P._takes_picture("bark", [])
-          and P._takes_picture("slack", []))
+    check("pictures: not to Bark", not P._takes_picture("bark")
+          and P._takes_picture("slack"))
 
 
 def t_settings():
@@ -501,10 +461,8 @@ def t_settings():
         dest("slack", service_mention="@here")]), st.defaults("U1"), ENV)
     check("a mention typed with its @: kept without",
           s["destinations"][0]["service_mention"] == "here")
-    for kind in services.TYPES + (services.OTHER,):
+    for kind in services.TYPES:
         d = dest(kind)
-        if kind == services.OTHER:
-            d["secret"] = "ntfys://ntfy.example.com/topic?priority=high"
         field = st.CHANNEL_FIELD.get(kind)
         page = {k: d[k] for k in ("id", "type", "name", *st.DEST_PUSH_FIELDS,
                                   "secret")}
@@ -593,18 +551,17 @@ def t_settings():
     check("an ntfy destination's section is as it was",
           "service_" not in lines, lines)
     meta = st.public_view(st.defaults("U1"), ENV, False, "1")["meta"]
-    check("the page's list: the popular ones, then the rest, each by name; "
-          "the one for everything else last",
+    check("the page's list: the popular ones, then the rest, each by name",
           [t["type"] for t in meta["dest_types"]] == [
               "discord_dm", "discord", "email", "homeassistant", "ntfy",
               "telegram", "bark", "gotify", "matrix",
-              "mqtt", "pushover", "signal", "slack", "webhook", "apprise"]
+              "mqtt", "pushover", "signal", "slack", "webhook"]
           and [t["popular"] for t in meta["dest_types"]]
-          == [True] * 6 + [False] * 9
+          == [True] * 6 + [False] * 8
           and {t["type"] for t in meta["dest_types"]} == set(st.DEST_TYPES),
           meta["dest_types"])
     check("the page has a form for each",
-          set(meta["services"]) == set(services.TYPES) | {"apprise"})
+          set(meta["services"]) == set(services.TYPES))
 
 
 def t_private():
@@ -654,7 +611,6 @@ def t_problems():
 def main():
     t_send()
     t_failures()
-    t_other()
     t_component()
     t_settings()
     t_problems()

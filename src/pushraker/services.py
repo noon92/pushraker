@@ -2,14 +2,13 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Slack, Matrix, Signal, Home Assistant, Bark and MQTT, and any other service
-by its Apprise address.
+"""Slack, Matrix, Signal, Home Assistant, Bark and MQTT.
 
 This file has their settings, addresses and texts; servicesend.py sends.
 (It is imported with settings.py, before Apprise is: nothing here may load
 Apprise at import.)
 
-The five are sent by Pushraker, not by Apprise's own services of those
+They are sent by Pushraker, not by Apprise's own services of those
 names: Apprise 1.2.0 (the Creality Hi's) sends Slack pictures in a way
 Slack has switched off, has neither threads nor links for most of them,
 and says little about why a send failed. They are one Apprise sender (as
@@ -28,9 +27,6 @@ their form from.
 A channel can be a link to a message, where the service has threads: the
 notifications are then answers in that message's thread.
 
-"Other (Apprise address)" is Apprise's own sending; check_address() says
-why an address can't be used, without loading services it doesn't need.
-
 This file may be distributed under the terms of the GNU GPLv3 license."""
 
 from __future__ import annotations
@@ -43,17 +39,16 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlparse
 
-from . import addresses, applite, i18n, mqtt
+from . import addresses, i18n, mqtt
 
 SCHEMA = "psvc"
-OTHER = "apprise"
 log = logging.getLogger("apprise")
 
 # In the order of the page's list
 TYPES = ("slack", "matrix", "signal", "homeassistant", "bark", "mqtt")
 LABELS = {"slack": "Slack", "matrix": "Matrix", "signal": "Signal",
           "homeassistant": "Home Assistant", "bark": "Bark",
-          "mqtt": "MQTT", OTHER: "Apprise"}
+          "mqtt": "MQTT"}
 # Those with a server of the user's own, and the ones that have a public
 # one (used when the field is left empty)
 SERVERS = ("matrix", "signal", "homeassistant", "bark", "mqtt")
@@ -62,13 +57,13 @@ PUBLIC = {"bark": "https://api.day.app", "slack": "https://slack.com"}
 CHANNELS = ("slack", "matrix", "signal", "homeassistant", "mqtt")
 USERS = ("signal",)             # an account beside the secret
 MENTIONS = ("slack",)
-SECRETS = tuple(t for t in TYPES if t != "signal") + (OTHER,)
+SECRETS = tuple(t for t in TYPES if t != "signal")
 # A broker at home often needs neither
 OPEN = ("mqtt",)
 # The links go in the text; the others have buttons (Home Assistant), one
 # address to open (Bark), or are data (MQTT)
 TEXT_LINKS = tuple(t for t in TYPES if t not in (
-    "homeassistant", "bark", "mqtt")) + (OTHER,)
+    "homeassistant", "bark", "mqtt"))
 # Texts longer than this are cut: (counted in characters?, limit)
 LIMITS = {
     "slack": (True, 3500),          # Slack advises 4000
@@ -197,7 +192,7 @@ def ready(s: Dict[str, Any]) -> bool:
     """Everything a send needs is filled in."""
     t = s["provider"]
     return bool((t not in SECRETS or t in OPEN or s["secret"])
-                and (t == OTHER or server_of(s))
+                and server_of(s)
                 and (t not in CHANNELS or s["service_channel"])
                 and (t not in USERS or s["service_user"]))
 
@@ -206,13 +201,6 @@ def row_url(s: Dict[str, Any], priority: str,
             items: Sequence[Tuple[str, str, str]]) -> str:
     """The address for one notification (settings.row_url)."""
     t = s["provider"]
-    if t == OTHER:
-        # Longer than the service takes: several messages, as Apprise
-        # divides it, not refused
-        url = str(s["secret"])
-        if not re.search(r"[?&]overflow=", url):
-            url += ("&" if "?" in url else "?") + "overflow=split"
-        return url + ("&" if "?" in url else "?") + MARK
     at = server_of(s)
     q = {"at": at, "key": s["secret"], "to": s["service_channel"],
          "who": s["service_user"], "mention": s["service_mention"],
@@ -238,16 +226,8 @@ def with_buttons(url: str, items: Sequence[Tuple[str, str, str]]) -> str:
     return base + "?" + "&".join(kept)
 
 
-# At the end of an "Other" destination's address (Apprise passes over
-# what it doesn't know): a tgram:// there is Apprise's to send as it does,
-# not a Telegram destination of Pushraker's
-MARK = "prkr=other"
-
-
 def kind_of(url: str) -> str:
     """The type an address is for, of the types here ("": another)."""
-    if url.endswith(MARK):
-        return OTHER
     return url.partition("?")[0].rsplit("/", 1)[-1] \
         if url.startswith(SCHEMA + "://") else ""
 
@@ -327,8 +307,6 @@ def tidy(kind: str, field: str, text: str) -> str:
             m = re.fullmatch(r"(?i)https?://api\.day\.app/([A-Za-z0-9_-]{4,64})"
                              r"(?:/\S*)?", text)
             return m.group(1) if m else text
-        if kind == OTHER:
-            return native_address(text)
         return text
     if field == "service_server":
         return re.sub(r"(?i)^(https?://api\.day\.app)/.*", r"\1", text)
@@ -359,40 +337,6 @@ def tidy(kind: str, field: str, text: str) -> str:
     return text
 
 
-# A service's own link, and the file of Apprise's that reads it: only
-# those that Pushraker has no type of its own for
-NATIVE = (
-    (re.compile(r"(?i)https://[a-z0-9_.-]+\.(?:logic\.azure\.[a-z]{2,12}|"
-                r"(?:power|apps)platform(?:\.[a-z0-9-]{2,24}){1,3})[:/]"),
-     "workflows"),
-    (re.compile(r"(?i)https://chat\.googleapis\.com/"), "gchat"))
-
-
-def native_address(text: str) -> str:
-    """The Apprise address of a link as the service gives it (Microsoft
-    Teams, Google Chat), as Apprise reads it. Another: as it is."""
-    kind = next((k for rx, k in NATIVE if rx.match(text)), "")
-    if not kind or not applite.has(kind):
-        return text
-    # (what Apprise logs about it can hold the link)
-    was, log.disabled = log.disabled, True
-    try:
-        # (its own service asked, not every one there is, which would load
-        # them all)
-        service = applite.service(kind)
-        found = service.parse_native_url(text)
-        out = str(service(**found).url(privacy=False)) if found else ""
-    except Exception:
-        out = ""
-    finally:
-        log.disabled = was
-    if "://" not in out or out.startswith("http"):
-        return text
-    # (Pushraker chooses this one itself: row_url)
-    out = re.sub(r"(?<=[?&])overflow=[^&]*&?", "", out)
-    return out.rstrip("?&")
-
-
 # ---- checking the settings ------------------------------------------------
 
 def channel_ok(kind: str, to: str) -> bool:
@@ -409,67 +353,6 @@ def channel_ok(kind: str, to: str) -> bool:
     return bool(RX_ACTION.fullmatch(to))
 
 
-RX_ADDRESS = re.compile(r"([A-Za-z0-9][A-Za-z0-9_+.-]{0,30})://\S{0,3000}")
-# Those that show something on the computer Pushraker runs on (some load
-# a desktop's libraries): nobody would see it, and a printer has no use
-# for them
-LOCAL = frozenset(("dbus", "kde", "qt", "glib", "gnome", "macosx",
-                   "windows", "syslog", "blink1"))
-# In a file whose kinds can't be read from its text (applite.index)
-UNLISTED = frozenset(("kodi", "kodis", "xbmc", "xbmcs"))
-
-
-@functools.lru_cache(maxsize=64)
-def _address_problem(address: str) -> Tuple[str, str]:
-    """(what's wrong, the kind) with an Apprise address: "shape",
-    "unknown" (this Apprise has no such service), "local", "library" (it
-    needs one that isn't installed), "parts"; or ("", kind)."""
-    m = RX_ADDRESS.fullmatch(address)
-    kind = m.group(1).lower() if m else ""
-    if not kind or kind in ("http", "https"):
-        return "shape", kind
-    if kind in LOCAL:
-        return "local", kind
-    if kind in applite.OWN or not (kind in UNLISTED or applite.has(kind)):
-        return "unknown", kind
-    import apprise
-    try:
-        got = apprise.Apprise.instantiate(address)
-        if got is not None:
-            # (Apprise would take its login to another server: refused)
-            return "parts" if applite.astray(
-                address + ("&" if "?" in address else "?") + MARK,
-                [got]) else "", kind
-    except Exception:
-        pass
-    return ("parts" if applite.usable(kind) else "library"), kind
-
-
-def check_address(address: str) -> str:
-    """Why an Apprise address can't be used, for the user; "" when it
-    can."""
-    # (what Apprise logs about it can hold the address)
-    was, log.disabled = log.disabled, True
-    try:
-        what, kind = _address_problem(address)
-    finally:
-        log.disabled = was
-    name = f"{kind}://"
-    if what == "shape":
-        return i18n.t("srv.svc.other.shape")
-    if what == "local":
-        return i18n.t("srv.svc.other.local", kind=name)
-    if what == "unknown":
-        import apprise
-        return i18n.t("srv.svc.other.unknown", kind=name,
-                      version=apprise.__version__)
-    if what == "library":
-        return i18n.t("srv.svc.other.library", kind=name)
-    if what == "parts":
-        return i18n.t("srv.svc.other.parts", kind=name)
-    return ""
-
-
 def problem(v: Dict[str, Any], server: Callable[[str], str]
             ) -> Optional[Tuple[str, str]]:
     """The first of what's wrong with a destination's settings, or None."""
@@ -482,10 +365,6 @@ def problems(v: Dict[str, Any], server: Callable[[str], str]
     field). v: settings.view; tidied in place. server: an address as it is
     stored, "" when it isn't one."""
     t = v["provider"]
-    if t == OTHER:
-        why = check_address(v["secret"]) if v["secret"] else \
-            i18n.t("srv.svc.other.shape")
-        return [(why, "secret")] if why else []
     out: List[Tuple[str, str]] = []
     label = LABELS[t]
     v["service_server"] = v["service_server"].rstrip("/")
@@ -574,8 +453,7 @@ def describe() -> Dict[str, Dict[str, Any]]:
             "signal": i18n.t("srv.svc.tip.signal"),
             "homeassistant": i18n.t("srv.svc.tip.homeassistant"),
             "bark": i18n.t("srv.svc.tip.bark"),
-            "mqtt": i18n.t("srv.svc.tip.mqtt"),
-            OTHER: i18n.t("srv.svc.tip.other")}
+            "mqtt": i18n.t("srv.svc.tip.mqtt")}
     secrets = {
         "slack": (i18n.t("srv.svc.secret.slack"),
                   i18n.t("srv.svc.secret.slack.tip"), "xoxb-..."),
@@ -585,9 +463,7 @@ def describe() -> Dict[str, Dict[str, Any]]:
                           i18n.t("srv.svc.secret.homeassistant.tip"), ""),
         "bark": (i18n.t("srv.svc.secret.bark"),
                  i18n.t("srv.svc.secret.bark.tip"), ""),
-        "mqtt": (i18n.t("srv.svc.secret.mqtt"), "", ""),
-        OTHER: (i18n.t("srv.svc.secret.other"),
-                i18n.t("srv.svc.secret.other.tip"), "service://...")}
+        "mqtt": (i18n.t("srv.svc.secret.mqtt"), "", "")}
     users = {"signal": (i18n.t("srv.svc.user.signal"),
                         i18n.t("srv.svc.user.signal.tip"), "+15551234567"),
              "mqtt": (i18n.t("srv.svc.user.mqtt"),
@@ -598,11 +474,10 @@ def describe() -> Dict[str, Dict[str, Any]]:
                 "signal": i18n.t("srv.svc.chan.signal.tip"),
                 "homeassistant": i18n.t("srv.svc.chan.homeassistant.tip"),
                 "mqtt": i18n.t("srv.svc.chan.mqtt.tip")}
-    warnings = {OTHER: i18n.t("srv.svc.warn.other"),
-                "bark": i18n.t("srv.svc.warn.bark"),
+    warnings = {"bark": i18n.t("srv.svc.warn.bark"),
                 "matrix": i18n.t("srv.svc.warn.matrix")}
     out: Dict[str, Dict[str, Any]] = {}
-    for t in TYPES + (OTHER,):
+    for t in TYPES:
         fields: List[Dict[str, Any]] = []
 
         def add(key: str, label: str, tip: str = "", example: str = "",

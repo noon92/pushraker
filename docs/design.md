@@ -183,10 +183,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   kind. Removing one waits for Save & Apply (struck out, Undo).
 - **Destination types, in every list** (decided 25 Dec): the popular
   ones first (Discord, Email, Home Assistant, ntfy, Telegram; Webhook is
-  under More, 26 Dec), then the rest, each alphabetical; **Other** always last. A type's limit
+  under More, 26 Dec), then the rest, each alphabetical. A type's limit
   ("Text only: Bark can't be sent a picture from a printer.") is in red
   directly under the Type drop-down. Rocket.Chat, Mattermost and
-  Pushbullet aren't offered (decided 25 Dec).
+  Pushbullet aren't offered (decided 25 Dec), and there is no "Other" for
+  any address of Apprise's (it was in 0.5.0b3 only; decided 29 Dec): a
+  service somebody asks for gets a type of its own.
 - **A destination not fully set up is saved as it is** (decided 20 Dec):
   all its missing and wrong fields outlined red (next rule), each printer's
   topic or recipients too, red text above the buttons
@@ -710,7 +712,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Comparisons are easy to find** (decided 26 Dec): Compare printers is
   linked near the top of the README; the comparison of destinations is at
   the top of the destinations page, above everything else. Printers,
-  services and models are in alphabetical order everywhere, "Other" last. A
+  services and models are in alphabetical order everywhere. A
   comparison covers features (pictures, buttons, custom notifications…), not
   only notifications.
 - **What concerns one service goes in that service's section,** not in a

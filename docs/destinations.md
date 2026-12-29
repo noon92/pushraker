@@ -12,8 +12,7 @@ phone, an email account or a program of your own.
   [Email](#email) · [Gotify](#gotify) · [Home Assistant](#home-assistant) ·
   [Matrix](#matrix) · [MQTT](#mqtt) · [ntfy](#ntfy) ·
   [Pushover](#pushover) · [Signal](#signal) · [Slack](#slack) ·
-  [Telegram](#telegram) · [Webhook](#webhook) ·
-  [Any other](#other-apprise-address)
+  [Telegram](#telegram) · [Webhook](#webhook)
 - **Run your own server:** [ntfy server](#ntfy-server) ·
   [Gotify server](#gotify-server)
 - **Settings:** [Add a destination](#adding-a-destination) ·
@@ -54,7 +53,6 @@ with buttons.
 | [Slack](#slack) | ✅ | ✅ | ✅ | ✅ ⁷ | 3 links | ➖ | ✅ | ➖ |
 | [Telegram](#telegram) | ✅ | ✅ | ✅ | ✅ | 3 links ⁸ | ➖ | ✅ | ➖ |
 | [Webhook](#webhook) | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | As data | As data | ➖ | ➖ | ✅ |
-| [Other (Apprise address)](#other-apprise-address) | Depends | Depends | Depends | Some | 3 addresses | ➖ | ➖ | Some |
 
 ✅ means yes and ➖ means no.
 
@@ -66,6 +64,11 @@ with buttons.
 ⁶ You run a small server; the messages themselves go through Signal's.  
 ⁷ The Slack app needs the permission `files:write`.  
 ⁸ Telegram ignores an address without a dot in its name, such as `http://u1`.
+
+<a id="other-apprise-address"></a>
+**Your service isn't in the table?**
+[Ask for it ↗](https://github.com/noon92/pushraker/issues/new), or send the
+notifications to a program of your own with a [webhook](#webhook).
 
 - **Buttons** open the printer's web page or its camera, for example.
   "Links" are named links in the text, and "addresses" are web addresses
@@ -96,7 +99,6 @@ with buttons.
 | [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel | 3,500 characters |
 | [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose | 3,500 characters |
 | [Webhook](#webhook) | An address of your own that accepts data | Your own software | No limit |
-| [Other (Apprise address)](#other-apprise-address) | An account with the service, and its address in Apprise's form | Depends on the service | Longer texts arrive as several messages |
 
 Pushraker shortens a text that is longer, and ends it with "…". A long
 list of spools is divided between several notifications instead. One English
@@ -124,7 +126,6 @@ the notification's editor. It decides how insistently your phone alerts you:
 | Slack | No alert, unless you [changed Slack's settings](#slack) | A mention, which alerts whoever is set in **Mention (optional)** |
 | Telegram | Silent | The usual sound |
 | Webhook | No difference | No difference |
-| Other (Apprise address) | Set in the address, if the service has priorities | Set in the address, if the service has priorities |
 
 **To make faults loud and keep the rest quiet:**
 
@@ -787,48 +788,6 @@ address, as an HTTP POST request with JSON data. For example:
 
 To send notifications in the other direction, from your software
 through Pushraker, see [Incoming notifications](incoming.md).
-
-## Other (Apprise address)
-
-[Apprise ↗](https://github.com/caronc/apprise) is the open-source software
-Pushraker sends notifications with. Apprise can reach well over 100
-services, among them Google Chat, Mattermost, Microsoft Teams,
-Rocket.Chat, WhatsApp and Zulip. With the type **Other (Apprise
-address)**, Pushraker can send to any of them.
-Some of these services cost money or need a company's account.
-
-1. Find your service in
-   [Apprise's list of services ↗](https://appriseit.com/services/). Its
-   page says how to write the service's address. For example, Zulip's
-   address looks like `zulip://botname@organization/token/channel`.
-2. In Pushraker, add a destination, set its **Type** to **Other (Apprise
-   address)** and enter the address in **Apprise address**. Press **Send
-   Test**, then **Save & Apply**.
-
-⚠️ Only the text is sure to arrive, and perhaps the picture. Pushraker
-adds the buttons as addresses under the text. Priorities and a channel for
-each printer don't apply; anything the service can be told, such as a
-priority, goes in the address itself.
-
-- The address usually holds a password or a token, so Pushraker keeps the
-  whole address as a secret.
-- Some printers come with an older Apprise that has fewer services. The
-  Creality Hi's is version 1.2.0. If a service is missing from the Apprise
-  that is installed, the destination's tab says so, and nothing is sent to
-  the destination.
-- Services that show a notification on the computer Pushraker runs on (for
-  example, `dbus://` and `windows://`) can't be used.
-
-**Microsoft Teams and Google Chat** need an account that somebody pays
-for. In Teams, notifications go through a Workflows webhook, and Microsoft
-describes it for Teams with a Microsoft 365 subscription. Google only
-offers webhooks to Google Workspace accounts for businesses. If you have
-such an account, paste the link that Teams or Google Chat gives you into
-**Apprise address**; Pushraker turns it into an Apprise address. In Teams,
-let **Anyone** trigger the workflow. With the type **Webhook** the link
-doesn't work: neither service can read what a webhook destination sends.
-**WhatsApp** only lets businesses send from a program and charges for most
-messages.
 
 ## Adding a destination
 
