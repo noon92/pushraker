@@ -10897,7 +10897,8 @@ class PushNotifications:
 
         async def look() -> None:
             for u in urls:
-                await self.eventloop.take_picture(self._picture, u)
+                # (not turned: only its size is wanted)
+                await self.eventloop.take_picture(self._picture, u, "no")
         self._spawn(look())
 
     def _camera_picture(self, url: str) -> Tuple[Optional[bytes], str]:

@@ -5239,6 +5239,9 @@ def run(data_dir: str, port: Optional[int] = None,
                 "one, add --port and another number.")
         print(f"Open {open_at(bind, int(host.conf['port']))}\n"
               f"Pushraker {__version__}, data: {host.data_dir}", flush=True)
+        # (a Pushraker that wasn't compiled when it was installed is compiled
+        # by this start, 40 MB; on a printer: component_init)
+        resources.trim_aside()
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

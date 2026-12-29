@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -321,6 +322,27 @@ async def test_nothing_to_draw(tp, images):
         with open(path, "rb") as f:
             check("a camera's JPEG starts no program",
                   f.read() == jpeg and not counted.made)
+        c._turns = {"http://cam/down": [("down", 3, True)]}
+        jpegtran, pn.turn._by_jpegtran = pn.turn._by_jpegtran, \
+            lambda *_a: None
+        try:
+            c.env = types.SimpleNamespace(cameras={
+                "down": {"snapshot": "http://cam/down"}})
+            c._cam_sizes, c._cams_tried = {}, set()
+            c._learn_cams()
+            for _ in range(200):
+                if c._cam_sizes:
+                    break
+                await asyncio.sleep(.02)
+            await asyncio.sleep(.2)
+            check("nor does one taken only to see how large it is, of a "
+                  "camera that is upside down", c._cam_sizes
+                  and not counted.made, (c._cam_sizes, counted.made))
+            c._picture("http://cam/down")
+            check("...whose pictures for a notification do",
+                  len(counted.made) == 1)
+        finally:
+            pn.turn._by_jpegtran = jpegtran
 
 
 if __name__ == "__main__":
