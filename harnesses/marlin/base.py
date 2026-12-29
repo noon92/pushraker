@@ -35,7 +35,12 @@ import urllib.parse
 from typing import (Any, Awaitable, Callable, Dict, List, Optional, Sequence,
                     Tuple)
 
-from pushraker import gmeta, jobfile, lowprio, thumbs, webclient
+from pushraker import gmeta, jobfile, lowprio, thumbs
+try:
+    from pushraker import webclient
+except ImportError:
+    # (back to 0.5.0b3 or older without internet: this connector stays)
+    import aiohttp as webclient  # type: ignore
 
 from .lines import Firmware, clean, explain
 from .moonraker import moonraker

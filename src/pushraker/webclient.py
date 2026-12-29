@@ -29,11 +29,13 @@ import socket
 import ssl
 import time
 import urllib.parse
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from concurrent.futures import ThreadPoolExecutor
+from typing import (Any, AsyncIterator, Callable, Dict, List, Optional,
+                    Tuple, Union)
 
 import tornado
-from tornado import (httpclient, httputil, iostream, netutil,
-                     simple_httpclient, tcpclient, websocket)
+from tornado import (http1connection, httpclient, httputil, iostream,
+                     netutil, simple_httpclient, tcpclient, websocket)
 
 
 # Pieces of an answer (up to 64 KB each) that may wait for their reader:
@@ -50,6 +52,9 @@ CONNECT_TIMEOUT = 20.
 # addresses, and a computer has only so many sockets (macOS: 256). The
 # others wait their turn, within their own time limit
 PLACES = 100
+REDIRECTS = 5
+# Names looked up at once
+NAMES = 4
 
 
 class ClientError(Exception):
@@ -70,24 +75,45 @@ class ClientConnectorError(ClientConnectionError):
         self.os_error = error
 
 
+class ClientPayloadError(ClientConnectionError):
+    """The answer was cut off."""
+
+
 class ServerTimeoutError(ClientConnectionError, asyncio.TimeoutError):
     """No answer in time."""
 
 
-class WSServerHandshakeError(ClientError):
+class ClientResponseError(ClientError):
+    """An answer that says no (ClientResponse.raise_for_status)."""
+
+    def __init__(self, status: int, message: str = "") -> None:
+        super().__init__(message or f"HTTP {status}")
+        self.status = self.code = status
+        self.message = message or f"HTTP {status}"
+
+
+class WSServerHandshakeError(ClientResponseError):
     """What answers isn't a websocket (a redirect isn't followed either)."""
 
     def __init__(self, status: int) -> None:
-        super().__init__(f"no websocket: HTTP {status}")
-        self.status = self.code = status
+        super().__init__(status, f"no websocket: HTTP {status}")
 
 
 class AnswerTooBig(ClientError):
     pass
 
 
+# Standalone: an error as whoever still imports aiohttp knows it too
+# (standalone/earlier.py)
+also: Callable[[BaseException], BaseException] = lambda e: e
+
+
 def _raised(e: Any, url: str, connected: bool = True) -> BaseException:
     """What Tornado ended a request with, as one of the errors above."""
+    return also(_error(e, url, connected))
+
+
+def _error(e: Any, url: str, connected: bool) -> BaseException:
     if isinstance(e, ClientError):
         return e
     if isinstance(e, iostream.StreamClosedError) and e.real_error:
@@ -145,10 +171,17 @@ def ping_timeout(heartbeat: Optional[float]) -> Optional[float]:
 
 
 class ClientTimeout:
+    """total: for all of it. sock_read: the longest wait for the next piece.
+    connect, sock_connect: for the connection, at most CONNECT_TIMEOUT."""
+
     def __init__(self, total: Optional[float] = None,
-                 sock_read: Optional[float] = None, **_kw: Any) -> None:
+                 connect: Optional[float] = None,
+                 sock_read: Optional[float] = None,
+                 sock_connect: Optional[float] = None) -> None:
         self.total = total
+        self.connect = connect
         self.sock_read = sock_read
+        self.sock_connect = sock_connect
 
 
 class Headers(httputil.HTTPHeaders):
@@ -218,6 +251,28 @@ class ClientResponse:
         self._client = client
         self._ended = False
         self.content = _Content(self)
+        self.url = client.url
+        self._request: Any = None
+
+    @property
+    def ok(self) -> bool:
+        return self.status < 400
+
+    def raise_for_status(self) -> None:
+        if not self.ok:
+            self.close()
+            raise also(ClientResponseError(self.status))
+
+    def close(self) -> None:
+        """What is left of it isn't read. (Leaving the `with` does this;
+        after `await session.get(...)` whoever asked does.)"""
+        self._request.leave()
+
+    async def __aenter__(self) -> "ClientResponse":
+        return self
+
+    async def __aexit__(self, *_a: Any) -> None:
+        self.close()
 
     async def _chunks(self) -> AsyncIterator[bytes]:
         while not self._ended:
@@ -226,7 +281,12 @@ class ClientResponse:
                 self._room.set()
             if chunk is None:
                 self._ended = True
-                self._client.outcome(self._task)    # (cut off partway?)
+                try:
+                    self._client.outcome(self._task)
+                except ServerTimeoutError:
+                    raise
+                except ClientConnectionError as e:
+                    raise also(ClientPayloadError(str(e))) from None
                 return
             yield chunk
 
@@ -236,7 +296,8 @@ class ClientResponse:
         async for c in self._chunks():
             size += len(c)
             if size > most:         # (leaving the `with` ends the rest)
-                raise AnswerTooBig(f"an answer of over {most >> 20} MB")
+                raise also(AnswerTooBig(
+                    f"an answer of over {most >> 20} MB"))
             got.append(c)
         return b"".join(got)
 
@@ -265,13 +326,14 @@ def _address(url: str, headers: Dict[str, str]) -> str:
 
 class _Request:
     """`async with session.get(...) as r`: the request runs on entering,
-    which returns once the headers are in; the body streams after."""
+    which returns once the headers are in; the body streams after. (Or
+    `r = await session.get(...)`, and r.close() when done with it.)"""
 
     def __init__(self, method: str, url: str, headers: Optional[Dict] = None,
                  json: Any = None, data: Any = None,
-                 timeout: Optional[ClientTimeout] = None,
-                 params: Optional[Dict] = None,
-                 allow_redirects: bool = True, places: Any = None,
+                 timeout: Union[ClientTimeout, float, None] = None,
+                 params: Any = None, allow_redirects: bool = True,
+                 ssl: Any = None, places: Any = None,
                  unix: str = "") -> None:
         self.method = method.upper()
         url = str(url)
@@ -280,7 +342,14 @@ class _Request:
                 urllib.parse.urlencode(params)
         self.headers = dict(headers or {})
         self.url = _address(url, self.headers)
-        self.redirects = allow_redirects
+        # A redirect isn't followed with a key or a login: they would go
+        # along, to whatever address the answer names. Nor is what changes
+        # something
+        self.redirects = allow_redirects and not unix and \
+            self.method == "GET" and not {
+                "x-api-key", "authorization", "cookie"} & {
+                    k.lower() for k in self.headers}
+        self.tls = _tls(ssl)
         self.unix = unix
         self._places = places
         self._placed = False
@@ -293,40 +362,94 @@ class _Request:
             self.headers["Content-Type"] = ctype
         elif data is not None:
             self.body = data if isinstance(data, bytes) else str(data).encode()
-        t = timeout.total if timeout else None
+        if isinstance(timeout, (int, float)):
+            timeout = ClientTimeout(total=timeout)
+        t = getattr(timeout, "total", None)
         self.timeout = float(t) if t else 3600.
+        self.until = 0.             # (when that is over)
+        self.connecting = min(float(x) for x in (
+            CONNECT_TIMEOUT, getattr(timeout, "connect", None),
+            getattr(timeout, "sock_connect", None)) if x)
         # The longest wait for the next piece (a download): Tornado has
         # no such limit, so _watch() keeps it. A slow download that keeps
         # moving may take as long as it needs
-        self.idle = float(timeout.sock_read or 0.) if timeout else 0.
+        self.idle = float(getattr(timeout, "sock_read", None) or 0.)
         self._open = True
         self._heard = False
         self._client: Optional[_Client] = None
         self._task: "Optional[asyncio.Future[Any]]" = None
         self._watcher: "Optional[asyncio.Future[Any]]" = None
+        self._timer: Any = None
+        self._over = False          # no request after this one
+
+    def __await__(self) -> Any:
+        return self.__aenter__().__await__()
 
     async def _place(self) -> None:
         """Its turn, where many are under way: part of its time limit."""
         if self._places is None:
             return
-        began = time.monotonic()
         try:
             await asyncio.wait_for(self._places.acquire(), self.timeout)
         except asyncio.TimeoutError:
-            raise ServerTimeoutError("Timeout before connecting") from None
+            raise also(ServerTimeoutError(
+                "Timeout before connecting")) from None
         self._placed = True
-        self.timeout = max(.001, self.timeout - (time.monotonic() - began))
 
     async def __aenter__(self) -> ClientResponse:
+        self.until = time.monotonic() + self.timeout
         await self._place()
+        # Whatever happens, it is over then: Tornado's own limit isn't
+        # reached by every way a request can go wrong
+        self._timer = asyncio.get_event_loop().call_later(
+            max(0., self.until - time.monotonic()) + .5, self._end)
         try:
-            return await self._begin()
+            r = await self._follow()
+            r._request = self
+            return r
         except BaseException:
-            if self._task is None:
-                self._leave()
+            self.leave()
             raise
+        finally:
+            self._over = True
+            if self._task is None or self._task.done():
+                self._free()
 
-    def _leave(self) -> None:
+    async def _follow(self) -> ClientResponse:
+        """The answer, after its redirects: in the time of one request, and
+        each target asked as an address of its own."""
+        plain = self.headers
+        for _n in range(REDIRECTS + 1):
+            self.timeout = max(.001, self.until - time.monotonic())
+            r = await self._begin()
+            to = r.headers.get("Location")
+            if not self.redirects or not to or \
+                    r.status not in (301, 302, 303, 307, 308):
+                return r
+            self.leave()
+            if self._watcher is not None:
+                self._watcher.cancel()
+            url = urllib.parse.urljoin(self.url, to)
+            if not re.match(r"(?i)https?://[^/]", url):
+                raise also(ClientConnectionError(
+                    "sent on to an address that isn't a web page's"))
+            # (a login in that address is for that one alone)
+            self.headers = dict(plain)
+            self.url = _address(url, self.headers)
+            self._open, self._heard = True, False
+        raise also(ClientConnectionError("sent on too often"))
+
+    def _end(self) -> None:
+        if self._client is not None and not self._client.abort("timed out"):
+            self._client.ended_by = "timed out"
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+        self._over = True
+        self._free()
+
+    def _free(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
         if self._placed:
             self._placed = False
             self._places.release()
@@ -347,8 +470,7 @@ class _Request:
         def on_header(line: str) -> None:
             self._heard = True
             if line.startswith("HTTP/"):
-                state["code"] = httputil.parse_response_start_line(
-                    line.strip()).code
+                state["code"] = int(line.split()[1])
                 state["headers"] = Headers()
             elif line.strip() == "":
                 if not got_headers.done():
@@ -370,30 +492,27 @@ class _Request:
             if q.qsize() >= AHEAD:
                 room.clear()
 
-        # A redirect isn't followed with a key or a login: they would go
-        # along, to whatever address the answer names. Nor is what changes
-        # something
-        secret = {"x-api-key", "authorization"} & {
-            k.lower() for k in self.headers}
+        # (Tornado never follows a redirect here: before 6.6.1 one to an
+        # address that can't be reached never ended, and each had the whole
+        # time again. _follow does)
         req = httpclient.HTTPRequest(
             self.url, method=self.method, headers=self.headers, body=body,
-            follow_redirects=self.redirects and self.method == "GET"
-            and not secret,
-            request_timeout=self.timeout, connect_timeout=CONNECT_TIMEOUT,
+            follow_redirects=False, ssl_options=self.tls,
+            request_timeout=self.timeout, connect_timeout=self.connecting,
             allow_nonstandard_methods=True,
             header_callback=on_header, streaming_callback=on_chunk)
         # A client of its own: the shared one is Moonraker's too, with 10
         # places, and gives no way to end one transfer
         client = self._client = _Client(force_instance=True,
                                         max_body_size=1024 * 1024 * 1024)
-        client.tcp_client = _TCP(min(self.timeout, CONNECT_TIMEOUT),
+        client.tcp_client = _TCP(min(self.timeout, self.connecting),
                                  self.unix)
         client.room = room
         client.url = self.url
         task = self._task = asyncio.ensure_future(
             client.fetch(req, raise_error=False))
         task.add_done_callback(lambda _t: q.put_nowait(None))
-        task.add_done_callback(lambda _t: self._finished())
+        task.add_done_callback(lambda _t: self._finished(client))
         # A transfer stopped on leaving ends in an error nobody asks for
         task.add_done_callback(lambda t: t.cancelled() or t.exception())
         if self.idle:
@@ -402,7 +521,7 @@ class _Request:
             await asyncio.wait([got_headers, task],
                                return_when=asyncio.FIRST_COMPLETED)
         except BaseException:       # (whoever asked was cancelled)
-            await self.__aexit__()
+            self.leave()
             raise
         if not got_headers.done():
             # No answer at all (refused, timed out): raised
@@ -413,6 +532,9 @@ class _Request:
                               client)
 
     async def __aexit__(self, *_a: Any) -> None:
+        self.leave()
+
+    def leave(self) -> None:
         # Left before its end (too big, an error): the connection is closed
         # now, not when the next piece comes (a stalled one's never does)
         self._open = False
@@ -423,14 +545,15 @@ class _Request:
         if self._task is not None and not self._task.done() \
                 and self._client is not None:
             self._client.abort()
-        return None
 
-    def _finished(self) -> None:
+    def _finished(self, client: "_Client") -> None:
+        client.close()
+        if client is not self._client:
+            return                  # (the one before a redirect)
         if self._watcher is not None:
             self._watcher.cancel()
-        if self._client is not None:
-            self._client.close()
-        self._leave()
+        if self._over:
+            self._free()
 
     async def _watch(self) -> None:
         """Ends the transfer once nothing has come for `idle` seconds.
@@ -444,6 +567,46 @@ class _Request:
                 not self._client.room.is_set()
             quiet = 0 if self._heard or held else quiet + 1
             self._heard = False
+
+
+def _tls(ssl_: Any) -> Any:
+    """What `ssl=` says: None or True, certificates are checked; False, they
+    aren't; or a context of one's own."""
+    if ssl_ is None or ssl_ is True:
+        return None
+    if ssl_ is False:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    if isinstance(ssl_, ssl.SSLContext):
+        return ssl_
+    raise TypeError(f"ssl: a context, True or False, not {ssl_!r}")
+
+
+_lookups: Optional[ThreadPoolExecutor] = None
+
+
+class _Names(netutil.Resolver):
+    """An IP address is one at once. (Tornado asks the loop's own threads
+    even for that: with those busy, every printer was lost together.) Names
+    are looked up in a few threads of their own."""
+
+    async def resolve(self, host: str, port: int,       # type: ignore
+                      family: Any = socket.AF_UNSPEC) -> List[Any]:
+        global _lookups
+        host = host.replace("%25", "%")     # (fe80::1%25eth0, in a URL)
+        try:
+            found = socket.getaddrinfo(
+                host, port, family, socket.SOCK_STREAM, 0,
+                socket.AI_NUMERICHOST)
+        except socket.gaierror:
+            if _lookups is None:
+                _lookups = ThreadPoolExecutor(NAMES, "names")
+            found = await asyncio.get_event_loop().run_in_executor(
+                _lookups, socket.getaddrinfo, host, port, family,
+                socket.SOCK_STREAM)
+        return [(x[0], x[4]) for x in found]
 
 
 class _Unix(netutil.Resolver):
@@ -463,12 +626,72 @@ class _TCP(tcpclient.TCPClient):
     later: a scan of a network left a thousand open.)"""
 
     def __init__(self, limit: float, unix: str = "") -> None:
-        super().__init__(resolver=_Unix(path=unix) if unix else None)
+        super().__init__(resolver=_Unix(path=unix) if unix else _Names())
         self.limit = limit
+        self._tls: Any = None
+        self._host = ""
 
-    async def connect(self, *a: Any, **kw: Any) -> Any:     # type: ignore
+    async def connect(self, host: str, port: int,           # type: ignore
+                      ssl_options: Any = None, **kw: Any) -> Any:
+        # The connection is a TLS one from its start (_create_stream).
+        # Tornado's own way puts that on one that is there already, and
+        # before 6.6.2 left it open when the time was over in between
+        self._tls, self._host = ssl_options, host
         kw["timeout"] = self.limit
-        return await super().connect(*a, **kw)
+        try:
+            return await super().connect(host, port, **kw)
+        except Exception as e:
+            # (in this wrapping Tornado says nothing of one that comes after
+            # the request was over: it logged each as an error)
+            raise iostream.StreamClosedError(real_error=e) from None
+
+    def _create_stream(self, max_buffer_size: Any,          # type: ignore
+                       af: Any, addr: Any, **kw: Any) -> Any:
+        if self._tls is None:
+            return super()._create_stream(max_buffer_size, af, addr, **kw)
+        stream = iostream.SSLIOStream(
+            socket.socket(af), ssl_options=self._tls,
+            max_buffer_size=max_buffer_size)
+        return stream, stream.connect(addr, server_hostname=self._host)
+
+
+class _Connection(http1connection.HTTP1Connection):
+    """Tornado's reading of an answer, where its older versions (printers
+    have one of 2020) or a printer's web server need help."""
+
+    def _parse_headers(self, data: bytes) -> Any:
+        # (an answer without a reason, "HTTP/1.1 200", is fine)
+        return super()._parse_headers(re.sub(
+            rb"\A(HTTP/1\.[0-9] [0-9]{3})(\r?\n)", rb"\1 -\2", data))
+
+    async def read_response(self, delegate: Any) -> bool:   # type: ignore
+        try:
+            return await super().read_response(delegate)
+        finally:
+            # One that isn't HTTP: told now, not when the time is over
+            if delegate.final_callback is not None:
+                delegate._handle_exception(
+                    ClientConnectionError, ClientConnectionError(
+                        "the answer can't be read"), None)
+
+    async def _read_body_until_close(self, delegate: Any) -> None:
+        # An answer that doesn't say its size: a piece at a time (before
+        # 6.5.9 all of it was in memory before anybody saw any)
+        size = 0
+        while True:
+            try:
+                piece = await self.stream.read_bytes(65536, partial=True)
+            except iostream.StreamClosedError as e:
+                if e.real_error and not isinstance(
+                        e.real_error, ConnectionResetError):
+                    raise
+                return
+            size += len(piece)
+            if size > self._max_body_size:
+                raise httputil.HTTPInputError("the answer is too long")
+            ret = delegate.data_received(piece)
+            if ret is not None:
+                await ret
 
 
 class _Client(simple_httpclient.SimpleAsyncHTTPClient):
@@ -496,6 +719,10 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
                 return None if room is None or room.is_set() \
                     else room.wait()
 
+            def _create_connection(self, stream: Any) -> Any:
+                c = super()._create_connection(stream)
+                return _Connection(stream, True, c.params, c.context)
+
             def on_connection_close(self) -> None:
                 # Reset partway: told now. (Tornado before 6.6.2 logged it
                 # and went on waiting until the request's time was over)
@@ -515,11 +742,12 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
         """The request's end: Tornado's response, or why it has none (what
         abort() was told, else what went wrong) raised."""
         if self.ended_by:
-            raise ServerTimeoutError(self.ended_by)
+            raise also(ServerTimeoutError(self.ended_by))
         try:
             r = task.result()
         except asyncio.CancelledError:
-            raise ClientConnectionError("the connection was closed") from None
+            raise also(ClientConnectionError(
+                "the connection was closed")) from None
         except Exception as e:
             raise _raised(e, self.url, self.connected) from None
         if r.code == 599:
@@ -586,26 +814,25 @@ class ClientWebSocketResponse:
         return await self.receive()
 
     async def receive(self) -> _Msg:
-        """The next message (pings are answered by themselves); CLOSED once
-        there are no more."""
+        """The next message (pings are answered by themselves), a TEXT one
+        or a BINARY one (its bytes); CLOSED once there are no more."""
         msg = None if self.closed else await self._conn.read_message()
         if msg is None:
             self.closed = True
             return _Msg(WSMsgType.CLOSED)
         if isinstance(msg, bytes):
-            return _Msg(WSMsgType.ERROR if not msg else WSMsgType.TEXT,
-                        msg.decode("utf-8", "replace"))
+            return _Msg(WSMsgType.BINARY, msg)
         return _Msg(WSMsgType.TEXT, msg)
 
     async def send_str(self, text: str) -> None:
         if self.closed:
-            raise ClientConnectionError("websocket closed")
+            raise also(ClientConnectionError("websocket closed"))
         try:
             await self._conn.write_message(text)
         except (websocket.WebSocketClosedError,
                 iostream.StreamClosedError) as e:
             self.closed = True
-            raise ClientConnectionError("websocket closed") from e
+            raise also(ClientConnectionError("websocket closed")) from e
 
     async def send_json(self, data: Any) -> None:
         await self.send_str(jsonlib.dumps(data))
@@ -629,11 +856,12 @@ class _AsWritten(httputil.HTTPHeaders):
 
 class _Socket(websocket.WebSocketClientConnection):
     def __init__(self, url: str, headers: Dict[str, str], limit: float,
-                 **kw: Any) -> None:
+                 tls: Any, **kw: Any) -> None:
         super().__init__(httpclient._RequestProxy(      # type: ignore
             httpclient.HTTPRequest(
                 url, headers=httputil.HTTPHeaders(headers),
-                connect_timeout=limit, request_timeout=limit),
+                connect_timeout=limit, request_timeout=limit,
+                ssl_options=tls),
             httpclient.HTTPRequest._DEFAULTS), **kw)
         # (nothing has been asked yet: that begins with the loop's next turn)
         self.tcp_client = _TCP(limit)
@@ -647,7 +875,8 @@ class _Socket(websocket.WebSocketClientConnection):
 
     def _create_connection(self, stream: Any) -> Any:
         self.request.headers = _AsWritten(self.request.headers)
-        return super()._create_connection(stream)
+        c = super()._create_connection(stream)
+        return _Connection(stream, True, c.params, c.context)
 
 
 def let_go(conn: Any) -> None:
@@ -688,7 +917,7 @@ class ClientSession:
         self.unix = unix
         self._places: Any = None
 
-    def request(self, method: str, url: str, **kw: Any) -> _Request:
+    def request(self, method: str, url: Any, **kw: Any) -> _Request:
         if self.closed:
             raise ClientError("the session is closed")
         if self._places is None:
@@ -704,14 +933,22 @@ class ClientSession:
     def post(self, url: str, **kw: Any) -> _Request:
         return self.request("POST", url, **kw)
 
-    async def ws_connect(self, url: str, heartbeat: Optional[float] = None,
+    def put(self, url: str, **kw: Any) -> _Request:
+        return self.request("PUT", url, **kw)
+
+    def delete(self, url: str, **kw: Any) -> _Request:
+        return self.request("DELETE", url, **kw)
+
+    async def ws_connect(self, url: Any, heartbeat: Optional[float] = None,
                          max_msg_size: int = 4 * 1024 * 1024,
                          timeout: float = CONNECT_TIMEOUT,
-                         **_kw: Any) -> ClientWebSocketResponse:
+                         headers: Optional[Dict[str, str]] = None,
+                         ssl: Any = None) -> ClientWebSocketResponse:
         """timeout: for the connection and the answer to it."""
-        headers: Dict[str, str] = {}
-        url = _address(url, headers)
-        conn = _Socket(url, headers, timeout, ping_interval=heartbeat,
+        headers = dict(headers or {})
+        url = _address(str(url), headers)
+        conn = _Socket(url, headers, timeout, _tls(ssl),
+                       ping_interval=heartbeat,
                        ping_timeout=ping_timeout(heartbeat),
                        max_message_size=max_msg_size)
         coming = asyncio.ensure_future(conn.connect_future)
