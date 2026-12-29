@@ -109,6 +109,10 @@ def test_box(url, p, width, height):
         pg.click("#pr-danger-yes")
         settle(pg, 200)
         check("Don't Check: ticked", pg.is_checked(BOX))
+        pg.select_option("#nt-email-security", "none")
+        pg.select_option("#nt-email-security", "starttls")
+        check("no encryption for a moment: still ticked", pg.is_visible(BOX)
+              and pg.is_checked(BOX))
         Q.save(pg)
         check("...and saved", pg.evaluate(STORED) == ["false"],
               pg.evaluate(STORED))
@@ -142,6 +146,49 @@ SAID = """() => { const b = document.getElementById('pr-dest-bad'),
         focus: document.activeElement === i,
         seen: w.top >= 0 && w.bottom <= innerHeight,
         wide: document.documentElement.scrollWidth - innerWidth}; }"""
+
+
+LINE = """() => { const b = document.querySelector('[data-dest]');
+    return [b.style.getPropertyValue('--ds-line'), b.title]; }"""
+
+
+def test_after_test(url, p):
+    print("Send Test finds that the certificate isn't trusted")
+    b = browser(p)
+    try:
+        pg = opened(b, url)
+        said = [{}]
+
+        def answer(route):
+            route.fulfill(json={"result": {
+                "ok": False, "lines": ["!! no"], "untrusted": said[0]}})
+        pg.route(re.compile(r"/server/pushraker/test(\?|$)"), answer)
+        open_mail(pg)
+        ident = pg.get_attribute("[data-dest]", "data-dest")
+        was = pg.evaluate(LINE)
+        said[0] = {ident: "The certificate isn't trusted."}
+
+        def test():
+            pg.click("#ds-test")
+            settle(pg, 500)
+            pg.keyboard.press("Escape")
+            return pg.evaluate(SAID), pg.evaluate(LINE)
+        got, line = test()
+        check("said at once, above the buttons and at the box", got["above"]
+              == "Mail: The certificate isn't trusted." and got["text"]
+              == "The certificate isn't trusted." and got["red"] == "solid",
+              got)
+        check("...its line in the menu red, with why", line == [
+            "#e5484d", "The certificate isn't trusted."]
+            and was[0] != "#e5484d", (was, line))
+        said[0] = {}
+        got, line = test()
+        check("...and no longer once it is", got["above"] == ""
+              and got["text"] == "" and got["red"] != "solid"
+              and line == was, (got, line))
+        check("nothing to save for it", not pg.is_visible("#pr-unsaved"))
+    finally:
+        b.close()
 
 
 def test_untrusted(url, p, width, height):
@@ -225,6 +272,7 @@ def main():
                 return
             test_box(url, p, 1200, 900)
             test_box(url, p, 375, 667)
+            test_after_test(url, p)
             test_untrusted(url, p, 1200, 900)
             test_untrusted(url, p, 375, 667)
     finally:

@@ -22,7 +22,7 @@ from urllib.parse import SplitResult, urlsplit
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
 # A path as it goes into an address
 _PATH = re.compile(r"(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*")
-# (one may have an apostrophe, but the versions up to 0.5.0b4 sent an email
+# (one may have an apostrophe, but the versions up to 0.5.0b3 sent an email
 # for o'brien@... to brien@..., somebody else: refused as long as one of
 # them can be put back)
 _LOCAL = re.compile(r"[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]{1,64}")

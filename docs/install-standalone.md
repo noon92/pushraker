@@ -210,8 +210,9 @@ Pushraker tells you about a new version.
 1. Run `docker pull ghcr.io/noon92/pushraker`, which downloads the new version.
    Write the name as it is at the end of your install command, for example
    `ghcr.io/noon92/pushraker:beta`. On a 32-bit system, run the `docker build`
-   command again instead. The downloaded image always has the newest finished
-   version of Tornado, the library that Pushraker's web page runs on.
+   command again instead. A new finished version of Tornado, the library that
+   Pushraker's web page runs on, is in the downloaded image usually within a
+   day.
 2. Run `docker rm -f pushraker`, which stops the old version and removes it.
    Your settings are kept.
 3. Run the same command as when you installed Pushraker, with any options you

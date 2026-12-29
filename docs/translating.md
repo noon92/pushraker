@@ -53,7 +53,7 @@ needed. Each harness and plugin has a small file of its own, and those are
 The language files are in this folder on GitHub:
 
 <!-- At a release: the branch and the link on the next line become main. Nothing else on this page names the branch. -->
-> **Folder of language files:** [`src/pushraker/locales` ↗](https://github.com/noon92/pushraker/tree/architecture/src/pushraker/locales), in the branch **`architecture`**
+> **Folder of language files:** [`src/pushraker/locales` ↗](https://github.com/noon92/pushraker/tree/no-apprise/src/pushraker/locales), in the branch **`architecture`**
 
 A branch is one version of the project's files. Use the files of the branch
 named above: another branch may not have them.

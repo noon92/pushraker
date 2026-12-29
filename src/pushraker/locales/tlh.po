@@ -29041,15 +29041,15 @@ msgstr "QIn jan chaw' voqlaHbe'lu'. janlIj 'oHchugh, naDev \"jabbI'ID jan chaw' 
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.why.cert_early"
-msgid "the server's certificate isn't valid yet. Check the printer's date and time"
-msgstr "jan chaw' wa'leS neH lI'. Qoylu'meH jan poH je DaH jaj yI'ol"
+msgid "the server's certificate isn't valid yet. Check the date and time of the device Pushraker runs on"
+msgstr "jan chaw' wa'leS neH lI'. Qoylu'meH Pushraker jan poH je DaH jaj yI'ol"
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.why.cert_expired"
-msgid "the server's certificate has expired. Check the printer's date and time"
-msgstr "rIntaH jan chaw' poH. jan poH je DaH jaj yI'ol"
+msgid "the server's certificate has expired. Check the date and time of the device Pushraker runs on, or renew the server's certificate"
+msgstr "rIntaH jan chaw' poH. Pushraker jan poH je DaH jaj yI'ol, pagh jan chaw' yIchu'qa'"
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 # Machine translated.
@@ -29057,6 +29057,13 @@ msgstr "rIntaH jan chaw' poH. jan poH je DaH jaj yI'ol"
 msgctxt "srv.svc.why.cert_name"
 msgid "the server's certificate is for another server. Check the server's address"
 msgstr "latlh jan 'oS jan chaw'. jan Daq yI'ol"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.cert_own"
+msgid "the server's certificate isn't trusted: it is self-made, or signed by somebody this device doesn't know"
+msgstr "jan chaw' voqlaHbe'lu': jan chaw' chenmoH jan, pagh ghItlhta' Sovbe'bogh jan vay'"
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 # Machine translated.

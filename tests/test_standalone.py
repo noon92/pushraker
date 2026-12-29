@@ -2706,7 +2706,7 @@ async def test_tailscale():
         return web.json_response(prefs)
     tsapp.router.add_get("/localapi/v0/status", status)
     tsapp.router.add_get("/localapi/v0/prefs", get_prefs)
-    tsapp.router.add_patch("/localapi/v0/prefs", patch_prefs)
+    tsapp.router.add_route("PATCH", "/localapi/v0/prefs", patch_prefs)
     fake = FakeMoonraker()
     msrv = TestServer(fake.app())
     await msrv.start_server()

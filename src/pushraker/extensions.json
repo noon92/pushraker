@@ -676,7 +676,7 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
-    "api_check.py": "514d222eeba75e9e9174c0f77b9d1f41a7be38b4b5ab5b87137e8ed0e8ce7dc7",
+    "api_check.py": "b7185892da3d4ff995e4837394d7f5341fdc8da64bb6aa142af5b978fa473a98",
     "client.py": "6a0a16b06dbe111a76e4afb714b4a29b50e70dba52453c33165b242f9075d41a",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
     "harness.json": "8632dd320e67c9e9347015ef805f9728f1af6619bd91b95e33e5d7357d293e14",
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 149466,
+   "size": 149464,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",

@@ -105,16 +105,6 @@ def with_links(text: str, links: str) -> str:
     return cut.rstrip() + "…" + tail
 
 
-def _why(e: Exception) -> str:
-    """A failed request, without its URL (which holds the webhook token):
-    only the kind of failure."""
-    if isinstance(e, web.Timeout):
-        return "timed out"
-    if isinstance(e, web.ConnectionError):
-        return "connection failed"
-    return type(e).__name__
-
-
 def _error(r: web.Response) -> Tuple[int, str]:
     try:
         data = r.json()
@@ -348,7 +338,7 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
                   + (f"&thread_id={thread}" if thread else ""), {},
                   payload, attach)
     except web.RequestException as e:
-        log.warning("Discord: could not connect (%s)", _why(e))
+        log.warning("Discord: %s", sending.why(e))
         return False
     if 200 <= r.status_code < 300:
         no = answers.refused(r, _failed)
@@ -374,7 +364,7 @@ def bot_info(token: str) -> Tuple[Optional[Dict[str, Any]], str]:
                          headers={"Authorization": f"Bot {token}",
                                   "User-Agent": USER_AGENT})
     except web.RequestException as e:
-        return None, i18n.t("srv.set.discord.lost", why=_why(e))
+        return None, i18n.t("srv.set.discord.lost", why=sending.why(e))
     if r.status_code == 401:
         return None, i18n.t("srv.set.discord.refused")
     if r.status_code != 200:
@@ -447,7 +437,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
                   _payload(body, title, notify_type, meta["qsd"]),
                   attach)
     except (web.RequestException, KeyError, ValueError) as e:
-        log.warning("Discord: could not send (%s)", _why(e))
+        log.warning("Discord: %s", sending.why(e))
         return False
     if 200 <= r.status_code < 300:
         no = answers.refused(r, _failed)

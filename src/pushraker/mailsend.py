@@ -33,7 +33,7 @@ from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from . import addresses, arrived, email_html, sending, services, web, within
 
@@ -307,6 +307,8 @@ class _Watched:
     it says something: here each answer has a size and a time in all."""
     sock: Any
     file: Any
+    # Called at each answer over TLS: its certificate was accepted
+    past_tls: Callable[[], None]
     # Answers since DATA was said (0: it wasn't), and whether an email was
     # sent whole without one: it may be on its way
     _data = 0
@@ -322,6 +324,8 @@ class _Watched:
     def getreply(self) -> Tuple[int, bytes]:
         if self.sock is None:
             raise smtplib.SMTPServerDisconnected("please run connect() first")
+        if isinstance(self.sock, ssl.SSLSocket):
+            self.past_tls()
         if self.file is None:
             self.file = _Few(self.sock.makefile("rb"))
         self.file.lines = self.file.size = 0
@@ -347,50 +351,40 @@ class _Cant(Exception):
 
 
 def _why(e: Exception) -> str:
-    """Why the server can't be used, in words component.short_cause knows:
-    a server that isn't reached is waited for until there is internet.
-    (By the kind of error: a system can say it in its own language)"""
+    """sending.why, with what only a mail server says."""
     if isinstance(e, smtplib.SMTPResponseException) and \
             100 <= int(e.smtp_code) <= 999:
         # (its number says more)
         return f"({e.smtp_code}, b'{_said('', e.smtp_error)}')"
-    if isinstance(e, (socket.timeout, TimeoutError)):
-        return "timed out"
-    if isinstance(e, ssl.SSLError):
-        return "SSL error"
-    if isinstance(e, socket.gaierror):
-        return "failed to resolve its name"
-    if isinstance(e, ConnectionRefusedError):
-        return "connection refused"
-    if isinstance(e, OSError) and e.errno or isinstance(
-            e, (ConnectionError, smtplib.SMTPServerDisconnected,
-                smtplib.SMTPResponseException)):
-        # (no way there, or cut off; what answers without a number is no
-        # mail server)
+    if isinstance(e, (smtplib.SMTPServerDisconnected,
+                      smtplib.SMTPResponseException)):
+        # (cut off; what answers without a number is no mail server)
         return "could not connect"
-    return "failed"
+    return sending.why(e, "mail_certificate")
 
 
 def _dial(_smtp: Any, host: str, port: int, timeout: float) -> Any:
     return within.connection((host, port), timeout)
 
 
-def _watched(base: Any) -> Any:
+def _watched(base: Any, past_tls: Callable[[], None]) -> Any:
     # (below SMTP_SSL, which asks what is under it for the connection)
     plain = type("Dialed", (smtplib.SMTP,), {
         "_get_socket": lambda *a: _dial(*a)})
     return type("Smtp", (_Watched, plain) if base is smtplib.SMTP
-                else (_Watched, base, plain), {})
+                else (_Watched, base, plain),
+                {"past_tls": staticmethod(past_tls)})
 
 
-def _connect(a: Account) -> smtplib.SMTP:
+def _connect(a: Account, past_tls: Callable[[], None]) -> smtplib.SMTP:
     smtp: smtplib.SMTP
     if a.security == "ssl":
-        smtp = _watched(smtplib.SMTP_SSL)(
-            a.server, a.port, timeout=CONNECT_TIMEOUT, context=_context(a.verify))
+        smtp = _watched(smtplib.SMTP_SSL, past_tls)(
+            a.server, a.port, timeout=CONNECT_TIMEOUT,
+            context=_context(a.verify))
     else:
-        smtp = _watched(smtplib.SMTP)(a.server, a.port,
-                                      timeout=CONNECT_TIMEOUT)
+        smtp = _watched(smtplib.SMTP, past_tls)(
+            a.server, a.port, timeout=CONNECT_TIMEOUT)
     try:
         if a.security == "starttls":
             try:
@@ -498,13 +492,12 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
             left.append(who)
     if left:
         try:
-            smtp = _connect(a)
+            # (a login that is refused after it is another problem)
+            smtp = _connect(a, lambda: sending.UNTRUSTED.now(meta, False))
         except ssl.SSLCertVerificationError as e:
             log.debug("email: %s", e)
-            why = services.cert_cause(e, "mail_certificate")
-            log.warning("email: %s", services.cause(why) if why
-                        else "SSL error")
-            if why == "mail_certificate":
+            log.warning("email: %s", _why(e))
+            if services.cert_cause(e, "own") == "own":
                 sending.UNTRUSTED.now(meta, True)
             return False
         except _Cant as e:
@@ -526,8 +519,6 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
                 smtp.quit()
             except (OSError, smtplib.SMTPException):
                 smtp.close()
-        if record.arrived:
-            sending.UNTRUSTED.now(meta, False)
     missing = [x for x in a.to if ("mail", x) not in done]
     if missing:
         log.warning("email: %d of %d not sent", len(missing), len(a.to))

@@ -7601,7 +7601,8 @@ window.Restore = {
     }
 
     function updateEmail() {
-        if (!emailAny()) el('nt-email-any').checked = false;
+        // (without encryption it stays as it was, unseen)
+        if (el('nt-email-preset').value !== 'other') el('nt-email-any').checked = false;
         el('nt-email-any-wrap').style.display = emailAny() ? 'flex' : 'none';
         const on = el('nt-email-enabled').checked;
         el('nt-email').style.display = on ? '' : 'none';
@@ -8611,8 +8612,27 @@ window.Restore = {
     const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'discord_user', 'service_channel'];
     // One with only the System notifications' own: every printer's still go
     const sysProblem = d => !!d.problem && d.problem_field === 'system_channels';
-    // One of several recipients is wrong: the others get everything
+    // It is sent to all the same: one of several recipients is wrong (the
+    // others get everything), or its mail server's certificate wasn't trusted
+    // at the last email (certBad)
     const partOnly = d => !!(d.problem && d.problem_part);
+    const certBad = d => probs(d).find(p => p.field === 'email_check_certificate');
+    // After a Send Test: the accounts whose certificate isn't trusted now
+    // ({destination: text}; an older Pushraker says nothing of it)
+    function certNow(now) {
+        if (!now) return;
+        dests.forEach(d => {
+            const was = certBad(d);
+            if (!was === !now[d.id]) return;
+            const all = probs(d).filter(p => p !== was).concat(now[d.id] ? [{ field: 'email_check_certificate', message: now[d.id], part: true }] : []);
+            d.problems = all;
+            d.problem = all.length ? all[0].message : '';
+            d.problem_field = all.length ? all[0].field : '';
+            d.problem_part = !!all.length && all.every(p => p.part);
+            if (d === curDest()) destOutline(d);
+        });
+        renderDestNav();
+    }
     const chanProblem = d => !!(window.PUSHRAKER_PRINTER && d.problem && CHAN_FIELDS.includes(d.problem_field || ''));
     // Every printer whose own channel for this destination has a problem
     // (standalone): this one's, and each other printer's as last read
@@ -8843,7 +8863,7 @@ window.Restore = {
             Object.assign(d, {
                 email_host: v('nt-email-host'), email_port: /^\d+$/.test(v('nt-email-port')) ? Number(v('nt-email-port')) : 0,
                 email_security: el('nt-email-security').value,
-                email_check_certificate: emailAny() && el('nt-email-any').checked ? 'false' : 'true', email_username: v('nt-email-username'),
+                email_check_certificate: el('nt-email-preset').value === 'other' && el('nt-email-any').checked ? 'false' : 'true', email_username: v('nt-email-username'),
                 email_from: v('nt-email-from'), email_to: to === was.replace(/\s*,\s*/g, ',') ? was : to
             });
         }
@@ -8907,10 +8927,11 @@ window.Restore = {
             // (a problem with this printer's channel: its stretch red only)
             const badIds = destMissing(d) ? [] : chanBadIds(d);
             // (only the System notifications' own: not red while a printer's go)
-            const missing = destMissing(d) || (partOnly(d) || chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
+            const cert = (certBad(d) || {}).message;
+            const missing = destMissing(d) || cert || (partOnly(d) || chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
             const off = destOff(d);
             segs.forEach(s => { s.bad = badIds.includes(s.id); });
-            const lineKey = d._removed ? '' : off ? 'turned off' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
+            const lineKey = d._removed ? '' : off ? 'turned off' : missing ? 'off' + (cert || '') : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
             b.classList.toggle('ds-line', !!lineKey);
             if (b.dataset.name !== name || b.dataset.line !== lineKey) {
@@ -8921,7 +8942,7 @@ window.Restore = {
                 const n = segs.length || 1;
                 b.style.setProperty('--ds-line', off || missing ? '#e5484d' : 'linear-gradient(to bottom, '
                     + segs.map((s, i) => `${col(s)} ${(i * 100 / n).toFixed(2)}% ${((i + 1) * 100 / n).toFixed(2)}%`).join(', ') + ')');
-                b.title = !lineKey ? '' : off ? T('dest.off') : missing ? T('dest.js2.line.missing') : segs.map(destLineTip).join('\n');
+                b.title = !lineKey ? '' : off ? T('dest.off') : missing ? missing === cert ? cert : T('dest.js2.line.missing') : segs.map(destLineTip).join('\n');
             }
         });
         have.forEach(b => b.remove());
@@ -11161,7 +11182,7 @@ window.Restore = {
             let data;
             if (all.length > 1) {
                 const lines = [];
-                let okAll = true;
+                let okAll = true, untrusted;
                 for (const p of all) {
                     const mine = p.id === window.PUSHRAKER_PRINTER;
                     // (another printer's unsaved changes: kept since its
@@ -11174,12 +11195,14 @@ window.Restore = {
                     try {
                         const r = await apiAt(p.id, '/server/pushraker/test', 'POST', body);
                         lines.push(...((r && r.lines) || []));
+                        untrusted = (r && r.untrusted) || untrusted;
                         okAll = okAll && !!(r && r.ok);
                     } catch (e) { lines.push('!! ' + e.message); okAll = false; }
                 }
-                data = { lines, ok: okAll };
+                data = { lines, ok: okAll, untrusted };
             } else data = await api('/server/pushraker/test', 'POST', Object.assign({}, payload, { do_not_disturb: dnTimes() }));
             showConsole(data.lines || []);
+            certNow(data.untrusted);
             if (data.ok) el('pr-status').textContent = T('dest.js2.test.sent');
             else el('pr-status').innerHTML = failed;
             runEnd(data.ok ? TH('dest.js2.test.run.sent') : failed, data.ok);

@@ -633,10 +633,6 @@ class NotJSON(HTTPBadRequest, ValueError):
         self.headers["Content-Type"] = "application/json; charset=utf-8"
 
 
-class HTTPForbidden(HTTPException):
-    code = 403
-
-
 class HTTPNotFound(HTTPException):
     code = 404
 
@@ -662,10 +658,6 @@ class HTTPRequestEntityTooLarge(HTTPException):
     def __init__(self, most: int = 0, text: str = "") -> None:
         super().__init__(
             text=text or f"Maximum request body size {most} exceeded")
-
-
-class HTTPServiceUnavailable(HTTPException):
-    code = 503
 
 
 class HTTPFound(HTTPException):
@@ -698,9 +690,6 @@ class Router:
 
     def add_post(self, path: str, handler: Any) -> None:
         self.add_route("POST", path, handler)
-
-    def add_patch(self, path: str, handler: Any) -> None:
-        self.add_route("PATCH", path, handler)
 
     def add_delete(self, path: str, handler: Any) -> None:
         self.add_route("DELETE", path, handler)
@@ -1066,12 +1055,3 @@ class TCPSite(_Site):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         self.port = out[0].getsockname()[1]
         return out
-
-
-class UnixSite(_Site):
-    def __init__(self, runner: AppRunner, path: str) -> None:
-        super().__init__(runner)
-        self.path = path
-
-    def _sockets(self) -> List[socket.socket]:
-        return [netutil.bind_unix_socket(self.path)]

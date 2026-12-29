@@ -30,7 +30,7 @@ import os
 import urllib.parse
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
-from . import answers, discord, settings, web
+from . import answers, discord, sending, settings, web
 
 TIMEOUT = (10., 40.)        # connect, read
 SCHEMES = ("tgram", "discordwh", "discorddm")
@@ -93,7 +93,7 @@ def _request(method: str, url: str, token: str, **kw: Any
             return web.request(method, url, headers=headers,
                                     timeout=TIMEOUT, **kw), ""
     except web.RequestException as e:
-        return None, discord._why(e)
+        return None, sending.why(e)
 
 
 def _json(r: web.Response) -> Dict[str, Any]:

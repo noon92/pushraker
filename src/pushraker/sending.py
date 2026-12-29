@@ -28,6 +28,8 @@ import json
 import logging
 import os
 import re
+import socket
+import ssl
 import threading
 import time
 import traceback
@@ -118,8 +120,8 @@ class _Untrusted:
     """The email accounts whose server had a certificate that isn't trusted
     when it was last sent to: the settings page says so, with the checkbox
     that is the answer, also after a restart (where email is the only
-    destination, no notification can). Until an email arrives; an account
-    that is changed is another one."""
+    destination, no notification can). Until its certificate is accepted; an
+    account that is changed is another one."""
     MOST = 20
 
     def __init__(self) -> None:
@@ -190,8 +192,9 @@ def server(meta: Dict[str, Any], secure: bool) -> str:
 
 
 def verified(meta: Dict[str, Any]) -> bool:
-    """Whether its server's certificate is checked: always, but for an
-    address written by hand in moonraker.conf with verify=no in it."""
+    """Whether its server's certificate is checked: always, but for an email
+    account with "Don't check the server's certificate" ticked, and an address
+    written by hand in moonraker.conf with verify=no in it."""
     return meta["qsd"].get("verify", "").strip().lower() not in (
         "no", "n", "false", "f", "0", "off", "never", "deny", "disable",
         "disabled")
@@ -202,19 +205,25 @@ def tls(meta: Dict[str, Any]) -> Dict[str, Any]:
     return {} if verified(meta) else {"verify": False}
 
 
-def why(e: Exception) -> str:
-    """A request that failed, in the words component.short_cause knows
-    (never with the address: a token can be in it)."""
-    low = str(e).lower()
-    if isinstance(e, web.Timeout):
+def why(e: Exception, own: str = "cert_own") -> str:
+    """What went wrong with a connection, in the words component.short_cause
+    knows: by the kind of error, as a system can say it in its own language
+    (and never with the address: a token can be in it). own: the reason for a
+    certificate that nobody known here has signed."""
+    if isinstance(e, (web.Timeout, socket.timeout, TimeoutError)):
         return "timed out"
-    if isinstance(e, web.SSLError):
-        return "SSL error"
-    if "refused" in low:
-        return "connection refused"
-    if "resolve" in low or "getaddrinfo" in low or "not known" in low:
+    if isinstance(e, (web.SSLError, ssl.SSLError)):
+        name = services.cert_cause(e, own)
+        return services.cause(name) if name else "SSL error"
+    if isinstance(e, socket.gaierror):
         return "failed to resolve"
+    if isinstance(e, ConnectionRefusedError):
+        return "connection refused"
     if isinstance(e, web.ConnectionError):
+        # (its text is ours)
+        return next((x for x in ("connection refused", "failed to resolve")
+                     if x in str(e)), "could not connect")
+    if isinstance(e, ConnectionError) or isinstance(e, OSError) and e.errno:
         return "could not connect"
     return type(e).__name__
 

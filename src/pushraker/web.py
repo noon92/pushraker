@@ -75,7 +75,7 @@ class ConnectionError(RequestException):    # (as requests has it)
 
 
 class SSLError(ConnectionError):
-    pass
+    verify_code = 0         # why its certificate was refused (OpenSSL's)
 
 
 class Timeout(ConnectionError):
@@ -646,7 +646,9 @@ def _named(e: Exception) -> RequestException:
     if isinstance(e, socket.gaierror):
         return ConnectionError("failed to resolve the name")
     if isinstance(e, ssl.SSLError):
-        return SSLError(f"SSL error: {e.reason or type(e).__name__}")
+        no = SSLError(f"SSL error: {e.reason or type(e).__name__}")
+        no.verify_code = getattr(e, "verify_code", 0)
+        return no
     if isinstance(e, ConnectionRefusedError):
         return ConnectionError("connection refused")
     return ConnectionError(f"could not connect: {type(e).__name__}")

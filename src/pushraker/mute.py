@@ -34,7 +34,7 @@ import os
 import re
 import secrets
 from html import escape as html_escape
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import i18n
 

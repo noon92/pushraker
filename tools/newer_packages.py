@@ -3,15 +3,18 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 """Which releases' Docker images have an older Tornado (the library behind
-Pushraker's web page) than PyPI's newest finished one: they are built again
+Pushraker's web page), Pillow (pictures) or certifi (who may sign a server's
+certificate) than PyPI's newest finished one: they are built again
 (.github/workflows/docker.yml, once a day).
 
-    python3 tools/newer_tornado.py 3.12 0.5.0=6.6.2 0.5.1b1=6.6.3
-    # the image's Python, then each image: Pushraker's version=Tornado's
+    python3 tools/newer_packages.py 3.12 \\
+        0.5.0=tornado==6.6.2,pillow==12.0.0,certifi==2026.11.12
+    # the image's Python, then each image: Pushraker's version=what it has
     # tags=["v0.5.0"]    the releases' tags, as JSON; [] when none is
-    # tornado=6.6.3      PyPI's newest
+    # packages=tornado==6.6.3,pillow==12.0.0,certifi==2026.11.12
+    #                    PyPI's newest
 
-An image that doesn't say which Tornado it has counts as an older one."""
+An image that doesn't say what it has counts as an older one."""
 import json
 import re
 import sys
@@ -19,7 +22,8 @@ import time
 import urllib.request
 from typing import Any, Dict, List, Tuple
 
-PYPI = "https://pypi.org/pypi/tornado/json"
+PYPI = "https://pypi.org/pypi/{}/json"
+PACKAGES = ("tornado", "pillow", "certifi")
 RELEASE = re.compile(r"\d+(?:\.\d+)+(?:(?:a|b|rc)\d+)?")
 
 
@@ -61,26 +65,37 @@ def newest(data: Dict[str, Any], python: Tuple[int, ...]) -> str:
         not f.get("yanked") and runs_on(f.get("requires_python"), python)
         for f in files)]
     if not good:
-        raise ValueError("PyPI names no Tornado for this Python")
+        raise ValueError("PyPI names none for this Python")
     return max(good, key=key)
 
 
+def parts(text: str) -> Dict[str, str]:
+    """{package: version} of "tornado==6.6.3,pillow==12.0.0"."""
+    return {name: version for name, _, version in (
+        x.partition("==") for x in text.split(","))}
+
+
 def old(images: List[str], latest: str) -> List[str]:
-    """The tags of the releases whose images have an older one, each once."""
+    """The tags of the releases whose images have an older one of these, each
+    once."""
     out = []
     for image in images:
         version, _, has = image.partition("=")
         if not RELEASE.fullmatch(version):
             raise ValueError(f"{version!r} isn't a release")
-        if key(has) < key(latest) and "v" + version not in out:
+        there = parts(has)
+        if "v" + version not in out and any(
+                key(there.get(name, "")) < key(new)
+                for name, new in parts(latest).items()):
             out.append("v" + version)
     return out
 
 
-def ask() -> Dict[str, Any]:
+def ask(package: str) -> Dict[str, Any]:
     for wait in (5, 30, 0):
         try:
-            with urllib.request.urlopen(PYPI, timeout=30) as r:
+            with urllib.request.urlopen(
+                    PYPI.format(package), timeout=30) as r:
                 return dict(json.loads(r.read()))
         except (OSError, ValueError):
             if not wait:
@@ -90,8 +105,10 @@ def ask() -> Dict[str, Any]:
 
 
 if __name__ == "__main__":
-    latest_ = newest(ask(), tuple(int(n) for n in sys.argv[1].split(".")))
+    python_ = tuple(int(n) for n in sys.argv[1].split("."))
+    latest_ = ",".join(f"{name}=={newest(ask(name), python_)}"
+                       for name in PACKAGES)
     print(f"PyPI's newest: {latest_}; the images: "
           f"{' '.join(sys.argv[2:]) or 'none'}", file=sys.stderr)
     print("tags=" + json.dumps(old(sys.argv[2:], latest_)))
-    print("tornado=" + latest_)
+    print("packages=" + latest_)

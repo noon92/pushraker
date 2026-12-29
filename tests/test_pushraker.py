@@ -8482,7 +8482,7 @@ async def test_no_secrets_in_logs():
         web.post, web.get = real_post, real_get
         logging.getLogger("pushraker.send").removeHandler(h)
     logged = "\n".join(Capture.lines) + "\n" + why
-    check("a failed Discord request is logged", "connection failed" in logged,
+    check("a failed Discord request is logged", "could not connect" in logged,
           logged)
     check("without the webhook or bot token", token not in logged, logged)
 

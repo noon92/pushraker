@@ -274,7 +274,9 @@ sends your password or an email. A mail server that you run yourself often
 has a certificate that it made itself. Nobody can check such a
 certificate, so sending fails, and **Send Test** says that the certificate
 isn't trusted. Once an email has failed for this reason, the settings page
-says so too, until an email arrives or you change the destination.
+says so too. That goes away as soon as the server's certificate is accepted,
+or once you have saved another server, port, encryption, user name or
+**From** address, or ticked the box below.
 
 To send through your server anyway, tick **Don't check the server's
 certificate** on the destination's tab, then press **Save & Apply**. The

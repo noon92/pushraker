@@ -48,8 +48,7 @@ when something goes wrong, when filament runs low, and more.
   camera, or the preview picture of the model being printed.
 - **Destinations.** Notifications can go to Bark, Discord, email, Gotify,
   Home Assistant, Matrix, MQTT, ntfy, Pushover, Signal, Slack, Telegram or a
-  webhook (an address of your own that receives each notification as data),
-  and to many other services by an address.
+  webhook (an address of your own that receives each notification as data).
 - **Quiet when you want it.** [Do not disturb](docs/quiet.md#do-not-disturb)
   makes Pushraker quieter on a schedule, or whenever you turn it on.
   [Mute this print](docs/quiet.md#mute-this-print) stops the notifications

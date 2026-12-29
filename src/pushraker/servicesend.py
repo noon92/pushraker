@@ -21,7 +21,6 @@ import json
 import logging
 import os
 import re
-import socket
 import ssl
 import threading
 import time
@@ -58,19 +57,6 @@ def _tidy(said: Any) -> str:
     """A service's own words for the log: short, and no phone number."""
     text = re.sub(r"\s+", " ", str(said or "")).strip()[:200]
     return re.sub(r"\+\d{6,15}", "<number>", text)
-
-
-def _why_os(e: OSError) -> str:
-    """The same, of a connection made here."""
-    if isinstance(e, socket.gaierror):
-        return "failed to resolve"
-    if isinstance(e, (socket.timeout, TimeoutError)):
-        return "timed out"
-    if isinstance(e, ConnectionRefusedError):
-        return "connection refused"
-    if isinstance(e, ssl.SSLError):
-        return "SSL error"
-    return "could not connect"
 
 
 # ---- sending --------------------------------------------------------------
@@ -596,7 +582,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("%s: %s", label, why(e))
     except OSError as e:
         # (MQTT: a connection of its own)
-        log.warning("%s: %s", label, _why_os(e))
+        log.warning("%s: %s", label, why(e))
     except Fail as e:
         said = _tidy(e.said)
         if said:

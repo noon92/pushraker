@@ -5257,7 +5257,7 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             server("gotify_server", "srv.set.dest.gotify_server",
                    "srv.set.dest.gotify_port")
             if "//[" in v["gotify_server"]:
-                # (the versions up to 0.5.0b4 could send to another address
+                # (the versions up to 0.5.0b3 could send to another address
                 # than an IPv6 one, and one of them can be put back)
                 bad("srv.set.dest.gotify_server", "gotify_server")
         if v["enabled"] or v["secret"]:
@@ -5498,7 +5498,7 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
         bad("email_port", i18n.t("srv.set.mail.port"))
     host = addresses.host(s["email_host"])
     if host and not re.search("[_:]", host):
-        # (one with these isn't taken: the versions up to 0.5.0b4, and one
+        # (one with these isn't taken: the versions up to 0.5.0b3, and one
         # of them can be put back, log in at the server of the user name's
         # address then)
         s["email_host"] = host

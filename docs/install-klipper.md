@@ -346,6 +346,10 @@ changes a package of Moonraker's Python.
   FLSUN T1's plugin), with the Python package Jinja2 3.0 or newer.
 - **Pillow** 8.2 or newer, a Python package for pictures. Pushraker uses it
   to draw the spool pictures and to prepare model previews.
+- **A list of certificates**, the printer's own or the Python package
+  certifi. Pushraker checks by it that a server is the one it says it is.
+  Without one, nothing can be sent to an address with `https://`, which most
+  services have.
 
 ## What is changed on the printer
 

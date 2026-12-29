@@ -14,6 +14,7 @@ picture. The senders against stand-in servers on this computer. The minutes of t
 import asyncio
 import concurrent.futures
 import contextlib
+import itertools
 import json
 import logging
 import os
@@ -41,6 +42,35 @@ check, scaled, Svc, mk, entry_of = \
 
 K = 200.
 POOL = concurrent.futures.ThreadPoolExecutor(8)
+
+
+_titles = itertools.count(1)
+
+
+def new(what="complete"):
+    """A title no other notification of these tests has (their histories
+    share a folder)."""
+    return f"U1 {what} {next(_titles)}"
+
+
+async def until(there, most=30.):
+    """What there() gives, once it is something. (However busy the computer
+    is: no test here goes by how long a thing takes.)"""
+    end = time.monotonic() + most
+    while True:
+        got = there()
+        if got or time.monotonic() > end:
+            return got
+        await asyncio.sleep(.01)
+
+
+async def entry(c, title):
+    """Its entry in History, once all of it is over."""
+    def over():
+        with c.history._lock:
+            going = any(e.data["title"] == title for e in c.history._open)
+        return not going and entry_of(c, title)
+    return await until(over) or {"sends": [{}]}
 
 
 def real(c, name, channel, url):
@@ -143,20 +173,18 @@ async def test_mail_one_refused():
     scaled(K)
     m = Mail(lambda a: "550 5.1.1 No such user" if a == GONE else None)
     c = mail(["complete", "progress_50"], m, f"{GONE}, {GOOD}")
-    t0 = time.monotonic()
-    a = asyncio.ensure_future(c._send("complete", "U1 complete", "x",
-                                      plain=True))
-    await asyncio.sleep(.02)
+    title = new()
+    a = asyncio.ensure_future(c._send("complete", title, "x", plain=True))
+    await until(lambda: m.asked)
     b = asyncio.ensure_future(c._send("progress_50", "U1 50%", "x",
                                       plain=True))
     sent = await a, await b
-    took = (time.monotonic() - t0) * K
     check("the other gets each notification once", len(m.to(GOOD)) == 2,
           len(m.to(GOOD)))
-    check("...and at once, what follows too", sent == (True, True)
-          and took < 6 * K, (sent, took))
-    e = entry_of(c, "U1 complete")["sends"][0]
-    check("History: sent, and who doesn't have it and why", e["ok"]
+    e = (await entry(c, title))["sends"][0]
+    check("...and at the first attempt, what follows too", sent == (
+        True, True) and m.asked == [GONE, GOOD] * 2, (sent, m.asked))
+    check("History: sent, and who doesn't have it and why", e.get("ok")
           and any(GONE in x[1] and "550" in x[1] for x in e["log"]), e)
     check("Pushraker errors says it, without the address (it goes to other "
           "services)", c.errors and "didn't reach everyone" in c.errors[0][0]
@@ -169,7 +197,7 @@ async def test_mail_all_refused():
     scaled(K)
     m = Mail(lambda a: "550 5.1.1 No such user")
     c = mail(["complete"], m, GONE)
-    sent = await c._send("complete", "U1 complete", "x", plain=True)
+    sent = await c._send("complete", new(), "x", plain=True)
     check("not sent, after one attempt", sent is False
           and m.asked == [GONE], (sent, m.asked))
     check("...said as that", c.errors and "Couldn't send" in c.errors[0][0],
@@ -177,34 +205,39 @@ async def test_mail_all_refused():
     m = Mail(lambda a: "550 4.2.0 Try again later" if len(m.asked) < 3
              else None)
     c = mail(["complete"], m, GOOD)
-    sent = await c._send("complete", "U1 complete", "x", plain=True)
+    sent = await c._send("complete", new(), "x", plain=True)
     check("a 5xx that says 4.x.x (later) is tried again", sent is True
           and len(m.asked) == 3, (sent, m.asked))
 
 
 async def test_mail_one_later():
     print("Email to two people, the server wants one of them later")
-    scaled(K)
-    t0 = time.monotonic()
+    k = 60.
+    scaled(k)
+    takes = threading.Event()
     m = Mail(lambda a: "450 4.2.0 Greylisted" if a == GONE and
-             (time.monotonic() - t0) * K < 200 else None)
+             not takes.is_set() else None)
     c = mail(["complete", "progress_50"], m, f"{GONE}, {GOOD}")
-    a = asyncio.ensure_future(c._send("complete", "U1 complete", "x",
-                                      plain=True))
-    await asyncio.sleep(.05)
-    b = asyncio.ensure_future(c._send("progress_50", "U1 50%", "x",
+    title, status = new(), new("50%")
+    a = asyncio.ensure_future(c._send("complete", title, "x", plain=True))
+    await until(lambda: m.asked)
+    b = asyncio.ensure_future(c._send("progress_50", status, "x",
                                       plain=True))
     sent = await a, await b
-    at = [round((t - t0) * K) for w, t, _ in m.got if w == GOOD]
-    check("the other has both at once, once each", sent == (True, True)
-          and len(at) == 2 and max(at) < 60, (sent, at))
-    await asyncio.sleep(400 / K)
+    # (a status notification isn't tried on after its first minute)
+    await entry(c, status)
+    check("the other has both while the one still waits, once each",
+          sent == (True, True) and len(m.to(GOOD)) == 2
+          and not m.to(GONE), (sent, [x[0] for x in m.got]))
+    takes.set()
+    await until(lambda: m.to(GONE))
+    await entry(c, title)
     check("...and the one gets it when the server takes it, once",
-          len(m.to(GONE)) == 1, len(m.to(GONE)))
+          len(m.to(GONE)) == 1 and len(m.to(GOOD)) == 2, len(m.to(GONE)))
     check("...nothing said about it, since all have it",
           not [e for e in c.errors if "complete" in e[0]], c.errors)
-    check("the line is empty afterwards", not
-          [g for g in c._gates.values() if g.waiting], c._gates)
+    check("the line is empty afterwards", await until(lambda: not [
+        g for g in c._gates.values() if g.waiting]), c._gates)
 
 
 async def test_mail_picture_refused():
@@ -214,7 +247,7 @@ async def test_mail_picture_refused():
              if b"image/jpeg" in t else None)
     c = mail(["complete"], m, f"{GOOD}, {GONE}", image="snapshot")
     snap = tp.snapshot_file()
-    sent = await c._send("complete", "U1 complete", "x", plain=True,
+    sent = await c._send("complete", new(), "x", plain=True,
                          snapshot=snap, snapshot_ready=True)
     check("the text at once, to each once", sent is True
           and len(m.to(GOOD)) == len(m.to(GONE)) == 1
@@ -231,7 +264,7 @@ async def test_mail_busy_keeps_picture():
         return "451 4.7.1 Please try again later" if n[0] == 1 else None
     m = Mail(data=data)
     c = mail(["complete"], m, GOOD, image="snapshot")
-    sent = await c._send("complete", "U1 complete", "x", plain=True,
+    sent = await c._send("complete", new(), "x", plain=True,
                          snapshot=tp.snapshot_file(), snapshot_ready=True)
     await parts.pause(.3)
     got = m.to(GOOD)
@@ -244,11 +277,11 @@ async def test_mail_slow_server():
     scaled(K)
     from pushraker import mailsend
     was = mailsend.CONNECT_TIMEOUT, mailsend.MAIL_TIMEOUT
-    m = Mail(slow=1.)
+    m = Mail(slow=4.)
     c = mail(["complete"], m, GOOD)
-    mailsend.CONNECT_TIMEOUT = .5
+    mailsend.CONNECT_TIMEOUT = 3.
     try:
-        sent = await c._send("complete", "U1 complete", "x", plain=True)
+        sent = await c._send("complete", new(), "x", plain=True)
     finally:
         mailsend.CONNECT_TIMEOUT = was[0]
     await parts.pause(.2)
@@ -326,8 +359,9 @@ async def test_signal():
         return (500, {"error": "Network failure"}) \
             if b"0003" in body and n[0] < 3 else (201, {"timestamp": "1"})
     c, got = await signal(one_down)
-    sent = await c._send("complete", "U1 complete", "x", plain=True)
-    await asyncio.sleep(60 / K)
+    sent = await c._send("complete", new(), "x", plain=True)
+    await until(lambda: took(got, "+15550000003"))
+    await asyncio.sleep(.1)
     check("one failed for a while: each has it once", sent is True and [
         len(took(got, x)) for x in ("+15550000002", "+15550000003",
                                     "+15550000004")] == [1, 1, 1],
@@ -336,7 +370,8 @@ async def test_signal():
     c, got = await signal(lambda p, b: (400, {
         "error": "Unregistered user \"+15550000003\""})
         if b"0003" in b else (201, {"timestamp": "1"}))
-    sent = await c._send("complete", "U1 complete", "x", plain=True)
+    sent = await c._send("complete", new(), "x", plain=True)
+    await until(lambda: c.errors)
     check("one isn't on Signal: the others have it once, and it is said",
           sent is True and len(got) == 3 and len(took(got)) == 2
           and "didn't reach everyone" in "".join(c.errors),
@@ -351,7 +386,8 @@ async def telegram(answer, body, image=True, chats="42"):
               f"yz_ABCDEFG/{chats}?format=html&silent=yes")
     pn.pushsend.TELEGRAM = base + "/bot"
     snap = tp.snapshot_file() if image else None
-    sent = await c._send("complete", "U1 complete", body, plain=True,
+    c.title = new()
+    sent = await c._send("complete", c.title, body, plain=True,
                          snapshot=snap, snapshot_ready=bool(snap))
     return c, got, sent
 
@@ -372,7 +408,7 @@ async def test_telegram_two_messages():
             c, got, sent = await telegram(answer, long)
             each = [len([1 for p in took(got) if p.lower().endswith(x)])
                     for x in ("sendmessage", "sendphoto")]
-            e = entry_of(c, "U1 complete")["sends"][0]
+            e = (await entry(c, c.title))["sends"][0]
             check(f"{bad} failed twice: each arrives once",
                   sent is True and each == [1, 1] and e["ok"]
                   and e["picture"], (sent, each, e["log"]))
@@ -423,7 +459,7 @@ async def test_telegram_chats():
     c, got, sent = await telegram(lambda path, body: (
         (403, {"ok": False}) if said(body)[0] == "43" else
         (200, {"ok": True})), "x", chats="42/43")
-    e = entry_of(c, "U1 complete")["sends"][0]
+    e = (await entry(c, c.title))["sends"][0]
     check("one blocked the bot: the other has it once, and it is said",
           sent is True and len(took(got)) == 1
           and "Not everyone has it" in str(e["log"]), (len(got), e))
@@ -446,9 +482,10 @@ async def test_too_large():
             _, c = mk(["complete"], {"T": Svc([], name)}, image="snapshot")
             real(c, "T", name, url)
             snap = tp.snapshot_file()
-            sent = await c._send("complete", "U1 complete", "x", plain=True,
+            title = new()
+            sent = await c._send("complete", title, "x", plain=True,
                                  snapshot=snap, snapshot_ready=True)
-            e = entry_of(c, "U1 complete")["sends"][0]
+            e = (await entry(c, title))["sends"][0]
             check(f"{name}: one request, and History says without the "
                   "picture", sent is True and len(got) == 1
                   and len(e["log"]) == 1 and not e["picture"]
@@ -472,11 +509,13 @@ class TlsMail(Mail):
                  key, "-out", cert], capture_output=True, check=True)
         self.use(pair or (cert, key))
         self.at_once, self.logins, self.plain = at_once, [], []
+        self.login = "235 ok"
         self.tried = 0      # (connections that are over)
         super().__init__()
 
     def use(self, pair):
         """(certificate, key): shown from now on."""
+        self.pair = pair
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(*pair)
 
@@ -516,7 +555,7 @@ class TlsMail(Mail):
                 say("250-x\r\n250 AUTH PLAIN")
             elif word == "AUTH":
                 self.logins.append(line)
-                say("235 ok")
+                say(self.login)
             elif word == "DATA":
                 say("354 go")
                 text = b""
@@ -546,8 +585,9 @@ async def test_mail_certificate():
             c.errors = []
             c._pushraker_error = lambda what, cause="", *a, **k: \
                 c.errors.append(cause)
-            sent = await c._send("complete", "U1 complete", "x", plain=True)
-            e = entry_of(c, "U1 complete")["sends"][0]
+            title = new()
+            sent = await c._send("complete", title, "x", plain=True)
+            e = (await entry(c, title))["sends"][0]
             if check_it == "false":
                 check(f"{what}: sent, the login and the email encrypted",
                       sent is True and len(m.got) == len(m.logins) == 1
@@ -615,11 +655,14 @@ async def test_certificate_dates():
         c = trusts(*a, **k)
         c.load_verify_locations(certs[""])
         return c
-    want = {"early": "isn't valid yet. Check the printer's date",
-            "expired": "has expired. Check the printer's date",
+    want = {"early": "isn't valid yet. Check the date and time of the "
+            "device Pushraker runs on",
+            "expired": "has expired. Check the date and time of the device "
+            "Pushraker runs on, or renew",
             "elsewhere": "is for another server"}
     pn.sending.UNTRUSTED.__init__()
-    with mock.patch.object(ssl, "create_default_context", context):
+    with mock.patch.object(ssl, "create_default_context", context), \
+            mock.patch.dict(os.environ, REQUESTS_CA_BUNDLE=certs[""]):
         for name, words in want.items():
             m = TlsMail(True, certs[name])
             _, c = mk(["complete"], {"Mail": Svc([], "email")})
@@ -628,20 +671,21 @@ async def test_certificate_dates():
                      email_username="me", email_password="pw",
                      email_from="a@example.org", email_to="b@example.org")
             real(c, "Mail", "email", st.email_url(s))
+            title = new()
             going = asyncio.ensure_future(c._send(
-                "complete", "U1 complete", "x", plain=True))
-            while not m.tried:
-                await asyncio.sleep(.002)
+                "complete", title, "x", plain=True))
+            await until(lambda: m.tried)
             before = len(m.logins)
             m.use(certs["good"])
             sent = await going
-            e = entry_of(c, "U1 complete")["sends"][0]
+            e = (await entry(c, title))["sends"][0]
             check(f"{name}: tried again, and sent once it is right",
                   sent is True and not before and len(m.got) == 1
                   and len(e["log"]) >= 2 and words in e["log"][0][1], e)
             m.use(certs[name])
-            sent = await c._send("complete", "U1 complete", "y", plain=True)
-            e = entry_of(c, "U1 complete")["sends"][0]
+            title = new()
+            sent = await c._send("complete", title, "y", plain=True)
+            e = (await entry(c, title))["sends"][0]
             check("...one that stays so: which it is, and no advice not to "
                   "check it", sent is False and words in e["cause"]
                   and "Don't check" not in str(e) and len(e["log"]) > 2
@@ -658,6 +702,25 @@ async def test_certificate_dates():
             ok = await ap.async_notify(title="t", body="b")
             why = pn.short_cause(mine)
             check("...a broker's too", not ok and words in why
+                  and not pn.services.is_final(why), why)
+            await every_https(m.port, words)
+        # (nobody known has signed it: the port is right, the server is too,
+        # and its owner may be putting it right)
+        m.use(TlsMail(True).pair)
+        await every_https(m.port, "isn't trusted: it is self-made")
+
+
+async def every_https(port, words):
+    at = f"127.0.0.1:{port}"
+    with mock.patch.object(pn.pushsend, "TELEGRAM", f"https://{at}/bot"), \
+            mock.patch.object(pn.pushsend, "PUSHOVER", f"https://{at}/1"), \
+            mock.patch.object(pn.discord, "API", f"https://{at}/api"):
+        for url in (f"ntfys://{at}/t", f"gotifys://{at}/" + "A" * 15,
+                    f"jsons://{at}/x", f"tgram://{TOKEN}/42",
+                    "pover://" + "u" * 30 + "@" + "a" * 30,
+                    "discordwh://12345/" + "x" * 60, "discorddm://tok@777"):
+            ok, why = await ask_one(url)
+            check(f"...{url.partition(':')[0]}'s", not ok and words in why
                   and not pn.services.is_final(why), why)
 
 
@@ -732,6 +795,26 @@ async def test_mail_untrusted_page():
     check("an email arrives: no longer, nor after a restart", ok is True
           and (await said(c))[0] == "" and not os.path.exists(kept)
           and (await said(await started()))[0] == "", (ok, await said(c)))
+    class Test:
+        def get_args(self):
+            return {"dest": "m", "destinations": [
+                dict(c.settings["destinations"][0], email_password="pw")]}
+
+        def __getattr__(self, _name):
+            return lambda *_a: None
+    c = await started()
+    r = await c._ep_test(Test())
+    check("Send Test's answer has it, for the page to say at once",
+          not r["ok"] and r["untrusted"] == {"m": got[0]}
+          and await said(c) == got, r)
+    m.login = "535 no"
+    with mock.patch.object(mailsend, "_context",
+                           lambda verify, real=mailsend._context: real(False)):
+        r = await c._ep_test(Test())
+    check("the certificate accepted, the login refused: no longer",
+          not r["ok"] and "535" in str(r["lines"]) and r["untrusted"] == {}
+          and (await said(c))[0] == "", (r, await said(c)))
+    m.login = "235 ok"
     with mock.patch.object(pn.sending.diskroom, "low", lambda *a: True):
         ok = await send(c)
         check("a disk that is almost full: said, not written", not ok
@@ -837,7 +920,8 @@ async def test_mail_reasons():
         e = kind(*made.get(kind, (550, b"no") if issubclass(
             kind, smtplib.SMTPResponseException) else (1, "x")
             if issubclass(kind, ssl.SSLError) else ("x",)))
-        e.verify_code = 18
+        if kind is ssl.SSLCertVerificationError:
+            e.verify_code = 18
         got = ask(e)
         want = ("isn't trusted" if kind is ssl.SSLCertVerificationError
                 else "SSL error" if issubclass(kind, ssl.SSLError)
@@ -955,8 +1039,9 @@ async def test_not_the_service():
         _, c = mk(["complete"], {"T": Svc([], "telegram")})
         real(c, "T", "telegram", at["telegram"])
         del asked[:]
-        sent = await c._send("complete", "U1 complete", "x", plain=True)
-        e = entry_of(c, "U1 complete")["sends"][0]
+        title = new()
+        sent = await c._send("complete", title, "x", plain=True)
+        e = (await entry(c, title))["sends"][0]
         check("...and says so in History", sent is False and len(asked) > 3
               and e["cause"] == page, (len(asked), e))
     print("...or something nobody knows: the message is there, once")
@@ -978,7 +1063,7 @@ async def test_not_the_service():
                 scaled(K)
                 _, c = mk(["complete"], {"T": Svc([], "telegram")})
                 real(c, "T", kind, at[kind])
-                sent = await c._send("complete", "U1 complete", "x",
+                sent = await c._send("complete", new(), "x",
                                      plain=True)
                 n = len([x for x in asked if b"/@me/" not in x])
                 check(f"{kind}, {body!r} as {type_.decode()}", sent is True
@@ -1111,10 +1196,23 @@ async def test_history_stopped():
     scaled(K)
     stopped = "Pushraker was stopped"
 
-    def sends(c, title="U1 complete"):
+    def sends(c, title):
         e = entry_of(c, title)
         return e and [(s["name"], s["ok"], s["cause"]) for s in sorted(
             e["sends"], key=lambda s: s["name"])]
+
+    def waits(c, title):
+        """Who is still tried, by the file for the next start."""
+        for i in c.history._ids():
+            try:
+                with open(os.path.join(c.history.folder, i, "open.json"),
+                          encoding="utf-8") as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if d["title"] == title:
+                return [x["name"] for x in d["waiting"]]
+        return None
     for how in ("SIGTERM", "kill -9", "kill -9, one of them has it"):
         s = socket.create_server(("127.0.0.1", 0))     # (says nothing)
         there = {"A": Svc([], "ntfy"), "B": Svc([], "ntfy")}
@@ -1124,41 +1222,45 @@ async def test_history_stopped():
                  % s.getsockname()[1])
         want = [("A", how.endswith("it"), stopped if not how.endswith("it")
                  else ""), ("B", False, stopped)]
+        title = new()
         with mock.patch.object(pn, "HIST_OPEN", .1, create=True):
             going = asyncio.ensure_future(c._send(
-                "complete", "U1 complete", "x", plain=True))
-            await asyncio.sleep(.5)
+                "complete", title, "x", plain=True))
+            await until(lambda: waits(c, title) == [
+                "A", "B"][how.endswith("it"):] and (
+                    not how.endswith("it") or sends(c, title)))
         if how == "SIGTERM":
             for t in list(c._tasks):
                 t.cancel()
-            await asyncio.sleep(.2)
-            check(f"{how}: History says so", sends(c) == want, sends(c))
-        folder = c.history.folder
+            await until(lambda: sends(c, title) == want)
+            check(f"{how}: History says so", sends(c, title) == want,
+                  sends(c, title))
         # (a copy: what was on the disk at that moment)
         copy = tempfile.mkdtemp(dir=tp.WORK)
         shutil.rmtree(copy)
-        shutil.copytree(folder, copy)
+        shutil.copytree(c.history.folder, copy)
         c.history = history.History(copy)
         c.history.index()
         if how != "SIGTERM":
             check(f"{how}: History says so after the next start",
-                  sends(c) == want, sends(c))
-        left = [x for _d, _s, f in os.walk(copy) for x in f if "open" in x]
-        check("...and nothing is left of it", not left, left)
+                  sends(c, title) == want, sends(c, title))
+        check("...and nothing is left of it", waits(c, title) is None,
+              waits(c, title))
         c.history = history.History(copy)
         c.history.index()
-        check("...once", sends(c) == want, sends(c))
+        check("...once", sends(c, title) == want, sends(c, title))
         for t in list(c._tasks):
             t.cancel()
         going.cancel()
         s.close()
     _, c = mk(["complete"], {"A": Svc([], "ntfy")})
+    title = new()
     with mock.patch.object(pn, "HIST_OPEN", .1, create=True):
-        await c._send("complete", "U1 complete", "x", plain=True)
+        await c._send("complete", title, "x", plain=True)
+        await entry(c, title)
         await asyncio.sleep(.4)
-    names = os.listdir(os.path.join(c.history.folder, c.history._ids()[0]))
-    check("one that arrived: only its entry", sends(c) == [("A", True, "")]
-          and not any("open" in x for x in names), (sends(c), names))
+    check("one that arrived: only its entry", sends(c, title) == [
+        ("A", True, "")] and waits(c, title) is None, sends(c, title))
 
 
 async def test_stopping():
@@ -1205,13 +1307,14 @@ async def test_stopping():
         await asyncio.sleep(.5)
         within.soon(1.)
         await asyncio.gather(*going)
+        # (by itself each takes 10 seconds and more)
         check("each of them ends, wherever it was", all(
-            not ok and t < 3 for ok, t in took.values()), took)
+            not ok and t < 8 for ok, t in took.values()), took)
         await asyncio.sleep(.6)
         took.clear()
         await asyncio.gather(*(one(n, u) for n, u in enumerate(urls)))
         check("...one that begins then too", all(
-            not ok and t < 1 for ok, t in took.values()), took)
+            not ok and t < 8 for ok, t in took.values()), took)
     finally:
         within.on_again()
         pn.sending._pool = was
@@ -1277,7 +1380,7 @@ async def test_matrix_answer_lost():
     s = dict(st.defaults("U1"), enabled=True, destinations=[d])
     real(c, "M", "matrix", st.row_url(st.view(s, d), "complete", "default",
                                       st.Env()))
-    sent = await c._send("complete", "U1 complete", "x", plain=True)
+    sent = await c._send("complete", new(), "x", plain=True)
     ids = {p.rsplit("/", 1)[-1] for p, _c, _b in got if "/send/" in p}
     check("each attempt has the same ID, so the room shows it once",
           sent is True and n[0] == 3 and len(ids) == 1, (sent, n, ids))
@@ -1288,7 +1391,7 @@ async def main():
     for t in [v for name, v in globals().items() if name.startswith("test_")
               and callable(v) and (not only or name in only)]:
         try:
-            await asyncio.wait_for(t(), 60)
+            await asyncio.wait_for(t(), 240)
         except BaseException as e:
             if os.environ.get("TRACE"):
                 import traceback

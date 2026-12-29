@@ -20788,17 +20788,22 @@ msgstr ""
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.cert_early"
-msgid "the server's certificate isn't valid yet. Check the printer's date and time"
+msgid "the server's certificate isn't valid yet. Check the date and time of the device Pushraker runs on"
 msgstr ""
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.cert_expired"
-msgid "the server's certificate has expired. Check the printer's date and time"
+msgid "the server's certificate has expired. Check the date and time of the device Pushraker runs on, or renew the server's certificate"
 msgstr ""
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.cert_name"
 msgid "the server's certificate is for another server. Check the server's address"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.cert_own"
+msgid "the server's certificate isn't trusted: it is self-made, or signed by somebody this device doesn't know"
 msgstr ""
 
 #. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.

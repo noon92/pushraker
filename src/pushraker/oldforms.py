@@ -4,7 +4,7 @@
 
 """Addresses written by hand in moonraker.conf (a [pushraker] section that
 carries the notifications itself), in the forms Apprise has for the services
-Pushraker sends to: the versions up to 0.5.0b4 took any of them.
+Pushraker sends to: the versions up to 0.5.0b3 took any of them.
 
   line("render, ntfys://ntfy.sh/a/b")   # "render, pntfy://...\\nrender, ..."
 
