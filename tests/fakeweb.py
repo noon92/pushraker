@@ -195,6 +195,8 @@ class Headers(dict):
 
 
 class Answer:
+    unpack = True
+
     def __init__(self, url, status, headers, reader, writer, method):
         self.url, self.status, self.headers = url, status, headers
         self._r, self._w, self._method = reader, writer, method
@@ -238,7 +240,8 @@ class Answer:
                 got.append(await self._piece())
             self._body = b"".join(got)
             self.close()
-            if self.headers.get("Content-Encoding") == "gzip":
+            if self.unpack and self.headers.get(
+                    "Content-Encoding") == "gzip":
                 self._body = gzip.decompress(self._body)
         return self._body
 
@@ -329,9 +332,11 @@ class ClientSession:
         return self.request("HEAD", url, allow_redirects=False, **kw)
 
     async def _request(self, method, url, headers=None, json=None, data=None,
-                       allow_redirects=True, params=None):
+                       allow_redirects=True, params=None,
+                       auto_decompress=True):
         for _n in range(10):
             r = await self._ask(method, url, headers, json, data, params)
+            r.unpack = auto_decompress
             to = r.headers.get("Location")
             if not allow_redirects or r.status not in (
                     301, 302, 303, 307, 308) or not to:

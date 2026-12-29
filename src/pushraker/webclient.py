@@ -226,11 +226,7 @@ class ClientResponse:
                 self._room.set()
             if chunk is None:
                 self._ended = True
-                self._client.check()
-                r = self._task.result()
-                if r.code == 599:
-                    # Cut off partway
-                    raise _raised(r.error, r.request.url)
+                self._client.outcome(self._task)    # (cut off partway?)
                 return
             yield chunk
 
@@ -358,7 +354,10 @@ class _Request:
                 if not got_headers.done():
                     got_headers.set_result(True)
             else:
-                state["headers"].parse_line(line)
+                # (added as it is: parse_line leaves some Tornados' line
+                # ends in the value)
+                name, _, value = line.partition(":")
+                state["headers"].add(name, value.strip())
 
         def on_chunk(chunk: bytes) -> None:
             # Left the `with` early (too big, an error): the transfer
@@ -390,6 +389,7 @@ class _Request:
         client.tcp_client = _TCP(min(self.timeout, CONNECT_TIMEOUT),
                                  self.unix)
         client.room = room
+        client.url = self.url
         task = self._task = asyncio.ensure_future(
             client.fetch(req, raise_error=False))
         task.add_done_callback(lambda _t: q.put_nowait(None))
@@ -405,11 +405,8 @@ class _Request:
             await self.__aexit__()
             raise
         if not got_headers.done():
-            client.check()
-            r = task.result()
-            if r.code == 599:
-                # No answer at all (refused, timed out): raised
-                raise _raised(r.error, self.url, client.connected)
+            # No answer at all (refused, timed out): raised
+            r = client.outcome(task)
             return ClientResponse(r.code, Headers(r.headers), q, task,
                                   client)
         return ClientResponse(state["code"], state["headers"], q, task,
@@ -479,6 +476,7 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
 
     _conn: Any = None
     ended_by = ""       # why abort() ended it
+    url = ""
     room: Any = None    # (an asyncio.Event; _Request sets it)
 
     @property
@@ -513,10 +511,20 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
             return self._conn
         return connect
 
-    def check(self) -> None:
-        """Raises why abort() ended the request, if it did."""
+    def outcome(self, task: "asyncio.Future[Any]") -> Any:
+        """The request's end: Tornado's response, or why it has none (what
+        abort() was told, else what went wrong) raised."""
         if self.ended_by:
-            raise ClientConnectionError(self.ended_by)
+            raise ServerTimeoutError(self.ended_by)
+        try:
+            r = task.result()
+        except asyncio.CancelledError:
+            raise ClientConnectionError("the connection was closed") from None
+        except Exception as e:
+            raise _raised(e, self.url, self.connected) from None
+        if r.code == 599:
+            raise _raised(r.error, self.url, self.connected)
+        return r
 
     def abort(self, reason: str = "") -> bool:
         """Closes the connection: the request ends in an error (`reason`)

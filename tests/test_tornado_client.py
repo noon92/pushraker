@@ -472,12 +472,12 @@ async def stalls(th, app, srv, s, piece):
             return 0, "still waiting", 6.
     got, err, took = await limited("/stall?n=1", 1.)
     check("a download that stalls ends in an error soon after its limit",
-          got == len(piece) and err.startswith("ClientConnectionError")
+          got == len(piece) and err.startswith("ServerTimeoutError")
           and "timed out" in err and .7 < took < 3, (got, err, took))
     check("...and its connection is closed", await ended("1"))
     got, err, took = await limited("/silent", 1.)
     check("one that never answers ends the same way",
-          err.startswith("ClientConnectionError") and took < 3,
+          err.startswith("ServerTimeoutError") and took < 3,
           (got, err, took))
     got, err, took = await limited("/slow", 1.)
     check("a slow one that keeps moving is read whole, past the limit "

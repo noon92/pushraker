@@ -161,6 +161,7 @@ class CentauriCarbon:
     async def drop(self):
         for ws in list(self.sockets):
             await ws.close()
+            self.sockets.discard(ws)        # (its handler ends in a moment)
 
     async def _thumb(self, _r):
         from fakeweb import web

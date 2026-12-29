@@ -666,7 +666,8 @@ class _Exchange(httputil.HTTPMessageDelegate):
                 except Exception:
                     log.exception("Error sending an answer")
                     self.conn.close()
-            await self._rest(request)
+            if getattr(resp, "status", 0) != HTTPRequestTimeout.code:
+                await self._rest(request)
             if self.conn.stream is not None and not self._closed():
                 self.conn.finish()
         except BaseException:
