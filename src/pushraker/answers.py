@@ -72,6 +72,8 @@ def refused(answer: Any, failed: Callable[[Dict[str, Any]], Any]) -> str:
     comes, an answer that is empty or that nobody knows, the message is there:
     a proxy or a compatible server can have one of its own, and it would be
     sent again and again."""
+    if answer.status_code == 204:       # (it has no answer to give)
+        return ""
     if is_page(answer):
         return "page"
     try:
