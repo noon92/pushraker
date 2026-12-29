@@ -14544,6 +14544,11 @@ msgctxt "srv.cmp.cam.failed"
 msgid "the printer's camera failed ({why})"
 msgstr ""
 
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place. The log is Pushraker's own.
+msgctxt "srv.cmp.cam.unconverted"
+msgid "the camera's picture isn't a JPEG and couldn't be converted (the log says why)"
+msgstr ""
+
 #. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
 msgctxt "srv.cmp.cam.memory"
 msgid "not taken: the printer has only {free} MB of memory free"

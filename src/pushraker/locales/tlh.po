@@ -20299,6 +20299,13 @@ msgctxt "srv.cmp.cam.failed"
 msgid "the printer's camera failed ({why})"
 msgstr "lujta' chenmoHwI' mIllogh qonwI' ({why})"
 
+#. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place. The log is Pushraker's own.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cam.unconverted"
+msgid "the camera's picture isn't a JPEG and couldn't be converted (the log says why)"
+msgstr "JPEG 'oHbe' mIllogh; choHlaHbe' De'wI' (meq 'agh QonoS)"
+
 #. Why there's no camera picture, in a notification ("Error sending camera image: …"), the editor or a picture in its place.
 # Machine translated.
 #, fuzzy

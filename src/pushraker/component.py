@@ -712,17 +712,19 @@ class _TooLarge(ValueError):
     """A picture that can't be sent for its size alone."""
 
 
-def _rgb(raw: bytes) -> Any:
-    """A picture's bytes as an RGB image (Pillow); ValueError when it has
-    more pixels than a printer should hold."""
-    import io
-    from PIL import Image
-    # (reads the header only)
-    img = Image.open(io.BytesIO(raw), formats=PICTURE_KINDS)
-    if img.width * img.height > PICTURE_PIXELS:
-        raise ValueError("the picture is too large "
-                         f"({img.width} x {img.height})")
-    return img.convert("RGB")
+def _jpeg_of(raw: bytes) -> bytes:
+    """A picture of any kind as a JPEG (images.py, in a program of its own);
+    images.TooLarge when it has more pixels than a printer should hold,
+    images.Failed when that is only for the memory that is left."""
+    if images is None:
+        raise ImportError("Pillow isn't installed")
+    free = bootguard.free_mb()
+    return images.convert(raw, PICTURE_KINDS, PICTURE_PIXELS,
+                          PICTURE_PIXELS if free < 0 else (
+                              free - turn.PILLOW_MB - turn.SPARE_MB)
+                          * 1e6 / turn.PIXEL_BYTES)
+
+
 # (runout_exception_id: printers.py)
 # No internet when a send needs it: wait this long at most for it to
 # return. Waiting doesn't count as an attempt (nothing was delivered).
@@ -10993,12 +10995,13 @@ class PushNotifications:
         if start >= 0:
             return buf[start:], ""
         try:
-            import io
-            img = _rgb(buf)
-            out = io.BytesIO()
-            img.save(out, "JPEG", quality=90)
-            return out.getvalue(), ""
-        except Exception:
+            return _jpeg_of(buf), ""
+        except Exception as e:
+            if images is not None and isinstance(e, images.Failed) and \
+                    not isinstance(e, images.Unreadable):
+                logging.warning("[pushraker] a camera picture wasn't "
+                                "converted: %s", e)
+                return None, i18n.t("srv.cmp.cam.unconverted")
             head = buf[:40].decode("latin-1", "replace").strip()
             return None, i18n.t("srv.cmp.cam.not_picture", start=repr(head)) \
                 if head else i18n.t("srv.cmp.cam.nothing")
@@ -17731,23 +17734,16 @@ class PushNotifications:
         if len(raw) > API_PICTURE_MAX:
             raise _TooLarge(f"over {API_PICTURE_MAX // (1024 * 1024)} MB")
         try:
-            import io
-            try:
-                img = _rgb(raw)
-            except ValueError as e:
-                if "too large" in str(e):
-                    raise _TooLarge(str(e))
-                raise
-            out = io.BytesIO()
-            img.save(out, "JPEG", quality=90)
-            raw = out.getvalue()
-        except ImportError:
+            raw = _jpeg_of(raw)
+        except Exception as e:
+            if images is not None and isinstance(e, images.TooLarge):
+                raise _TooLarge(str(e))
+            if images is not None and isinstance(e, images.Unreadable):
+                raise ValueError("not a picture")
+            # (no Pillow here, or its program couldn't run: as it came)
+            logging.info("[pushraker] a sent picture isn't made anew: %s", e)
             if not raw.startswith(b"\xff\xd8"):
                 raise ValueError("only JPEG on this printer")
-        except _TooLarge:
-            raise
-        except Exception:
-            raise ValueError("not a picture")
         tmpdir = diskroom.mkdtemp("pushraker_")
         path = os.path.join(tmpdir, "snapshot.jpg")
         with open(path, "wb") as f:
@@ -25787,24 +25783,38 @@ class PushNotifications:
         return out
 
     def _render_rows(self, rows: List[Dict[str, Any]]) -> Optional[str]:
+        return self._render_all([rows])[0]
+
+    def _render_all(self, pictures: List[List[Dict[str, Any]]]
+                    ) -> List[Optional[str]]:
+        """The spool picture of each of these rows, all drawn by one
+        program (images.py); None: none, the text goes out alone.
+        Blocking."""
+        none: List[Optional[str]] = [None] * len(pictures)
         if images is None:
-            return None
+            return none
         free = bootguard.free_mb() if self._on_printer else -1
         if 0 <= free < bootguard.MIN_FREE_MB:
             logging.info("[pushraker] %s: %d MB of memory free, no spool "
                          "image", self.name, free)
-            return None
+            return none
+        out: List[Optional[str]] = []
         tmpdir = ""
         try:
-            # (a temp folder that is full or read-only: the text alone)
-            tmpdir = diskroom.mkdtemp("pushraker_")
-            return images.render(rows, os.path.join(tmpdir, "spools.jpg"))
+            for jpeg in images.work([images.rows_job(r) for r in pictures]):
+                # (a temp folder that is full or read-only: the text alone)
+                tmpdir = diskroom.mkdtemp("pushraker_")
+                path = os.path.join(tmpdir, "spools.jpg")
+                with open(path, "wb") as f:
+                    f.write(jpeg)
+                out.append(path)
+                tmpdir = ""
         except Exception as e:
             if tmpdir:
                 shutil.rmtree(tmpdir, ignore_errors=True)
             logging.warning("[pushraker] spool image failed: %s",
                             i18n.in_english(e))
-            return None
+        return (out + none)[:len(pictures)]
 
     async def _send_parts(self, rid: str, *args: Any, **kw: Any) -> bool:
         """_send_parts_now, within the notification's "at most one every
@@ -25938,6 +25948,14 @@ class PushNotifications:
                         keyed.append((tuple(idx), (
                             t, body, [row_fn(issues[i]) for i in idx])))
                 out = []
+                # (a text split over several messages: their pictures
+                # drawn together, by one program)
+                split = {key: rows if remaining else self._no_amounts(rows)
+                         for key, (_t, _b, rows) in keyed
+                         if key not in paths} if d_kind == "spool" else {}
+                ready = dict(zip(split, await self.eventloop.run_in_thread(
+                    self._render_all, list(split.values())))) \
+                    if len(split) > 1 else {}
                 for key, (t, b, rows) in keyed:
                     path = await shared(d_kind) if d_kind in (
                         "render", "snapshot") else None
@@ -25953,8 +25971,9 @@ class PushNotifications:
                         if key not in paths:
                             if not remaining:
                                 rows = self._no_amounts(rows)
-                            drawn = await self.eventloop.run_in_thread(
-                                self._render_rows, rows)
+                            drawn = ready.pop(key) if key in ready else \
+                                await self.eventloop.run_in_thread(
+                                    self._render_rows, rows)
                             paths[key] = await self.eventloop.run_in_thread(
                                 self._named_copy, drawn, t)
                             if drawn and paths[key] != drawn:

@@ -46,6 +46,7 @@ TRAN_WAIT = 5.
 # measured for 1920 x 1080); jpegtran needs about as much
 PIXEL_BYTES = 8
 SPARE_MB = 8
+PILLOW_MB = 25
 # A snapshot address that asks for a turned picture itself (go2rtc's
 # frame.jpeg?rotate=90)
 _ASKS = re.compile(r"(?:rotat|flip|mirror|transpose|orientation)[^&/?]*", re.I)
@@ -187,23 +188,11 @@ def _by_jpegtran(data: bytes, to: int) -> Optional[bytes]:
 
 def _by_pillow(data: bytes, to: int,
                most: float = float("inf")) -> Optional[bytes]:
+    """In a program of its own (images.py)."""
     try:
-        import io
-
-        from PIL import Image, JpegImagePlugin
-        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as img:
-            if img.width * img.height > most:
-                # (a file whose size _frame couldn't tell)
-                raise ValueError(f"{img.width} x {img.height}: too large")
-            how = {"qtables": img.quantization,
-                   "subsampling": JpegImagePlugin.get_sampling(img)}
-            if img.info.get("icc_profile"):
-                how["icc_profile"] = img.info["icc_profile"]
-            if img.mode not in ("L", "RGB"):
-                how, img = {"quality": 90}, img.convert("RGB")
-            out = io.BytesIO()
-            img.transpose(_PILLOW[to]).save(out, "JPEG", **how)
-            return out.getvalue()
+        from . import images
+        return images.work([{"what": "turn", "by": _PILLOW[to],
+                             "most": most}], data)[0]
     except Exception as e:      # (no Pillow; a picture it can't read)
         logging.info("[pushraker] a camera picture isn't turned anew: %s", e)
         return None
@@ -231,8 +220,13 @@ def turned(data: bytes, to: int, pixels: int = 20_000_000,
                          "the memory there is", wide, high)
             return _with_note(plain, to)
         with _ONE:
-            return _by_jpegtran(plain, to) or _by_pillow(plain, to, most) or \
-                _with_note(plain, to)
+            got = _by_jpegtran(plain, to)
+        # (Pillow's program takes memory before it has a picture)
+        least = most if free_mb < 0 else min(
+            pixels, (free_mb - SPARE_MB - PILLOW_MB) * 1e6 / PIXEL_BYTES)
+        return got or (_by_pillow(plain, to, least) if least > 0
+                       and wide * high <= least else None) or \
+            _with_note(plain, to)
     except Exception as e:
         logging.warning("[pushraker] a camera picture isn't turned: %s", e)
         return data

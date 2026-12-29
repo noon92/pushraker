@@ -23,6 +23,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Nothing whole in memory that could be large.** Downloads stream to
   disk in small pieces; anything gathered has a size limit, a much
   smaller one on a printer than standalone.
+- **As little memory as possible, and what was used is handed back**
+  (decided 29 Dec): it belongs to the printer. Python never lets go of a
+  library, so pictures are drawn, converted and turned by a program of
+  their own (images.py starts drawing.py) that ends with them; Pillow is
+  never loaded where Pushraker runs, by a harness or plugin either.
 - **Heavy jobs on a printer** (diagnostics) are refused while printing or
   when memory is short, and stop if Moonraker's memory grows past a
   budget (bootguard.py).

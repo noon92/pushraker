@@ -155,7 +155,7 @@ from pushraker import settings as cfg  # noqa: E402
 # (each registers what it sends to)
 from pushraker import (discord, ntfy, pushsend, servicesend,  # noqa: E402,F401
                        webhooksend)
-from pushraker import email_html, engine, images, sending  # noqa: E402
+from pushraker import drawing, email_html, engine, images, sending  # noqa: E402
 
 work = tempfile.mkdtemp(prefix="pushraker_deps_")
 jpg = images.problem("No camera picture", "check_deps.py test",
@@ -175,7 +175,7 @@ try:
           os.path.getsize(out) > 1000)
 except Exception as e:
     check("images.render draws the spool picture", False, repr(e))
-f = images.font(True, 30)
+f = drawing.font(True, 30)
 check("a font at a size (TrueType, or Pillow's own)", f is not None,
       type(f).__name__)
 
