@@ -16,7 +16,7 @@ for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY",
           "all_proxy", "ALL_PROXY"):
     os.environ.pop(k, None)
 
-import requests                                             # noqa: E402
+from pushraker import web  # noqa: E402
 
 from pushraker import (addresses, mailsend, mqtt, sending,  # noqa: E402
                        pushsend, services,
@@ -108,8 +108,8 @@ def stand_in(answer=None):
 
     def request(method, url, **kw):
         asked.append((method, url, kw))
-        r = requests.Response()
-        r.status_code, r._content = answer or (
+        r = web.Response()
+        r.status_code, r.content = answer or (
             200, b'{"ok": true, "status": 1, "id": "1"}')
         return r
     return asked, request
@@ -117,15 +117,15 @@ def stand_in(answer=None):
 
 def sent(url, answer=None):
     asked, request = stand_in(answer)
-    was = requests.request, requests.post
-    requests.request = request
-    requests.post = lambda where, *a, **kw: request(
+    was = web.request, web.post
+    web.request = request
+    web.post = lambda where, *a, **kw: request(
         "POST", where, **dict(kw, data=a[0] if a else kw.get("data")))
     try:
         ap = sending.Services()
         ok = ap.add(url) and ap.notify(title="T", body="b")
     finally:
-        requests.request, requests.post = was
+        web.request, web.post = was
     return asked, bool(ok)
 
 
@@ -307,7 +307,7 @@ def test_webhook():
         s, d = saved("webhook", webhook_url=u)
         asked, _ = sent(st.webhook_url(st.view(s, d), "complete", st.Env()))
         kw = asked[0][2]
-        fields[u] = (sorted(json.loads(kw["data"])),
+        fields[u] = (sorted(kw["json"]),
                      kw["headers"]["Content-Type"])
     check("both senders give the same fields", len(
         set(map(str, fields.values()))) == 1, fields)
@@ -531,7 +531,7 @@ def test_causes():
             ("homeassistant", (400, b"{}"), "action"),
             ("matrix", (401, b'{"errcode": "M_UNKNOWN_TOKEN"}'), "expired")):
         asked, request = stand_in(answer)
-        was, requests.request = requests.request, request
+        was, web.request = web.request, request
         try:
             getattr(servicesend, {"homeassistant": "_homeassistant",
                                   "matrix": "_matrix"}[kind])(
@@ -541,7 +541,7 @@ def test_causes():
         except servicesend.Fail as e:
             got = e.cause
         finally:
-            requests.request = was
+            web.request = was
         check(f"{kind}, {answer[0]}: {want}", got == want, got)
     check("Home Assistant's own answer to an action it doesn't know is told "
           "apart (it has just started: tried again)", services.is_action(

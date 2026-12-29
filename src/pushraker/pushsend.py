@@ -10,8 +10,8 @@ says (settings.row_url makes the addresses):
   gotify://<server[:port]>[/<path>]/<app token>?priority=high
       &format=markdown                                      (gotifys: https)
 
-Nothing logged holds an address: a token can be in it (requests puts the
-address in its exceptions, so only the kind of failure is logged)."""
+Nothing logged holds an address: a token can be in it (only the kind of a
+failure is)."""
 
 from __future__ import annotations
 
@@ -20,11 +20,9 @@ import logging
 import mimetypes
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
-import requests
-
-from . import answers, arrived, i18n, sending, services
+from . import answers, arrived, i18n, sending, services, web
 from .sending import why
 
 log = logging.getLogger(sending.LOG)
@@ -32,19 +30,21 @@ TIMEOUT = (10., 60.)      # connect, read: same as the component
 
 
 def _post(label: str, url: str, move: bool = False,
-          good: Tuple[str, Any] = ("", None), **kw: Any) -> bool:
+          failed: Callable[[Dict[str, Any]], Any] = lambda x: x.get("error"),
+          **kw: Any) -> bool:
     """Whether a message arrived; else why goes to the log. move: it may be
     sent on to another address (answers.limited says how far). Else never:
-    that would hand the token to it. good: what its own answer has."""
+    that would hand the token to it. failed: whether its answer
+    says that it did."""
     kw["headers"] = dict(sending.AGENT, **kw.get("headers", {}))
     try:
-        r = requests.post(url, timeout=TIMEOUT, allow_redirects=move, **kw)
-    except requests.RequestException as e:
+        r = web.post(url, timeout=TIMEOUT, allow_redirects=move, **kw)
+    except web.RequestException as e:
         log.warning("%s: %s", label, why(e))
         return False
     no = ""
-    if r.status_code == 200:
-        no = answers.refused(r, has=good[0], says=good[1])
+    if 200 <= r.status_code < 300:
+        no = answers.refused(r, failed)
         if not no:
             return True
     try:
@@ -101,13 +101,13 @@ def _owner(token: str) -> str:
     always done for an address without a chat; "": nobody."""
     if token not in _owners:
         try:
-            r = requests.get(f"{TELEGRAM}{token}/getUpdates",
+            r = web.get(f"{TELEGRAM}{token}/getUpdates",
                              params={"limit": 10},
                              headers=sending.AGENT, timeout=TIMEOUT,
                              allow_redirects=False)
             found = [x["message"]["from"]["id"] for x in r.json()["result"]
                      if "from" in (x.get("message") or {})]
-        except requests.RequestException as e:
+        except web.RequestException as e:
             log.warning("Telegram: %s", why(e))
             return ""
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -156,7 +156,7 @@ def telegram(body: str, title: str, notify_type: Any, attach: Any,
 
     def ask(what: str, **kw: Any) -> bool:
         return _post("Telegram", f"{TELEGRAM}{meta['netloc']}/{what}",
-                     good=("ok", True), **kw)
+                     failed=lambda x: x.get("ok") is False, **kw)
     ok = bool(places)
     for place in places:
         if ("text", place) in done:
@@ -216,7 +216,10 @@ PUSHOVER = "https://api.pushover.net/1/messages.json"
 # (by the first letter: in an address written by hand in moonraker.conf)
 PUSHOVER_NAMES = {"l": "-2", "m": "-1", "n": "0", "h": "1", "e": "2"}
 PICTURE_MAX = 5242880
-GOOD = ("status", 1)
+
+
+def _pushover_failed(got: Dict[str, Any]) -> bool:
+    return str(got.get("status")) == "0" or bool(got.get("errors"))
 
 
 @sending.sender("pover")
@@ -249,10 +252,12 @@ def pushover(body: str, title: str, notify_type: Any, attach: Any,
     # (the token is in the form too: that is the one its API documents)
     auth = (meta["host"], "")
     if path is None:
-        return _post("Pushover", PUSHOVER, good=GOOD, auth=auth, data=data)
+        return _post("Pushover", PUSHOVER, failed=_pushover_failed, auth=auth,
+                     data=data)
     with open(path, "rb") as f:
-        return _post("Pushover", PUSHOVER, good=GOOD, auth=auth, data=data, files={
-            "attachment": (os.path.basename(path), f)})
+        return _post("Pushover", PUSHOVER, failed=_pushover_failed, auth=auth,
+                     data=data, files={
+                         "attachment": (os.path.basename(path), f)})
 
 
 # ---- Gotify ----------------------------------------------------------------
@@ -281,6 +286,6 @@ def gotify(body: str, title: str, notify_type: Any, attach: Any,
             "client::display": {"contentType": "text/markdown"}}
     return _post(
         "Gotify", sending.server(meta, meta["kind"] == "gotifys")
-        + f"{path.rstrip('/')}/message", move=True, good=("id", None),
+        + f"{path.rstrip('/')}/message", move=True,
         **sending.tls(meta),
         headers={"X-Gotify-Key": token}, json=said)

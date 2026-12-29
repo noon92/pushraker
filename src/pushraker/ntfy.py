@@ -22,9 +22,7 @@ import logging
 import os
 from typing import Any, Dict, Optional
 
-import requests
-
-from . import answers, sending, services
+from . import answers, sending, services, web
 
 SCHEMA = "pntfy"
 TIMEOUT = (10., 60.)      # connect, read: same as the component
@@ -34,7 +32,7 @@ log = logging.getLogger(sending.LOG)
 
 def request(meta: Dict[str, Any], body: str, title: str,
             attach: Any) -> Dict[str, Any]:
-    """What to send, as requests' keyword arguments (method, url, params,
+    """What to send, as web.request's keyword arguments (method, url, params,
     headers, and the picture's path): kept apart for the tests."""
     qsd = meta["qsd"]
     secure = meta["kind"] == "ntfys" or meta["kind"] == SCHEMA and \
@@ -82,18 +80,16 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     try:
         if path:
             with open(path, "rb") as f:
-                r = requests.request(method, data=f, timeout=TIMEOUT,
+                r = web.request(method, data=f, timeout=TIMEOUT,
                                      **sending.tls(meta), **req)
         else:
-            r = requests.request(method, timeout=TIMEOUT,
+            r = web.request(method, timeout=TIMEOUT,
                                  **sending.tls(meta), **req)
-    except requests.RequestException as e:
+    except web.RequestException as e:
         log.warning("ntfy: %s", sending.why(e))
         return False
-    if r.status_code == 200:
-        # (the message as JSON, its id in it; from the very first versions,
-        # 1.0 to 1.2, an empty answer)
-        no = answers.refused(r, "empty", has="id")
+    if 200 <= r.status_code < 300:
+        no = answers.refused(r, lambda x: x.get("error"))
         if no:
             log.warning("ntfy: %s", services.cause(no))
         return not no

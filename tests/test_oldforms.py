@@ -156,10 +156,10 @@ def good(asked):
 
 async def limits(net):
     print("How long each waits: 10 s to connect, 60 s for an answer")
-    import requests
+    from pushraker import web
     from unittest import mock
     from pushraker import oldforms
-    real = requests.Session.request
+    real = web.request
     for form in ("ntfys://h.example.com/t", f"tgram://{BOT}/1",
                  f"pover://{USER}@{APP}", "gotifys://h.example.com/tokentok",
                  "jsons://h.example.com/x", "discord://" + HOOK,
@@ -171,7 +171,7 @@ async def limits(net):
             return real(self, *a, **kw)
         ap = pn.sending.Services()
         ap.add(oldforms.ours(form)[0])
-        with mock.patch.object(requests.Session, "request", request):
+        with mock.patch.object(web, "request", request):
             await ap.async_notify(title="Done", body="Benchy")
         check(form[:20], seen and set(seen) == {
             (pn.SEND_CONNECT_TIMEOUT, pn.SEND_READ_TIMEOUT)}, seen)

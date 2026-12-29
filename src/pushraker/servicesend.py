@@ -7,14 +7,12 @@ one's own documentation says: one sender, psvc:// (services.py has the
 address).
 
 What a service answers never reaches the log with an address or a token
-in it: requests puts both in its exceptions, so only the kind of failure
-is logged.
+in it: only the kind of a failure is logged.
 
 This file may be distributed under the terms of the GNU GPLv3 license."""
 
 from __future__ import annotations
 
-import base64
 import datetime
 import hashlib
 import html
@@ -31,9 +29,7 @@ import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote, urlsplit
 
-import requests
-
-from . import answers, arrived, i18n, mqtt, sending, services
+from . import answers, arrived, i18n, mqtt, sending, services, web
 from .sending import why
 from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
                        _slack_escape, matrix_room, people, slack_channel)
@@ -53,7 +49,8 @@ class Fail(Exception):
         super().__init__(cause or str(code))
         self.cause, self.code, self.said = cause, code, said
         self.again = again if again is not None else (
-            cause in ("busy", "odd", "page") or not cause and code in (0, 408, 425)
+            cause in ("busy", "odd", "page")
+            or not cause and code in (0, 408, 425)
             or code >= 500)
 
 
@@ -95,11 +92,11 @@ class Job(NamedTuple):
 
 
 def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
-          **kw: Any) -> requests.Response:
+          **kw: Any) -> web.Response:
     """A request. Never sent on to another address: that would hand the
     token to it (or turn a POST into a GET)."""
     with answers.limited():
-        r = requests.request(
+        r = web.request(
             method, url, headers=dict({"User-Agent": "pushraker"},
                                       **(headers or {})),
             timeout=TIMEOUT, allow_redirects=False,
@@ -113,25 +110,28 @@ def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
     return r
 
 
-def _json(r: requests.Response) -> Any:
+def _json(r: web.Response) -> Any:
     try:
         return r.json()
     except ValueError:
         return None
 
 
-def _data(r: requests.Response) -> Dict[str, Any]:
+def _data(r: web.Response) -> Dict[str, Any]:
     got = _json(r)
     return got if isinstance(got, dict) else {}
 
 
-def _answer(r: requests.Response) -> Dict[str, Any]:
-    """A good answer's JSON ({}: it stopped partway, or was empty). Something
-    that isn't JSON came from another program: the address is wrong, or a
-    hotspot's page answers for every address."""
-    no = answers.refused(r)
-    if no:
-        raise Fail(no, again=no == "page")
+def _good(r: web.Response) -> bool:
+    return 200 <= r.status_code < 300
+
+
+def _answer(r: web.Response) -> Dict[str, Any]:
+    """A good answer's JSON ({}: it has none, or stopped partway). Not a web
+    page: the address is wrong, or a hotspot's page answers for every
+    address."""
+    if answers.is_page(r):
+        raise Fail("page")
     return _data(r)
 
 
@@ -181,10 +181,10 @@ def _slack(job: Job) -> None:
     whose initial_comment is the text)."""
     def ask(method: str, **kw: Any) -> Dict[str, Any]:
         r = _call("POST", f"{job.at}/api/{method}", _bearer(job), **kw)
-        if r.status_code != 200:
+        if not _good(r):
             raise Fail(code=r.status_code)
         got = _answer(r)
-        if got and not got.get("ok"):
+        if got.get("ok") is False:
             error = str(got.get("error") or "")
             raise Fail(next((c for c, all_ in SLACK_CAUSES.items()
                              if error in all_), ""), 400, error)
@@ -202,13 +202,14 @@ def _slack(job: Job) -> None:
     name = os.path.basename(job.picture)
     slot = ask("files.getUploadURLExternal", data={
         "filename": name, "length": str(os.path.getsize(job.picture))})
+    if not slot.get("upload_url") or not slot.get("file_id"):
+        raise Fail("odd", again=False)      # (the text goes without it)
     with open(job.picture, "rb") as f:
-        r = _call("POST", str(slot.get("upload_url") or ""),
+        r = _call("POST", str(slot["upload_url"]),
                   {"Content-Type": "application/octet-stream"}, data=f)
-    if r.status_code != 200:
+    if not _good(r):
         raise Fail(code=r.status_code)
-    if answers.what(r) == "page":
-        raise Fail("page")
+    _answer(r)
     done = {"files": [{"id": slot.get("file_id"), "title": job.title[:200]}],
             "initial_comment": text}
     # (a person has no channel until something was sent to them)
@@ -229,16 +230,17 @@ def _matrix(job: Job) -> None:
     def ask(method: str, path: str, **kw: Any) -> Dict[str, Any]:
         headers = dict(_bearer(job), **kw.pop("headers", {}))
         r = _call(method, f"{job.at}/_matrix/{path}", headers, **kw)
-        if r.status_code == 200:
-            return _answer(r)
-        got = _data(r)
+        got = _answer(r) if _good(r) else _data(r)
         code = str(got.get("errcode") or "")
+        if _good(r) and not code:
+            return got
         cause = {"M_UNKNOWN_TOKEN": "expired", "M_MISSING_TOKEN": "token",
                  "M_NOT_FOUND": "channel", "M_FORBIDDEN": "invite",
                  "M_INVALID_PARAM": "channel" if "/join/" in path else "",
                  "M_LIMIT_EXCEEDED": "busy", "M_TOO_LARGE": "large"}.get(
                      code, "token" if r.status_code == 401 else
-                     "odd" if not code and r.status_code < 500 else "")
+                     "odd" if _good(r) or not code and r.status_code < 500
+                     else "")
         raise Fail(cause, r.status_code, str(got.get("error") or ""),
                    again=False if cause == "odd" else None)
     room, thread = matrix_room(job.to)
@@ -295,7 +297,7 @@ def _matrix(job: Job) -> None:
                             "url": address,
                             "info": {"mimetype": _mime(job.picture),
                                      "size": os.path.getsize(job.picture)}})
-        except (Fail, requests.RequestException) as e:
+        except (Fail, web.RequestException) as e:
             # The text is there: not all of it again for the picture
             log.warning("Matrix: %s (%s)", NO_PICTURE, e.said if isinstance(
                 e, Fail) else why(e))
@@ -315,14 +317,11 @@ def _signal(job: Job) -> None:
         "message": "\n".join(x for x in (job.title, job.body) if x)}
     if job.picture:
         with open(job.picture, "rb") as f:
-            msg["base64_attachments"] = [
-                base64.b64encode(f.read()).decode("ascii")]
-    r = _call("POST", f"{job.at}/v2/send", json=msg)
-    if r.status_code in (200, 201):
-        # (older versions of the API answer null)
-        no = answers.refused(r, "empty")
-        if no:
-            raise Fail(no, again=no == "page")
+            msg["base64_attachments"] = [web.Base64(f)]
+            r = _call("POST", f"{job.at}/v2/send", json=msg)
+    else:
+        r = _call("POST", f"{job.at}/v2/send", json=msg)
+    if _good(r) and not _answer(r).get("error"):
         return
     said = str(_data(r).get("error") or "")
     low = said.lower()
@@ -332,8 +331,8 @@ def _signal(job: Job) -> None:
             "no such account" in low:
         raise Fail("number" if job.who in said or "account" in low
                    else "recipient", r.status_code, said)
-    if not said and r.status_code < 500:
-        raise Fail("odd", r.status_code, again=False)
+    if _good(r) or not said and r.status_code < 500:
+        raise Fail("odd", r.status_code, said, again=False)
     raise Fail(code=r.status_code, said=said)
 
 
@@ -389,7 +388,7 @@ def _homeassistant(job: Job) -> None:
                           "media_content_id":
                           "media-source://media_source/local/."},
                       files={"file": (name, f, _mime(job.picture))})
-        if r.status_code != 200:
+        if not _good(r):
             # (not an administrator's, no media folder: the text only)
             raise Fail(code=r.status_code, again=r.status_code >= 500
                        and r.status_code != 500)
@@ -402,13 +401,8 @@ def _homeassistant(job: Job) -> None:
                 f"[{t}]({u})" for t, u in job.buttons[:3])
     r = _call("POST", f"{job.at}/api/services/notify/{action}", _bearer(job),
               json=said)
-    if r.status_code in (200, 201):
-        # (a list: the states that changed)
-        kind = answers.what(r)
-        if kind == "page" or kind == "other" and not isinstance(
-                _json(r), list):
-            raise Fail("page" if kind == "page" else "odd",
-                       again=kind == "page")
+    if _good(r):
+        _answer(r)
         return
     raise Fail({401: "token", 400: "action", 404: "address"}.get(
         r.status_code, ""), r.status_code, str(_data(r).get("message") or ""))
@@ -424,13 +418,10 @@ def _bark(job: Job) -> None:
     if job.buttons:
         msg["url"] = job.buttons[0][1]
     r = _call("POST", f"{job.at}/push", json=msg)
-    got = _data(r)
-    if r.status_code == 200:
-        kind = answers.what(r)
-        if got.get("code") == 200 or kind == "part":
-            return
-        if kind == "page":
-            raise Fail("page")
+    got = _answer(r) if _good(r) else _data(r)
+    code = got.get("code")
+    if _good(r) and not (isinstance(code, int) and code >= 400):
+        return
     said = str(got.get("message") or "")
     if "device" in said.lower() and r.status_code in (200, 400):
         raise Fail("device", 400, said)
@@ -543,7 +534,7 @@ def _apart(job: Job) -> None:
             if not e.again:
                 record.missed[who] = i18n.t(
                     CAUSES[e.cause], i18n.ENGLISH) if e.cause else str(e.code)
-        except requests.RequestException as e:
+        except web.RequestException as e:
             fails.append(e)
             break
         else:
@@ -589,7 +580,7 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         else:
             deliver(job)
         return True
-    except requests.RequestException as e:
+    except web.RequestException as e:
         log.warning("%s: %s", label, why(e))
     except OSError as e:
         # (MQTT: a connection of its own)

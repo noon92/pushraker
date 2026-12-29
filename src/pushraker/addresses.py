@@ -14,13 +14,9 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import unicodedata
 from typing import Any, List, Optional
 from urllib.parse import SplitResult, urlsplit
-
-try:
-    import idna                 # (comes with requests)
-except ImportError:
-    idna = None  # type: ignore[assignment]
 
 # (an underscore isn't in the standard, and is in many a Docker name)
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
@@ -43,6 +39,23 @@ def seen(text: Any) -> str:
     return _UNSEEN.sub("", str(text or "")).strip()
 
 
+def _ascii(label: str) -> str:
+    """A part of a server's name as the internet has it (xn--...), by today's
+    rules, as browsers do. (By Python's own, older ones straße.example is
+    strasse.example: somebody else's.) "?": it can't be one."""
+    def even(text: str) -> str:
+        return unicodedata.normalize("NFKC", text)
+    # (letter by letter: a capital sigma is the same at a word's end)
+    label = even("".join(c.lower() for c in even(label.replace("\xad", ""))))
+    if label.isascii():
+        return label
+    if any(unicodedata.category(c)[0] not in "LMN" and c not in
+           "-\u200c\u200d\xb7\u30fb" for c in label) or label[0] == "-" \
+            or label[-1] == "-" or unicodedata.category(label[0])[0] == "M":
+        return "?"
+    return "xn--" + label.encode("punycode").decode("ascii")
+
+
 def host(name: Any) -> str:
     """A server's name or IP address (an IPv6 one with or without its
     brackets; stored without). A name with letters outside ASCII is stored
@@ -58,12 +71,8 @@ def host(name: Any) -> str:
         except ValueError:
             return ""
     if not name.isascii():
-        # (by today's rules, as browsers do. By Python's own, older ones
-        # straße.example is strasse.example: somebody else's)
-        try:
-            name = idna.encode(name, uts46=True).decode("ascii")
-        except Exception:
-            return ""
+        name = ".".join(_ascii(x) for x in re.split(
+            "[.\u3002\uff0e\uff61]", name))
     parts = name.rstrip(".").split(".")
     if len(name) > 253 or name.endswith("..") or not all(
             _LABEL.fullmatch(p) for p in parts):

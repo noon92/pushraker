@@ -15,7 +15,7 @@ This file may be distributed under the terms of the GNU GPLv3 license."""
 
 from __future__ import annotations
 
-import base64
+import contextlib
 import json
 import logging
 import mimetypes
@@ -23,9 +23,7 @@ import os
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
-import requests
-
-from . import addresses, sending
+from . import addresses, sending, web
 from .webhook import SCHEMA, unpack
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
@@ -64,12 +62,10 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     files = []
     path = sending.picture(attach)
     if path:
-        with open(path, "rb") as f:
-            files.append({
-                "filename": os.path.basename(path),
-                "base64": base64.b64encode(f.read()).decode("ascii"),
-                "mimetype": mimetypes.guess_type(path)[0]
-                or "application/octet-stream"})
+        files.append({
+            "filename": os.path.basename(path), "base64": None,
+            "mimetype": mimetypes.guess_type(path)[0]
+            or "application/octet-stream"})
     data: Dict[str, Any] = {
         "version": "1.0", "title": title, "message": body,
         "attachments": files, "type": str(notify_type)}
@@ -93,13 +89,16 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
     where = f"{at.scheme}://{name}" + (f":{at.port}" if at.port else "") + (
         at.path or "/") + (f"?{at.query}" if at.query else "")
     try:
-        r = requests.request(
-            (meta["qsd"].get("method") or "POST").upper(), where,
-            data=json.dumps(data), auth=auth, timeout=TIMEOUT,
-            **sending.tls(meta),
-            headers=dict(sending.AGENT, **dict(
-                {"Content-Type": "application/json"}, **headers)))
-    except (requests.RequestException, UnicodeError) as e:
+        with open(path, "rb") if path else contextlib.nullcontext() as f:
+            for x in files:
+                x["base64"] = web.Base64(f)
+            r = web.request(
+                (meta["qsd"].get("method") or "POST").upper(), where,
+                json=data, auth=auth, timeout=TIMEOUT,
+                **sending.tls(meta),
+                headers=dict(sending.AGENT, **dict(
+                    {"Content-Type": "application/json"}, **headers)))
+    except (web.RequestException, UnicodeError) as e:
         log.warning("json webhook: %s", sending.why(e))
         return False
     if 200 <= r.status_code < 300:

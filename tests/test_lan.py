@@ -403,20 +403,20 @@ def test_files_and_tls_that_trickle():
 
 def test_destination_that_trickles():
     print("A destination whose answer trickles")
-    import requests
+    from pushraker import web
     was = answers.WITHIN
     answers.WITHIN = 1.
     try:
         with dribbler() as url, answers.limited():
-            got = quick("the send is over", lambda: requests.post(
+            got = quick("the send is over", lambda: web.post(
                 url, data=b"x", timeout=4), most=4)
             # (it has said 200: the message is there)
             check("...as one that has it, the answer in part",
                   getattr(got, "status_code", 0) == 200
-                  and answers.what(got) == "part", repr(got))
+                  and got.pushraker_part, repr(got))
         with server(lambda h: b"fine") as url, answers.limited():
             check("one that answers: as ever",
-                  requests.post(url, data=b"x", timeout=4).text == "fine")
+                  web.post(url, data=b"x", timeout=4).text == "fine")
     finally:
         answers.WITHIN = was
 

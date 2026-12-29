@@ -216,7 +216,7 @@ sec printer;     get http://127.0.0.1:7125/printer/info
 sec objects;     get http://127.0.0.1:7125/printer/objects/list
 sec webcams;     get http://127.0.0.1:7125/server/webcams/list
 sec python;      for p in $(mpids); do pyof $p; done | sort -u | while read -r p; do echo "$p: $($p -V 2>&1)"; $p -c "
-for m in ('jinja2','requests','PIL','tornado'):
+for m in ('jinja2','certifi','PIL','tornado'):
     try:
         x=__import__(m); print(m, getattr(x,'__version__','?'))
     except Exception as e: print(m, 'MISSING', e)"; done
@@ -372,7 +372,7 @@ What `compat.py` covers on old Moonraker:
 |---|---|---|
 | Python | ≥ 3.7 | not supported |
 | Jinja2 | ≥ 3.0 | install.py refuses and names it; never add or upgrade it yourself |
-| requests | any | same |
+| certifi | optional | without: certificates are checked by the printer's own list; with neither, nothing goes out over https |
 | Pillow | optional, ≥ 8.2 | without: no spool pictures or preview images |
 
 Every service has a sender of Pushraker's own (`sending.py` and the files it names), so nothing else is needed to send. Verify with `check_deps.py` on the printer's own Python (§6.1).
@@ -806,7 +806,7 @@ python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubuserco
 
 What it detects and does:
 - finds the running Moonraker from `/proc` (several: `--pid <pid>`): its Python, components folder (flat or packaged), `moonraker.conf`, data path, restart method;
-- checks Python ≥ 3.7, `job_state`, Jinja2 ≥ 3.0, requests; refuses and names what's missing; never adds, upgrades or removes a package;
+- checks Python ≥ 3.7, `job_state`, Jinja2 ≥ 3.0; refuses and names what's missing; never adds, upgrades or removes a package;
 - gets the wheel from PyPI (sha256-checked) or `--wheel <file>`; unpacks into `pushraker-install/lib` next to the data folder, atomically;
 - has the package write the component file and `[pushraker]` (`moonraker.conf` backed up as `moonraker.conf.bak-pushraker`);
 - restarts Moonraker (never while printing), waits for Pushraker to load, **rolls back** if it doesn't, prints the page URL.

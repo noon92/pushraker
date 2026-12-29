@@ -35,9 +35,7 @@ from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-import requests.certs
-
-from . import addresses, arrived, email_html, sending, services, within
+from . import addresses, arrived, email_html, sending, services, web, within
 
 log = logging.getLogger(sending.LOG)
 # To connect and log in, and then for a message: a server that looks one
@@ -272,14 +270,16 @@ def message(a: Account, title: str, body: str, path: Optional[str],
 
 def _context(verify: bool) -> ssl.SSLContext:
     """What a server's certificate is checked by: this computer's list of
-    who may sign one, and the one requests brings along (a printer often has
+    who may sign one, and certifi's (a printer often has
     none)."""
     context = ssl.create_default_context()
     if not verify:
         context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
         return context
     try:
-        context.load_verify_locations(requests.certs.where())
+        path = web.certificates()
+        if path:
+            context.load_verify_locations(path)
     except OSError:
         pass
     return context

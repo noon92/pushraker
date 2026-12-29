@@ -72,6 +72,6 @@
       "description": "Run at the start of CANCEL_PRINT: lifts the toolhead and reports the cancel, so the snapshot shows the part."
     }
   ],
-  "attributions": "# Attributions - pushraker\n\n**Plugin author:** noon92\n\npushraker itself, and the Python packages it needs that the printer does not already have, ship inside this package, unmodified from PyPI: Jinja2 and MarkupSafe (BSD-3-Clause), requests (Apache-2.0), Pillow (MIT-CMU) and their dependencies. Each carries its licence in its own `.dist-info` folder.\n",
+  "attributions": "# Attributions - pushraker\n\n**Plugin author:** noon92\n\npushraker itself, and the Python packages it needs that the printer does not already have, ship inside this package, unmodified from PyPI: Jinja2 and MarkupSafe (BSD-3-Clause), certifi (MPL-2.0), Pillow (MIT-CMU) and their dependencies. Each carries its licence in its own `.dist-info` folder.\n",
   "files": []
 }

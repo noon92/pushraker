@@ -40,10 +40,10 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 
-# requests and what it needs. Pillow and Jinja2 (pushraker's other two) come
+# Who may sign a server's certificate. Pillow and Jinja2 (pushraker's others) come
 # with Kiln's, Zmod's and the T1's Moonraker Python: they aren't pure
 # Python, so they can't come from here anyway.
-PURE = ["requests", "urllib3", "certifi", "idna", "charset_normalizer"]
+PURE = ["certifi"]
 
 # (source under install/plugin/, path in the plugin); executables keep +x
 FILES = [
