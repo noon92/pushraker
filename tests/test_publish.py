@@ -296,7 +296,8 @@ def test_daily(folder):
              "0.5.0b4=", '["v0.5.0b4"]')):
         r, got, _c = go("Which releases", DAILY="true", TAG="",
                         LATEST=latest, BETA=beta)
-        check(f"{what}: {want}", r.returncode == 0 and got == "tags=" + want,
+        check(f"{what}: {want}", r.returncode == 0 and got.splitlines() == [
+            "tags=" + want, "tornado=6.6.3", "python=3.12"],
               (r.stdout, got))
     r, got, _c = go("Which releases", DAILY="true", TAG="", LATEST="broken",
                     BETA="0.5.0=6.6.2")
@@ -310,13 +311,36 @@ def test_daily(folder):
                   r.returncode == 0 and got == f'tags=["{tag}"]' if good
                   else r.returncode != 0 and not got) and not c,
               (r.stdout, got))
-    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64")
+    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64", TRIED="6.6.2")
+    check("another Tornado in it than the tests ran with: red",
+          r.returncode != 0 and "6.6.2" in r.stdout, r.stdout)
+    r, _g, c = go("Build it", TAG="v0.5.0", ARCH="amd64", TRIED="6.6.3")
     lines = c.splitlines()
     check("built anew, and its Tornado is on its label", r.returncode == 0
           and "--no-cache" in lines[0] and any(
               "--label tornado=6.6.3 -" in x and "0.5.0-amd64" in x
               for x in lines) and lines[-1]
           == "FROM ghcr.io/noon92/pushraker:0.5.0-amd64", (r.stdout, c))
+    # The tests: those that the release has
+    shutil.copytree(HERE, os.path.join(folder, ".now", "tests"),
+                    ignore=lambda _d, names: [
+                        n for n in names if n != "with_tornado.txt"])
+    write(os.path.join(folder, "bin", "python"),
+          '#!/bin/sh\necho "$*" >> "$CALLS"\n')
+    os.chmod(os.path.join(folder, "bin", "python"), 0o755)
+    r, _g, c = go("Tests that use Tornado")
+    check("a release with none of them: red", r.returncode != 0 and not c,
+          (r.stdout, c))
+    for n in ("standalone", "elegoo", "other"):
+        write(os.path.join(folder, "tests", f"test_{n}.py"), "")
+    r, _g, c = go("Tests that use Tornado")
+    check("the ones on the list that it has", r.returncode == 0
+          and c.split()[-2:] == ["standalone", "elegoo"], (r.stdout, c))
+    with open(os.path.join(HERE, "with_tornado.txt")) as f:
+        names = [x for x in f.read().splitlines() if x[:1] != "#"]
+    gone = [n for n in names if not os.path.isfile(
+        os.path.join(HERE, f"test_{n}.py"))]
+    check("every one on the list is here", len(names) > 5 and not gone, gone)
     with open(flow, encoding="utf-8") as f:
         text = f.read()
     check("only here, not in forks; every action by its commit",

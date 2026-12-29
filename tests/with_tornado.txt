@@ -1,0 +1,19 @@
+# The tests that really use Tornado (the web server, the web client,
+# standalone, the connectors, the scan), one test_<name>.py a line. The Docker
+# image built again for a newer Tornado (.github/workflows/docker.yml) is only
+# published when these pass with it. One that a release doesn't have yet is
+# passed over.
+# Only reliable ones, also on a busy computer: a security fix isn't to wait for
+# a test that fails now and then. Not here for that: marlin, bambu_light.
+webserver
+webclient
+tornado_client
+standalone
+hook_limit
+host_fixes
+lan
+opened_by_name
+review_standalone
+printer_bridge
+elegoo
+prusa

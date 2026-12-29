@@ -8,7 +8,8 @@ Pushraker's web page) than PyPI's newest finished one: they are built again
 
     python3 tools/newer_tornado.py 3.12 0.5.0=6.6.2 0.5.1b1=6.6.3
     # the image's Python, then each image: Pushraker's version=Tornado's
-    # ["v0.5.0"]      the releases' tags, as JSON; [] when none is
+    # tags=["v0.5.0"]    the releases' tags, as JSON; [] when none is
+    # tornado=6.6.3      PyPI's newest
 
 An image that doesn't say which Tornado it has counts as an older one."""
 import json
@@ -92,4 +93,5 @@ if __name__ == "__main__":
     latest_ = newest(ask(), tuple(int(n) for n in sys.argv[1].split(".")))
     print(f"PyPI's newest: {latest_}; the images: "
           f"{' '.join(sys.argv[2:]) or 'none'}", file=sys.stderr)
-    print(json.dumps(old(sys.argv[2:], latest_)))
+    print("tags=" + json.dumps(old(sys.argv[2:], latest_)))
+    print("tornado=" + latest_)
