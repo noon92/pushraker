@@ -1026,13 +1026,27 @@ def plain_handshake(pc: Any) -> bool:
         return False
 
 
-async def webrtc_frame(host: str, port: Optional[int] = None,
-                       quality: int = 85) -> bytes:
+def jpeg_of(frame: Any) -> bytes:
+    """A frame of video as a JPEG, by the library that decoded it (its own
+    way, to_image, loads Pillow, which then stays in memory)."""
+    from fractions import Fraction
+
+    from av import CodecContext
+    img = frame.reformat(format="yuvj420p")
+    img.pts, img.time_base = 0, Fraction(1, 25)
+    enc = CodecContext.create("mjpeg", "w")
+    enc.width, enc.height, enc.pix_fmt = img.width, img.height, "yuvj420p"
+    enc.time_base = Fraction(1, 25)
+    # (about Pillow's quality 85, however small the usual bit rate is)
+    enc.options = {"qmin": "2", "qmax": "3"}
+    return b"".join(bytes(p) for x in (img, None) for p in enc.encode(x))
+
+
+async def webrtc_frame(host: str, port: Optional[int] = None) -> bytes:
     """One JPEG from Creality's WebRTC live view at host:port: the offer
     the live page makes (one video transceiver, ICE gathered first), the
     answer applied, the first frame that decodes kept."""
     import base64
-    import io
     import urllib.request
     from aiortc import (RTCConfiguration, RTCPeerConnection,
                         RTCSessionDescription)
@@ -1093,11 +1107,7 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
             log.warning("[pushraker] live page's answer not usable; its "
                         "formats: %s", answer_words(answer))
             raise
-        frame = await got
-        img = frame.to_image()
-        buf = io.BytesIO()
-        img.convert("RGB").save(buf, "JPEG", quality=quality)
-        return buf.getvalue()
+        return jpeg_of(await got)
     finally:
         await pc.close()
 
