@@ -6815,9 +6815,9 @@ async def test_incoming_webhooks():
           r2)
     await asyncio.sleep(.3)
     try:
-        pn._rgb(_buf.getvalue())
+        pn._jpeg_of(_buf.getvalue())
         check("...from a camera too", False)
-    except ValueError as e:
+    except pn.images.TooLarge as e:
         check("...from a camera too", "too large" in str(e))
     r = await ep(WebRequest("POST", {"key": hook["key"], "title": "x",
                                      "priority": "max"}))
@@ -7328,7 +7328,7 @@ async def test_backup_order():
           c._spool_colour(None, 0) == [(0x9C, 0x20, 0xD9), (0, 0, 0)],
           c._spool_colour(None, 0))
     c._status["print_task_config"] = {}
-    im2 = pn.images
+    from pushraker import drawing as im2
     img = im2.spool(1.0, [(230, 60, 60), (50, 120, 220)])
     check("a two-colour spool draws both colours",
           img.getpixel((img.width // 2 - 25, img.height // 2 - 30))[:3] != 
