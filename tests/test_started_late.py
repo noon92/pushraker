@@ -113,6 +113,48 @@ async def test_first_meeting():
             await w.close()
 
 
+async def test_start_overtaken():
+    print("a print's own start and Klipper's ready, at once")
+    import test_pushraker as tp
+    pn = tp.pn
+    for order in ("the start first", "ready first"):
+        tp.reset_world()
+        log = []
+        server, c = tp.make({}, {"started": [
+            ("ntfy", tp.FakeService(log, "ntfy"), False)]})
+        c._job_filename = "job10.gcode"
+        c.settings = {"name": "U1"}
+        c._status["print_stats"].update(
+            state="printing", filename="job11.gcode", total_duration=1.)
+
+        def slow(_file):
+            time.sleep(.1)
+        c._read_meta = slow
+
+        async def in_thread(fn, *a):
+            return await asyncio.get_running_loop().run_in_executor(
+                None, fn, *a)
+        c.eventloop.run_in_thread = in_thread
+        seen = []
+        c._send = lambda rid, title, body, **k: later(rid, c, seen)
+        ps = dict(c._status["print_stats"])
+        runs = [lambda: c._on_job_event(pn.JobEvent.STARTED, {}, ps),
+                lambda: c._start_job("job11.gcode", query=False)]
+        going = []
+        for run in runs if order == "the start first" else runs[::-1]:
+            going.append(asyncio.ensure_future(run()))
+            await asyncio.sleep(.03)
+        await asyncio.gather(*going)
+        await asyncio.sleep(.05)
+        check(f"{order}: Print started has the new print's values",
+              seen == [("started", "job11")], seen)
+
+
+async def later(rid, c, seen):
+    seen.append((rid, c._job_live()["file"]))
+    return True
+
+
 async def main():
     only = sys.argv[1:]
     back = tr.stand_in()

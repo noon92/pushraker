@@ -1067,6 +1067,8 @@ LINE_PICTURES = 5
 DOWN_MOST, DOWN_EACH, DOWN_ALL_MOST = 10, 3, 45
 # The cause a notification given up for a crowded line carries (_stale)
 OVERLOADED = "too many waiting"
+# Seconds a print's start waits at most for another of it (_start_job)
+SEED_WAIT = 20.
 # Seconds until a notification that is still on its way is written down for
 # the next start (history.keep_open): most never are
 HIST_OPEN = 15.
@@ -14841,8 +14843,31 @@ class PushNotifications:
         return self._job_done_sent and not (
             state == "error" and self._hook_said == "complete")
 
+    # The last _start_job, until it is through
+    _job_setting_up: "Optional[asyncio.Future[Any]]" = None
+
     async def _start_job(self, filename: str, query: bool = True,
                          said: str = "") -> float:
+        """_seed_job. One that another has overtaken (a print that begins
+        as the printer comes back: Klipper's ready and the print's own start
+        each begin one) returns once that is through as well: what is told
+        next goes by the job's values, which were the last print's until
+        then."""
+        mine = asyncio.get_running_loop().create_future()
+        self._job_setting_up = mine
+        try:
+            progress = await self._seed_job(filename, query, said)
+        finally:
+            mine.set_result(None)
+        until = time.monotonic() + SEED_WAIT
+        while self._job_setting_up is not None and \
+                not self._job_setting_up.done() and time.monotonic() < until:
+            await asyncio.wait({self._job_setting_up},
+                               timeout=until - time.monotonic())
+        return progress
+
+    async def _seed_job(self, filename: str, query: bool = True,
+                        said: str = "") -> float:
         """Reset per-job state. Progress already made (power-loss resume,
         Moonraker restart) is treated as already notified. The job is only
         marked active once seeded, so status updates arriving meanwhile
