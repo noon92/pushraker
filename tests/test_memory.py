@@ -103,7 +103,7 @@ async def test_sent():
 UNUSED = """
 import sys
 sys.path.insert(0, sys.argv[1])
-import importlib.metadata, tornado.web, jinja2, requests
+import importlib.metadata, tornado.web, jinja2
 had = set(sys.modules)
 import pushraker.component
 print(" ".join(sorted(set(sys.modules) - had)))
