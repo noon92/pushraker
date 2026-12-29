@@ -5185,7 +5185,8 @@ def forget_password(data_dir: str) -> str:
 
 def old_tornado() -> str:
     """What to say of a Tornado older than TORNADO ("" when it isn't):
-    installed by hand, as pip brings the right one."""
+    installed by hand, or left by 0.5.0b2's own update (pip brings the right
+    one with pushraker[standalone], which it didn't ask for)."""
     import tornado
     if tuple(tornado.version_info[:3]) >= TORNADO:
         return ""

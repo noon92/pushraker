@@ -68,8 +68,8 @@ def _url(kind: str, netloc: str, path: str, q: Dict[str, Any]) -> str:
 
 def _parts(meta: Dict[str, Any]) -> List[str]:
     """Who it goes to: the path's parts, and to=."""
-    return [x for x in meta["fullpath"].split("/") + _LIST.split(
-        meta["qsd"].get("to", "")) if x]
+    return [x for part in meta["fullpath"].split("/") + [
+        meta["qsd"].get("to", "")] for x in _LIST.split(part) if x]
 
 
 def _place(meta: Dict[str, Any]) -> str:
@@ -90,8 +90,8 @@ def _ntfy(meta: Dict[str, Any], url: str) -> List[str]:
         return [url]
     word = meta["password"]
     token = q.get("token") or ((word or meta["user"]) if (
-        q.get("auth") == "token" or not word and meta["user"].startswith(
-            "tk_")) else "")
+        q.get("auth") == "token" or not (word and meta["user"]) and
+        (word or meta["user"]).startswith("tk_")) else "")
     level = q.get("priority", "").lower()
     # (by its first letters, as it always could be)
     level = PRIORITIES.get(level) or next((
@@ -110,6 +110,10 @@ def _ntfy(meta: Dict[str, Any], url: str) -> List[str]:
 
 def _discord(meta: Dict[str, Any], url: str) -> List[str]:
     q = meta["qsd"]
+    # (<@123>, <@&123>, @everyone: discord.mention's words for them)
+    ping = re.fullmatch(r"<?@?(&?)!?(\w+)>?", q.get("ping", ""))
+    if ping:
+        q = dict(q, ping=("role:" if ping.group(1) else "") + ping.group(2))
     return [_url("discord", meta["host"], meta["fullpath"].strip("/"), {
         "name": meta["user"], "ping": q.get("ping"),
         "thread": q.get("thread") or q.get("thread_id")})]
@@ -195,10 +199,16 @@ def _matrix(meta: Dict[str, Any], url: str) -> List[str]:
             for x in _parts(meta)] if token else [url]
 
 
+def _number(x: str) -> str:
+    """A phone number as Signal has it; anything else (a group) as it is."""
+    return "+" + re.sub(r"\D", "", x) if re.fullmatch(
+        r"\+?[\d().-]{7,}", x) else x
+
+
 def _signal(meta: Dict[str, Any], url: str) -> List[str]:
-    who, *to = _parts(meta)
+    who, *to = [_number(x) for x in _parts(meta)]
     # (none: a message to oneself)
-    return [_service("signal", _web(meta), meta, who=who, to=",".join(to or [who]))]
+    return [_service("signal", _login(meta), meta, who=who, to=",".join(to or [who]))]
 
 
 def _home(meta: Dict[str, Any], url: str) -> List[str]:
@@ -214,7 +224,7 @@ def _bark(meta: Dict[str, Any], url: str) -> List[str]:
     q = meta["qsd"]
     level = {"p": "low", "a": "default", "t": "high", "c": "max"}.get(
         (q.get("level") or " ")[0].lower(), "default")
-    return [_service("bark", _web(meta), meta, key=x, prio=level,
+    return [_service("bark", _login(meta), meta, key=x, prio=level,
                      group=q.get("group")) for x in _parts(meta)]
 
 
@@ -232,10 +242,19 @@ def _web(meta: Dict[str, Any]) -> str:
     return sending.server(meta, meta["kind"][-1:] == "s")
 
 
+def _login(meta: Dict[str, Any]) -> str:
+    """...with the login of a server that asks for one (web.py sends it)."""
+    if not meta["user"]:
+        return _web(meta)
+    return _web(meta).replace("://", "://" + quote(
+        meta["user"], safe="") + ":" + quote(meta["password"], safe="") + "@", 1)
+
+
 def _service(kind: str, at: str, meta: Dict[str, Any], **q: Any) -> str:
     q = dict({"at": at, "prio": "default",
               "verify": meta["qsd"].get("verify")}, **q)
-    return _url("psvc", at.partition("://")[2].partition("/")[0], kind, q)
+    return _url("psvc", at.partition("://")[2].partition("/")[0].rpartition("@")[2],
+                kind, q)
 
 
 _MAKE = {"ntfy": _ntfy, "discord": _discord, "tgram": _telegram, "pover": _pushover,

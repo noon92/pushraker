@@ -144,7 +144,9 @@ jobs:
             # (pip brings a pre-release only when it is named)
             named=pushraker
             case "$TAG" in *a[0-9]*|*b[0-9]*|*rc[0-9]*) named="pushraker==${TAG#v}";; esac
-            echo "Install or upgrade: \`pip install --upgrade $named\`, then \`python -m pushraker install\`."
+            echo "Install or upgrade on a printer: \`pip install --upgrade $named\`, then \`python -m pushraker install\`."
+            echo
+            echo "Standalone, installed with pip: \`pip install --upgrade \"$(echo "$named" | sed 's/^pushraker/pushraker[standalone]/')\"\`."
           } > notes.md
           cat notes.md
           # A release that already has its own text keeps it

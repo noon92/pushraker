@@ -53,7 +53,7 @@ def request(meta: Dict[str, Any], body: str, title: str,
         user if user.startswith("tk_") and not word else "")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    elif user:
+    elif user or word:
         headers["Authorization"] = "Basic " + base64.b64encode(
             f"{user}:{word}".encode("utf-8")).decode("ascii")
     path = sending.picture(attach)

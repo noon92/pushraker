@@ -127,6 +127,26 @@ FORMS = (
     ("ntfy://h.example.com/?mode=cloud&to=u1", [("https://ntfy.sh/u1",)]),
     ("hassios://h.example.com/a.token", [
         ("https://h.example.com/api/services/",)]),
+    # Several in one part, by commas
+    ("ntfys://ntfy.example.com/a,b", [
+        ("https://ntfy.example.com/a'",), ("https://ntfy.example.com/b'",)]),
+    (f"tgram://{BOT}/12345,67890", [
+        ("'chat_id': 12345",), ("'chat_id': 67890",)]),
+    ("barks://b.example.com/key1,key2", [
+        ("'device_key': 'key1'",), ("'device_key': 'key2'",)]),
+    # A login, where a proxy in front asks for one; a token as the password
+    ("ntfys://:tk_abc@ntfy.example.com/a", [("Bearer tk_abc",)]),
+    ("ntfys://:word@ntfy.example.com/a", [("Basic OndvcmQ=",)]),
+    ("signals://me:p%40w@s.example.com/+15550000001/+15550000002", [
+        ("https://s.example.com/v2/send", "Basic bWU6cEB3")]),
+    ("barks://me:pw@b.example.com/key1", [
+        ("https://b.example.com/push", "Basic bWU6cHc=")]),
+    # A number without its +, or as it is printed
+    ("signal://10.0.0.2:8080/15550000001/1-555-000-0002/group.abc=", [
+        ("'number': '+15550000001'", "+15550000002"), ("group.abc=",)]),
+    ("discord://" + HOOK + "?ping=@everyone", [("'content': '@everyone",)]),
+    ("discord://" + HOOK + "?ping=%3C%40123%3E", [("<@123>",)]),
+    ("discord://" + HOOK + "?ping=%3C%40%26123%3E", [("<@&123>",)]),
     # Nothing Pushraker sends to: the same
     ("ncloud://me:pw@cloud.example.com/me", []),
     ("slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/#general", []),
