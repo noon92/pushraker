@@ -44,7 +44,7 @@ async def test_lost_for_good():
         texts.append((k["event"]["kind"], float(k["event"]["down"])))
         return await real(rid, title, body, **k)
     c._send = send
-    with patched(pn, LOST_EVERY_MINUTES=1.5 / 60):
+    with patched(pn, LOST_EVERY_MINUTES=4. / 60):
         await c._on_connection_lost()
         await parts.pause(.4)
         await c._on_reconnected(.4)
@@ -52,7 +52,7 @@ async def test_lost_for_good():
         await parts.pause(.4)
         check("the second time: not sent while the limit lasts",
               [k for k, _ in texts] == ["lost", "restored"], texts)
-        await parts.pause(1.4)
+        await parts.pause(3.9)
         check("...sent once it is over, with the whole time without an "
               "answer", [k for k, _ in texts] == [
                   "lost", "restored", "lost"] and texts[-1][1] > .9, texts)
@@ -64,7 +64,7 @@ async def test_lost_for_good():
         await c._on_connection_lost()
         await parts.pause(.4)
         await c._on_reconnected(.4)
-        await parts.pause(1.5)
+        await parts.pause(4.)
         check("back before the limit is over: nothing", not texts, texts)
 
 
@@ -270,8 +270,9 @@ socket.getaddrinfo = look
 threading.Timer(1, lambda: (webclient._known(("gone.test", 1, 0)),
                 sending._pool.submit(look, "gone.test", 1),
                 print("asked", flush=True))).start()
-host.run(sys.argv[2], 0, "127.0.0.1")
-""", os.path.join(os.path.dirname(HERE), "src"), d],
+host.run(sys.argv[2], int(sys.argv[3]), "127.0.0.1")
+""", os.path.join(os.path.dirname(HERE), "src"), d,
+                              str(parts.free_port())],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True)
         try:

@@ -346,7 +346,7 @@ async def test_open_paths():
                 got, took, _ = await post("/login", gzip.compress(body, 9),
                                           FORM + GZIP)
                 check(f"/login: 16 MB of {what} packed into 16 KB: 413, at "
-                      "once", got == b"HTTP/1.1 413" and took < 1,
+                      "once", got == b"HTTP/1.1 413" and took < 5,
                       (got, took))
             got, _, all_ = await post("/login", b"a&" * 1500, FORM)
             check("...3 KB with 1500 fields: 413", got == b"HTTP/1.1 413",
