@@ -461,6 +461,7 @@ def test_hostile():
         whole(f)
         c.sendall(text[0])
     port, _ = server(damaged)
+    looks, web.LOOKS = web.LOOKS, 0      # (else half a second each)
     for _ in range(1500):
         x = bytearray(rnd.choice(seeds))
         for _ in range(rnd.randint(1, 5)):
@@ -476,6 +477,7 @@ def test_hostile():
             pass
         except Exception as e:
             odd.append((repr(e), text[0]))
+    web.LOOKS = looks
     check("1500 damaged answers: nothing but RequestException", not odd,
           odd[:3])
 

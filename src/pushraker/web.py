@@ -46,6 +46,8 @@ from . import addresses, answers, arrived, within
 log = logging.getLogger("pushraker.send")   # (sending.LOG)
 
 PIECE = 16384
+# How often, .05 s apart, _unread looks for the reset
+LOOKS = 10
 REDIRECTS = 30
 AGAIN = (301, 302, 303, 307, 308)
 # A server that has seen enough (too large a picture, no such address) answers
@@ -723,7 +725,7 @@ def _unread(sock: Any, e: Exception) -> bool:
         # (behind TLS somebody was there to talk to; and OpenSSL answers the
         # end of a connection, which then looks like a reset)
         return False
-    for _n in range(10):
+    for _n in range(LOOKS):
         try:
             if sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
                 return True
