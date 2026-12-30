@@ -35,6 +35,8 @@ ANSWER_TIMEOUT = 20.
 MAX_ANSWER = 1024           # a broker's answers are a few bytes
 MAX_ANSWERS = 50
 PICTURE_MAX = 8 * 1024 * 1024
+# More than this Mosquitto refuses, from 2.1 on, unless it is told otherwise
+PACKET_USUAL = 1_900_000
 TOPIC_MAX = 200             # bytes: a letter of another script is 2 to 4
 
 

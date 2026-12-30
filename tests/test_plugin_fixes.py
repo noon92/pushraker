@@ -608,6 +608,8 @@ async def test_refusals():
     dm = "discorddm://%s.bbbbbb.%s@123456789012345678" % ("a" * 24, "c" * 30)
     pover = "pover://%s@%s" % ("u" * 30, "a" * 30)
     tgram = "tgram://123456789:%s/12345?format=html&image=no" % ("a" * 35)
+    gone = pn.services.cause("webhook")
+    no_dm = pn.services.cause("dm")
     image = os.path.join(tempfile.mkdtemp(prefix="plugfix_"), "p.jpg")
     with open(image, "wb") as f:
         f.write(b"\xff\xd8\xff\xe0" + b"0" * 64)
@@ -616,18 +618,16 @@ async def test_refusals():
             mock.patch.object(web, "request", fake), \
             mock.patch.object(pn, "SEND_RETRY_DELAYS", (0, 0, 0, 0)):
         for ch, url, code, data, picture, tries, cause in (
-                ("discord", hook, 401, {"code": 50027}, None, 1,
-                 "401 Unauthorized"),
-                ("discord", hook, 404, {"code": 10015}, None, 1,
-                 "404 Not Found"),
+                ("discord", hook, 401, {"code": 50027}, None, 1, gone),
+                ("discord", hook, 404, {"code": 10015}, None, 1, gone),
                 ("discord", hook, 429, {"message": "slower"}, None, 5,
                  "429 Too Many Requests"),
                 ("discord", hook, 500, {}, None, 5,
                  "500 Internal Server Error"),
                 ("discord", dm, 401, {"code": 0}, None, 1,
                  "401 Unauthorized"),
-                ("discord", dm, 403, {"code": 50007}, None, 1,
-                 "403 Forbidden"),
+                ("discord", dm, 403, {"code": 50007}, None, 1, no_dm),
+                ("discord", dm, 403, {"code": 50278}, None, 1, no_dm),
                 ("pushover", pover, 400, {"status": 0}, None, 1,
                  "400 Bad Request"),
                 # (the second without the picture)

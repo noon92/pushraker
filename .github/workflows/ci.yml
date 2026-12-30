@@ -78,6 +78,8 @@ jobs:
       # administrator's here)
       - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
       # All of them, also after one that fails: the last lines name those
+      # (a Mac's shell: the docs' commands are tried in it)
+      - run: sudo apt-get update -q && sudo apt-get install -qy zsh
       - name: Tests
         run: python tests/run.py -j 8 --fail-log
       - name: Bespok3d package

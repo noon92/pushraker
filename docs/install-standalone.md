@@ -241,7 +241,8 @@ cd ~/pushraker-env/lib/python3*/site-packages && \
 ls pushraker.before/pushraker/__main__.py && \
 (cd pushraker.before && ls -d *) | while read -r x; do
     case "$x" in
-        *-*.dist-info) rm -rf "${x%%-*}"-*.dist-info;;
+        *-*.dist-info)
+            find . -maxdepth 1 -name "${x%%-*}-*.dist-info" -exec rm -rf {} +;;
         *) rm -rf "$x";;
     esac
 done && \

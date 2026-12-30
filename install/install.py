@@ -887,7 +887,8 @@ def enough_memory(a):
         raise Stop(f"The printer has only {sum(free)} MB of memory free, and "
                    f"this needs {COMPILE_MB} MB for a moment. Nothing was "
                    "changed. Restart the printer, then try again before you "
-                   "print. (To do it all the same: --low-memory)")
+                   "print." + (" (To do it all the same: --low-memory)"
+                               if sys.stdout.isatty() else ""))
 
 
 def check_import(m, lib):

@@ -103,6 +103,8 @@ CAUSES = {
     "expired": "srv.svc.why.expired",
     "address": "srv.svc.why.address",
     "thread": "srv.svc.why.thread",
+    "dm": "srv.svc.why.dm",
+    "webhook": "srv.svc.why.webhook",
     "login": "srv.svc.why.login",
     "certificate": "srv.svc.why.certificate",
     "mail_certificate": "srv.svc.why.mail_certificate",
@@ -127,7 +129,8 @@ CAUSES = {
     "odd": "srv.svc.why.odd",
     "page": "srv.svc.why.page"}
 # Those that waiting doesn't put right: not tried again
-FINAL = frozenset(("token", "expired", "address", "thread", "login",
+FINAL = frozenset(("token", "expired", "address", "thread", "dm",
+                   "webhook", "login",
                    "certificate", "mail_certificate", "mail_login",
                    "mail_letters", "mail_starttls", "scope", "channel",
                    "join", "invite", "number", "recipient", "action",

@@ -54,7 +54,7 @@ PRIORITY_COLOURS = {"max": 0xB02626, "high": 0xB02626,
 TITLE_MAX = 256
 TEXT_MAX = 4096
 # Error codes: https://discord.com/developers/docs/topics/opcodes-and-status-codes
-CANNOT_DM = 50007
+CANNOT_DM = (50007, 50278)     # (refused; no server in common)
 UNKNOWN_WEBHOOK = 10015
 NEEDS_THREAD = 220001
 SUPPRESS_NOTIFICATIONS = 1 << 12
@@ -350,6 +350,7 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("Discord: the webhook no longer exists or the URL is "
                     "wrong; copy it again from the channel's Integrations "
                     "settings (error=%d)", r.status_code)
+        log.warning("Discord: %s", services.cause("webhook"))
     else:
         log.warning("Discord: error=%d: %s", r.status_code,
                     services.cause("thread")
@@ -403,6 +404,17 @@ def invite_url(app_id: str) -> str:
             "&scope=bot&permissions=0")
 
 
+def _no_dm(token: str, status: int) -> None:
+    app, _ = bot_info(token)
+    how = (f" Add the bot to a server you are in: {invite_url(app['id'])}"
+           if app else "")
+    log.warning("Discord: the bot can't message this user. Discord only "
+                "allows it when they and the bot share a server, and their "
+                "Privacy settings allow DMs from members of that server.%s "
+                "(error=%d)", how, status)
+    log.warning("Discord: %s", services.cause("dm"))
+
+
 @sending.sender("discorddm", stay=True)
 def send_dm(body: str, title: str, notify_type: Any, attach: Any,
             meta: Dict[str, Any]) -> bool:
@@ -422,6 +434,8 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
                     log.warning("Discord: the bot token is wrong or was "
                                 "reset; copy a new one from the Developer "
                                 "Portal (Bot > Reset Token) (error=401)")
+                elif code in CANNOT_DM:
+                    _no_dm(token, r.status_code)
                 else:
                     log.warning("Discord: could not open the DM: error=%d, %s",
                                 r.status_code, msg or "error")
@@ -445,14 +459,8 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
             log.warning("Discord: %s", services.cause(no))
         return not no
     code, msg = _error(r)
-    if code == CANNOT_DM:
-        app, _ = bot_info(token)
-        how = (f" Add the bot to a server you are in: "
-               f"{invite_url(app['id'])}" if app else "")
-        log.warning("Discord: the bot can't message you. Discord only "
-                    "allows it when you and the bot share a server, and "
-                    "your Privacy settings allow DMs from members of that "
-                    "server.%s (error=%d)", how, r.status_code)
+    if code in CANNOT_DM:
+        _no_dm(token, r.status_code)
     else:
         log.warning("Discord: error=%d, %s", r.status_code, msg or "error")
     return False

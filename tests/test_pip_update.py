@@ -306,6 +306,10 @@ def main():
                    os.path.join(c.dir, "pushraker-env"))
         keep = [c.python, "-c", "from pushraker import selfupdate; "
                 "print(selfupdate._keep())"]
+        if not shutil.which("zsh"):
+            # (a Mac's; it ends at a pattern that nothing matches)
+            check("zsh is there to try it with", not os.environ.get("CI"))
+            print("  skip  the docs' command in zsh (not installed)")
         for shell in filter(shutil.which, ("sh", "bash", "zsh")):
             for gone in (("pushraker", "dist-info"), ("dist-info",), ()):
                 subprocess.run(keep, check=True, env=c.env,

@@ -37,6 +37,7 @@ class Broker:
         self.retained, self.messages = {}, []   # (topic, payload, retain)
         self.kinds, self.wrong, self.logins = [], [], []
         self.acks = True            # False: a message is never confirmed
+        self.most = None            # a larger packet: it hangs up
         self.deaf = False           # True: connected to, and never answers
         self.ctx = None
         if cert:
@@ -165,6 +166,8 @@ class Broker:
                 head, body = packet()
                 kind = head >> 4
                 self.kinds.append(kind)
+                if self.most and len(body) > self.most:
+                    return
                 if kind == 3:
                     topic, at = text(body, 0)
                     qos = head >> 1 & 3

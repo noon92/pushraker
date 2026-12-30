@@ -225,6 +225,20 @@ def test_send():
     check("a picture too large: the message without it", ok
           and len(b.messages) == n + 1
           and json.loads(b.messages[-1][1])["picture"] is None)
+    # (Mosquitto from 2.1 on hangs up at one over 2 MB)
+    b3 = mqtt_broker.Broker()
+    b3.most = 2_000_000
+    with open(big, "wb") as f:
+        f.write(b"x" * 3_000_000)
+    ok, _ = go(dest(b3.address), json.dumps(said), pic=big)
+    got = json.loads(b3.messages[-1][1]) if b3.messages else {}
+    check("one too large for the broker: the message at once, and it says so",
+          ok and len(b3.messages) == 1 and got["picture"] is None
+          and len(got["message"]) > len(said["message"]), (ok, got))
+    b3.stop()
+    ok, why = go(dest(b3.address), json.dumps(said), pic=big)
+    check("...with the broker gone: that is the reason", not ok
+          and "large" not in str(why), why)
     b2 = mqtt_broker.Broker(password=" let me in  ")
     ok, why = go(dest(b2.address, secret=" let me in  "))
     check("a password with spaces at its ends arrives as it was typed", ok

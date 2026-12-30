@@ -193,9 +193,10 @@ Direct messages come from a Discord bot that you create.
    the bot. To send a printer's notifications to another user, enter
    that user's ID in the printer's **Channel** for the destination.
 
-If Pushraker reports that the bot can't message you, the server must
-allow direct messages from its members. In Discord, click the server's
-name, open **Privacy Settings**, and allow direct messages.
+If Pushraker reports that the bot can't message this user, they must be in
+a server that the bot is in too, and must allow direct messages there. In
+Discord, they click the server's name, open **Privacy Settings**, and allow
+direct messages.
 
 ### In a server channel
 
@@ -241,7 +242,8 @@ the **Destinations** table on the printer's **General** tab. Enter up to
    password or an SMTP key where your provider has them, not the password
    of your email account.
 3. In **From**, enter the address that the emails are sent from. With
-   Gmail, this is your Gmail address.
+   Gmail, this is your Gmail address. With Brevo, it must be an address
+   that you have verified there, under **Senders**.
 4. Enter the recipients in the printer's **Channel**.
 5. Press **Send Test**, then **Save & Apply**.
 
@@ -356,8 +358,8 @@ destination.
 3. In Pushraker, add a destination, set its **Type** to **Home
    Assistant**, enter Home Assistant's address in **Server URL** (for
    example, `http://homeassistant.local:8123`) and paste the token.
-4. In Home Assistant, open **Developer tools > Actions** and type
-   `notify`. Your phone's action is called `notify.mobile_app_` followed by
+4. In Home Assistant, open **Settings > Tools > Actions** (in older
+   versions **Developer tools > Actions**) and type `notify`. Your phone's action is called `notify.mobile_app_` followed by
    the phone's name. Enter it in the printer's **Notify action** in the
    **Destinations** table.
 5. Press **Send Test**, then **Save & Apply**.
@@ -696,7 +698,9 @@ port to the internet.
    **Recipients** in the **Destinations** table: up to 5 numbers,
    usernames or group IDs, separated by commas. The address
    `http://<computer>:8080/v1/groups/<your number>` lists your groups with
-   their IDs, which start with `group.`. Press **Send Test**, then
+   their IDs, which start with `group.`. If it shows `[]`, open
+   `http://<computer>:8080/v1/receive/<your number>` once, then try again.
+   Press **Send Test**, then
    **Save & Apply**.
 
 Signal doesn't alert you about messages from your own account. If the

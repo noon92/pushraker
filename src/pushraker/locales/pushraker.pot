@@ -17566,6 +17566,16 @@ msgctxt "srv.svc.why.thread"
 msgid "a forum channel needs a post: add ?thread_id= and the post's ID to the webhook URL"
 msgstr ""
 
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Discord, a direct message.
+msgctxt "srv.svc.why.dm"
+msgid "the bot can't message this user: they must share a server with it and allow direct messages there"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Discord, a server channel.
+msgctxt "srv.svc.why.webhook"
+msgid "the webhook no longer exists, or its URL is wrong"
+msgstr ""
+
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Slack's apps have permissions.
 msgctxt "srv.svc.why.scope"
 msgid "the Slack app lacks a permission"

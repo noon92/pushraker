@@ -460,6 +460,12 @@ def _mqtt(job: Job) -> None:
         if not why_:
             raise           # ("SSL error")
         raise Fail(why_, again=why_ != "certificate")
+    except OSError:
+        if shot and len(shot) > mqtt.PACKET_USUAL:
+            # (perhaps too large for it: Mosquitto hangs up then. The text
+            # at once; if it can't be reached at all, that says so)
+            raise Fail("large", again=False) from None
+        raise
 
 
 SENDERS: Dict[str, Callable[[Job], None]] = {

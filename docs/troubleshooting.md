@@ -90,7 +90,7 @@ certificate it can't accept. The reason is in the message:
 **Telegram answers "press Start".** Open your bot in Telegram, send it
 any message, and try again.
 
-**Discord answers "the bot can't message you".** See
+**Discord: "the bot can't message this user".** See
 [Discord](destinations.md#discord).
 
 **Slack doesn't alert your phone.** Slack only alerts you when a message
