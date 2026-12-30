@@ -1718,6 +1718,27 @@ async def test_renamed():
     await c.close()
 
 
+async def test_own_errors_first():
+    print("Many destinations down: their Pushraker errors don't push a "
+          "Print complete out")
+    log = []
+    [c] = two(log, lambda *a: "")
+    d = c.rows["complete"][1][0]
+    done = c._reserve("ntfy:Phone", "complete", d)
+    done.gate.shared.down = True
+    status = c._reserve("ntfy:Phone", "progress_50", d)
+    fault = c._reserve("ntfy:Phone", "error", d)
+    own = [c._reserve("ntfy:Phone", "pushraker_error", d)
+           for _ in range(pn.DOWN_MOST + 5)]
+    there = done.gate._tickets
+    check("Print complete and the fault stay", done.ticket in there
+          and fault.ticket in there, there)
+    check("the status notification and the oldest errors went",
+          status.ticket not in there and own[0].ticket not in there
+          and own[-1].ticket in there and len(there) == pn.DOWN_MOST, there)
+    await c.close()
+
+
 async def test_burst():
     print("Many notifications at once for a destination that takes them")
     scaled(100.)

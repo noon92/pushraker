@@ -906,7 +906,8 @@ meant for looking into a notification that arrived late or not at all.
   each destination, from all printers together. Of each printer at least 3
   are kept, so with many printers it can be more than 10, up to 45. A
   printer's newest notification is always kept. Faults and errors are
-  kept too, unless more than 45 notifications wait. Once no notification
+  kept too, unless more than 45 notifications wait. Status notifications
+  and **Pushraker errors** are the first to go. Once no notification
   waits for the destination any more and it can be reached,
   **Pushraker errors** says how many were dropped, at most every 10
   minutes, and **Pushraker › History** shows which. For a destination that works,

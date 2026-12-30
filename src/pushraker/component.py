@@ -1584,8 +1584,9 @@ class ChannelGate:
         # Places taken for one more attempt at the recipients that are
         # left (_attempts, loose): not counted, not dropped
         self.extra: Set[Tuple[int, int]] = set()
-        # Status notifications that will expire (EXPIRING_ROWS): dropped
-        # before the rest, as they would soon be too old anyway
+        # Status notifications that will expire (EXPIRING_ROWS), dropped
+        # before the rest, as they would soon be too old anyway; and
+        # Pushraker errors
         self.expiring: Set[Tuple[int, int]] = set()
         # Those that left the line unsent (crowded), until they know
         self.dropped: Set[Tuple[int, int]] = set()
@@ -12714,9 +12715,12 @@ class PushNotifications:
             gate.shared.lines.discard(gate)
             gate.shared = _WAITING.setdefault(ident, Waiting())
         gate.shared.lines.add(gate)
-        place = gate.ticket(rid in URGENT_ROWS, cfgmod.dnd_fault(
+        # (each destination that is down is told through all the others: with
+        # many of them, that mustn't push a Print complete out of the line)
+        own = rid == "pushraker_error"
+        place = gate.ticket(rid in URGENT_ROWS, not own and cfgmod.dnd_fault(
             rid, self._row_priority(rid) or ""),
-            expiring=rid in EXPIRING_ROWS)
+            expiring=own or rid in EXPIRING_ROWS)
         if gate.crowded(LINE_MOST):
             self._spawn(gate.wake())
         self._trim_line(gate)
