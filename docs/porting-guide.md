@@ -413,7 +413,7 @@ time left, or its method can't be found out, leave `time_default` alone
 **Where there is enough data, `time_note` tells the user which method was
 the most accurate on this model**, in one short line under the choices:
 "Most accurate on the U1: Blend for prints under 30 minutes, M73 for
-longer ones". Enough data is:
+longer". Enough data is:
 
 - at least 20 completed prints of different files, without pauses, from
   this very model. Never count other models' prints or guess from them;

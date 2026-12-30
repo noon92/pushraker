@@ -882,10 +882,10 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "7c0169551c6f19bf85c5b407b013197df90e5c847b09919261720db7689b3991",
+    "__init__.py": "7c59f83a504dfdceb336ce14bf5ce5a15e9261d1421dc76630c0086947f9f5f1",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
     "harness.json": "18c7c8465918d4cd37e82ef5c2301353e35d3a7d160aae836196ad6e6b038f21",
-    "locales/tlh.po": "82d9c54c66e3c6263b6110fbe8f1118a3ed4fc690483dc3058f63e5aca9043db"
+    "locales/tlh.po": "4f7e516d82a0e2f0d4e59d2a4491588a802726bbf0c1598d7e402e221fb8d271"
    },
    "id": "snapmaker_u1",
    "kind": "harness",
@@ -908,7 +908,7 @@
     "spool_switch",
     "warning"
    ],
-   "size": 102511,
+   "size": 102501,
    "translations": {
     "tlh": {
      "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."

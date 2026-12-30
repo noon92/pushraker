@@ -163,7 +163,7 @@ class SnapmakerU1(Printer):
     # M73 1.4, 1.3, 1.2; longer ones blend 4.0, 4.4, 3.0 and M73 3.3, 2.3, 1.5
     time_note = Words(lambda: T(
         "snapmaker_u1.time.note", "Most accurate on the U1: Blend for prints "
-        "under 30 minutes, M73 for longer ones"))
+        "under 30 minutes, M73 for longer"))
     HINTS = Words(lambda: {"dragonbreath": T(
         "snapmaker_u1.hint.dragonbreath", "chamber heater")})
 

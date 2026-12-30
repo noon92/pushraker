@@ -106,7 +106,7 @@ msgstr "pa' tujmoHwI'"
 # Machine translated.
 #, fuzzy
 msgctxt "snapmaker_u1.time.note"
-msgid "Most accurate on the U1: Blend for prints under 30 minutes, M73 for longer ones"
+msgid "Most accurate on the U1: Blend for prints under 30 minutes, M73 for longer"
 msgstr "U1Daq qar law' Hoch qar puS: wejmaH tup bIng: DuDlu'; tlhoS nI'bogh: M73"
 
 #. The tooltip of Snapmaker, one of the choices for the time left.
