@@ -823,6 +823,22 @@ time.sleep(3)
         check("the live page's answer unusable once: asked again, a picture",
               got == (b"\xff\xd8jpg", "") and len(asked) == 2, (got, asked))
 
+        # No picture comes, once: asked again
+        del asked[:]
+
+        async def slow(host, *a):
+            from asyncio import sleep as pause
+            asked.append(host)
+            if len(asked) < 2:
+                await pause(30)
+            return b"\xff\xd8jpg"
+        once, creality.WEBRTC_ONCE = creality.WEBRTC_ONCE, 0.3
+        creality.webrtc_frame = slow
+        got = h.webrtc_snapshot()
+        creality.WEBRTC_ONCE = once
+        check("the live view gave no picture in time once: asked again",
+              got == (b"\xff\xd8jpg", "") and len(asked) == 2, (got, asked))
+
         async def never(host, *a):
             asked.append(host)
             raise OperationError("Failed to set remote video description")

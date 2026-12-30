@@ -18,6 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import test_quiet_page as Q  # noqa: E402
 import test_page_saves as S  # noqa: E402
 from pushraker import services  # noqa: E402

@@ -169,7 +169,8 @@ LIGHT_WAIT = 1.2            # for its status
 LIGHT_SET_WAIT = 2.         # for it to say that the light has changed
 LIGHT_MESSAGE_MAX = 4 * 1024 * 1024
 WEBRTC_PATH = "/call/webrtc_local"
-WEBRTC_LIMIT = 12.
+WEBRTC_LIMIT = 20.
+WEBRTC_ONCE = 10.          # one attempt
 STREAM_LIMIT = 2.5
 STREAM_MAX = 8 * 1024 * 1024
 
@@ -613,14 +614,17 @@ class Creality(Printer):
             try:
                 return asyncio.run(asyncio.wait_for(
                     webrtc_frame(str(self.remote_host)),
-                    max(1., end - time.monotonic()))), ""
+                    min(WEBRTC_ONCE, max(
+                        1., end - time.monotonic())))), ""
             except Exception as e:
                 why = f"{type(e).__name__}: {e}"
                 unusable = type(e).__name__ == "OperationError"
+                late = isinstance(e, (TimeoutError, asyncio.TimeoutError))
             # The live page sometimes answers with nothing aiortc can take
-            # (seen on a Hi, 24 Dec 2026; right again by itself): asked
-            # again while there's time
-            if not unusable or end - time.monotonic() < 4:
+            # (seen on a Hi, 24 Dec 2026; right again by itself), or no
+            # picture comes (30 Dec 2026; there the next time): asked again
+            # while there's time
+            if not (unusable or late) or end - time.monotonic() < 4:
                 break
             log.info("[pushraker] the camera's live page: %s; asked again",
                      why)

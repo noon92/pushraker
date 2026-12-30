@@ -600,6 +600,52 @@ def test_answers():
         within.on_again()
 
 
+def test_own_authority():
+    print("An authority of one's own, for a mail server or an MQTT broker")
+    here = [os.path.join(TMP, "auth" + x) for x in
+            (".key", ".pem", "srv.key", "srv.csr", "srv.pem", ".ext")]
+    key, ca, skey, csr, cert, ext = here
+    with open(ext, "w") as f:
+        f.write("subjectAltName=DNS:localhost")
+    # As most guides have it: nothing says what its key is for, which
+    # Python 3.13's own check refuses
+    for args in (("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj",
+                  "/CN=Home", "-days", "9", "-keyout", key, "-out", ca),
+                 ("req", "-newkey", "rsa:2048", "-nodes", "-subj",
+                  "/CN=localhost", "-keyout", skey, "-out", csr),
+                 ("x509", "-req", "-in", csr, "-CA", ca, "-CAkey", key,
+                  "-CAcreateserial", "-days", "9", "-extfile", ext,
+                  "-out", cert)):
+        subprocess.run(["openssl", *args], check=True, capture_output=True)
+    theirs = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    theirs.load_cert_chain(cert, skey)
+
+    def shake(ours):
+        a, b = socket.socketpair()
+        t = threading.Thread(target=lambda: attempt(
+            lambda: theirs.wrap_socket(b, server_side=True)))
+        t.start()
+        try:
+            return attempt(lambda: ours.wrap_socket(
+                a, server_hostname="localhost"))
+        finally:
+            a.close()
+            t.join(5)
+            b.close()
+
+    def attempt(what):
+        try:
+            what().close()
+            return "ok"
+        except (OSError, ValueError) as e:
+            return str(e)
+    said = shake(web.context())
+    check("not on this computer's list: refused", said != "ok", said)
+    with own_list(ca):
+        said = shake(web.context())
+        check("on this computer's list: taken", said == "ok", said)
+
+
 def test_addresses():
     print("Names with several addresses, and exceptions")
     port, seen = server(plain(OK))
@@ -622,7 +668,8 @@ def test_addresses():
 if __name__ == "__main__":
     for t in (test_certificates, test_two_lists, test_kept, test_proxies,
               test_https_proxy, test_redirects, test_hung_up, test_hostile,
-              test_encoded, test_injection, test_answers, test_addresses):
+              test_encoded, test_injection, test_answers, test_own_authority,
+              test_addresses):
         t()
     print(f"{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)

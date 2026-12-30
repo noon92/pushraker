@@ -639,6 +639,9 @@ def context(verify: bool = True) -> ssl.SSLContext:
     if not verify:
         made.check_hostname, made.verify_mode = False, ssl.CERT_NONE
         return made
+    # (from Python 3.13 on, an authority of one's own is refused for a
+    # detail that OpenSSL's own tools leave out. _made asks for none of it)
+    made.verify_flags &= ~ssl.VERIFY_X509_STRICT
     try:
         path = certificates()
         if path:

@@ -53,6 +53,9 @@ class Stand(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path == "/favicon.ico":     # (a browser's own, whenever)
+            self._send(404, "")
+            return
         SEEN.append(("GET", self.path, self.headers.get("X-Api-Key")))
         path = self.path.split("?")[0]
         if path == "/frame":

@@ -326,6 +326,11 @@ def in_order(case):
 def expected(channel, name, was, version):
     """What was sent, with what is different now."""
     was = json.loads(json.dumps(was))
+    if name == "discord: answers 401":
+        # (said in words now, as 404 is)
+        said = json.dumps(was["said"]).replace(
+            "401 Unauthorized", pn.services.cause("webhook"))
+        was["said"] = json.loads(said)
     if channel in pn.services.TYPES or channel == "discord":
         return same_words(was)   # (Pushraker's own already)
     for asked in was["sent"]:
