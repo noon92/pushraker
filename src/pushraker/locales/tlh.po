@@ -29351,3 +29351,192 @@ msgstr "mI' yIwIv…"
 msgctxt "home.ver.pick"
 msgid "Choose a version…"
 msgstr "mI' yIwIv…"
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.sms"
+msgid "SMS: a text message on any phone, without an app. Needs an account with an SMS provider that has an API; each message is paid for."
+msgstr "SMS: Hoch ghogh HablI'vaD mu'mey. Huch poQ Hoch QIn."
+
+#. A destination's tab: in red under Type.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.warn.sms"
+msgid "Text only: an SMS can't have a picture or buttons. Your SMS provider charges for each message."
+msgstr "mu'mey neH: mIllogh leQmey je Hevbe' SMS. Huch poQ Hoch QIn."
+
+#. A destination's tab: label of a box. Where an SMS provider takes messages from other programs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.address"
+msgid "API address"
+msgstr "API Daq"
+
+#. A destination's tab: the ? beside a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.address.tip"
+msgid "The full address your SMS provider gives for sending a message."
+msgstr "QIn ngeHmeH Daq naQ yIghItlh."
+
+#. A destination's tab: label of a drop-down: how the message is sent to the SMS provider (JSON or Form).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.format"
+msgid "Format"
+msgstr "Segh"
+
+#. A destination's tab: the ? beside a drop-down. JSON is a name; application/x-www-form-urlencoded is what a provider's instructions call it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.format.tip"
+msgid "What your SMS provider's instructions ask for. Form is also called application/x-www-form-urlencoded."
+msgstr "SMS turwI' DevwI' yIlaD. Form: application/x-www-form-urlencoded."
+
+#. A destination's tab, SMS: an entry of the Format drop-down, beside JSON (a web form's data).
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.sms.form"
+msgid "Form"
+msgstr "Form"
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.sms"
+msgid "API key"
+msgstr "API ngoq"
+
+#. A destination's tab: label of a box: who a text message is from.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.sms"
+msgid "Sender"
+msgstr "ngeHwI'"
+
+#. A destination's tab: the ? beside a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.sms.tip"
+msgid "The number or name the messages come from. It must be one your SMS provider allows."
+msgstr "ngeHwI' mI' pagh pong."
+
+#. A destination's tab: label of a box: what the SMS provider calls the sender in its instructions (from, originator...).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.sender_name"
+msgid "Field name: sender"
+msgstr "pong: ngeHwI'"
+
+#. A destination's tab: label of a box: what the SMS provider calls the API key in its instructions.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.key_name"
+msgid "Field name: API key"
+msgstr "pong: API ngoq"
+
+#. A destination's tab: label of a box: what the SMS provider calls the recipient in its instructions.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.to_name"
+msgid "Field name: recipient"
+msgstr "pong: HevwI'"
+
+#. A destination's tab: label of a box: what the SMS provider calls the message in its instructions.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.text_name"
+msgid "Field name: message"
+msgstr "pong: QIn"
+
+#. A destination's tab: the ? beside a box for one of an SMS provider's field names.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.name.tip"
+msgid "What your SMS provider's instructions call this field. Capital letters matter."
+msgstr "SMS turwI' DevwI' yIlaD."
+
+#. A destination's tab: the ? beside a box. Authorization and Bearer are names, not translated.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.key_name.tip"
+msgid "What your SMS provider's instructions call this field. Capital letters matter. If the key goes in the Authorization header, enter Authorization here, and Bearer and a space before the key."
+msgstr "SMS turwI' DevwI' yIlaD. Authorization: Bearer."
+
+#. The Channel column of the Destinations table: what goes in the box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.sms"
+msgid "Numbers"
+msgstr "mI'mey"
+
+#. The ? in the Channel column of the Destinations table.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.sms.tip"
+msgid "Who gets this printer's messages, as your SMS provider wants the number written. Several: separated by commas."
+msgstr "HevwI' mI'mey. chevmeH ',' yIlo'."
+
+#. A destination's problem. {example}: an address.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.sms.address"
+msgid "API address must look like {example}"
+msgstr "{example} rurnIS API Daq"
+
+#. A destination's problem.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.sms.key"
+msgid "Enter the API key"
+msgstr "API ngoq yIghItlh"
+
+#. A destination's problem, under the box for one of an SMS provider's field names.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.sms.name"
+msgid "Enter the field name from your SMS provider's instructions"
+msgstr "SMS turwI' pong yIghItlh"
+
+#. A destination's problem, under the box for one of an SMS provider's field names.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.sms.twice"
+msgid "This field name is used twice"
+msgstr "cha'logh pong Dalo'"
+
+#. A destination's tab, SMS: under the box for the sender's field name, when a sender was entered and this was not.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.sms.sender_missing"
+msgid "Enter the sender's field name"
+msgstr "ngeHwI' pong yIghItlh"
+
+#. A destination's problem. {max}: a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.sms"
+msgid "Phone numbers must be digits only, with or without a + first; {max} at most, separated by commas"
+msgstr "mI'mey neH; 'aqroS {max}; chevmeH ',' yIlo'"
+
+#. Send Test's window, a line. {answer}: the HTTP status and what the SMS provider's server answered.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.sms_answer"
+msgid "SMS provider answered: {answer}"
+msgstr "jang SMS turwI': {answer}"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.sms"
+msgid "Text messages through an SMS provider of your choice"
+msgstr "SMS QInmey"
+
+#. A destination's tab, SMS: an entry of the Format drop-down. A name.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.sms.json"
+msgid "JSON"
+msgstr "JSON"

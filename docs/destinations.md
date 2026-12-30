@@ -12,7 +12,7 @@ phone, an email account or a program of your own.
   [Email](#email) · [Gotify](#gotify) · [Home Assistant](#home-assistant) ·
   [Matrix](#matrix) · [MQTT](#mqtt) · [ntfy](#ntfy) ·
   [Pushover](#pushover) · [Signal](#signal) · [Slack](#slack) ·
-  [Telegram](#telegram) · [Webhook](#webhook)
+  [SMS](#sms) · [Telegram](#telegram) · [Webhook](#webhook)
 - **Run your own server:** [ntfy server](#ntfy-server) ·
   [Gotify server](#gotify-server)
 - **Settings:** [Add a destination](#adding-a-destination) ·
@@ -51,6 +51,7 @@ with buttons.
 | [Pushover](#pushover) | ✅ | ✅ | ✅ | ✅ | 1 button | ➖ | ➖ | ➖ |
 | [Signal](#signal) | ✅ | ✅ | ✅ | ✅ | 3 addresses | ➖ | ✅ | ✅ ⁶ |
 | [Slack](#slack) | ✅ | ✅ | ✅ | ✅ ⁷ | 3 links | ➖ | ✅ | ➖ |
+| [SMS](#sms) | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ |
 | [Telegram](#telegram) | ✅ | ✅ | ✅ | ✅ | 3 links ⁸ | ➖ | ✅ | ➖ |
 | [Webhook](#webhook) | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | As data | As data | ➖ | ➖ | ✅ |
 
@@ -97,6 +98,7 @@ notifications to a program of your own with a [webhook](#webhook).
 | [Pushover](#pushover) | A Pushover account and its app: a one-time purchase for each kind of device (iPhone, Android, computer) after a 30-day trial | Only you | 1,024 characters |
 | [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter | 2,000 bytes |
 | [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel | 3,500 characters |
+| [SMS](#sms) | An account with an SMS provider that has an API. Each message is paid for | The phone numbers you enter, your SMS provider and the phone companies | 300 characters |
 | [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose | 3,500 characters |
 | [Webhook](#webhook) | An address of your own that accepts data | Your own software | No limit |
 
@@ -124,6 +126,7 @@ the notification's editor. It decides how insistently your phone alerts you:
 | Pushover | Low: no sound. Min: no alert at all | Always a sound, also during the quiet hours set in Pushover |
 | Signal | No difference | No difference |
 | Slack | No alert, unless you [changed Slack's settings](#slack) | A mention, which alerts whoever is set in **Mention (optional)** |
+| SMS | No difference | No difference |
 | Telegram | Silent | The usual sound |
 | Webhook | No difference | No difference |
 
@@ -747,6 +750,64 @@ message in Slack (**⋮ > Copy link**) and enter the link in **Channel ID**
 instead of the ID. Notifications then arrive as replies to that message.
 Slack only alerts you about replies in threads that you follow.
 
+## SMS
+
+An SMS is a text message that any mobile phone can receive, without an app.
+Pushraker sends it through an SMS provider: a company that accepts messages
+from other programs through an API (an address that programs send data to) and
+passes them on to the phone companies. You choose the provider, and need an
+account there. **The provider charges for each message**, so a new SMS
+destination starts with only the notifications that an email account gets:
+the ones that shouldn't be missed.
+
+Every provider needs the same four things, but each has its own names for
+them. Your provider's instructions for sending an SMS through its API have
+the address and the names.
+
+1. In your account with the SMS provider, create an API key.
+2. In Pushraker, add a destination and set its **Type** to **SMS**.
+3. Enter the **API address** from the provider's instructions, and choose the
+   **Format** they ask for: **JSON** or **Form**.
+4. Enter your **API key**, and as the **Sender** a number or a name that the
+   provider allows.
+5. Enter the provider's names for the four fields. For example, the
+   instructions of one provider show this message:
+
+   ```
+   {"api_key": "...", "from": "...", "destinations": "...", "message": "..."}
+   ```
+
+   | Box | Its name |
+   |---|---|
+   | **Field name: API key** | `api_key` |
+   | **Field name: sender** | `from` |
+   | **Field name: recipient** | `destinations` |
+   | **Field name: message** | `message` |
+
+6. Enter the number that will receive the messages in the printer's
+   **Numbers** in the **Destinations** table. Some providers want the country
+   code (`+15550101234`), and others want the number as it is dialled at home
+   (`0123456789`).
+7. Press **Send Test**, then **Save & Apply**. The Send Test window shows what
+   the provider answered.
+
+**If the key goes in a header:** some providers want the key in the
+`Authorization` header instead of in the message. Enter `Authorization` in
+**Field name: API key**, and enter the key as the instructions write the
+header, for example `Bearer`, a space and the key.
+
+**If a message doesn't arrive:** Pushraker counts a message as sent when the
+provider's server accepts it. Providers have no common way to say that a
+message wasn't delivered, and some accept a message that they then refuse.
+Read the answer in the Send Test window, and look in your account with the
+provider.
+
+An SMS has no picture, no buttons and no emoji: a single emoji would more than
+double the price of a long message.
+
+A provider that needs more than these fields doesn't work with this type. For
+one of those, use a [webhook](#webhook) and a program of your own.
+
 ## Telegram
 
 Telegram is a messaging app. Pushraker sends notifications through a
@@ -874,7 +935,7 @@ errors everywhere and progress reports to one quiet place.
 - **Channel** is where one printer's notifications arrive on a
   destination, so that each printer can have its own. For ntfy it is the
   topic, and for email it is the recipients; both are required. Slack,
-  Matrix, MQTT, Signal and Home Assistant need one too; each one's section
+  Matrix, MQTT, Signal, SMS and Home Assistant need one too; each one's section
   on this page says what to enter. For Telegram it is another chat, and for
   Discord direct messages another user; both are optional. The channel is
   set in the same two tables.

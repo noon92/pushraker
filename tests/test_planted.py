@@ -104,7 +104,10 @@ OPEN = {"camera": "which of the printer's webcams, by its name",
         "lookup_failed": "written by Pushraker: why a look-up failed",
         "disk_limit": "a number or a percentage: nothing else is kept",
         "secret_for": "written by Pushraker: the service a secret is for",
-        "email_password_for": "written by Pushraker: the same for an email's"}
+        "email_password_for": "written by Pushraker: the same for an email's",
+        "service_format": "json or form",
+        **{k: "a word from an SMS provider's public instructions"
+           for k in st.services.SMS_FIELDS if k != "service_format"}}
 
 
 def planted_settings(p):

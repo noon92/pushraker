@@ -825,7 +825,7 @@ DEST_PUSH_FIELDS = ("server", "topic", "auth", "username", "pushover_user",
                     "discord_user", "discord_mention")
 # The settings the newer services share (services.py)
 DEST_SERVICE_FIELDS = ("service_server", "service_user", "service_channel",
-                       "service_mention")
+                       "service_mention", *services.SMS_FIELDS)
 DEST_PUSH_FIELDS += DEST_SERVICE_FIELDS
 # (email_check_certificate: "true", or "false" for a mail server of one's
 # own whose certificate can't be checked)
@@ -1395,7 +1395,7 @@ def _dnd_level(service: str, priority: str) -> Any:
         return priority in ("min", "low")
     if service == "bark":
         return {"min": 0, "low": 0, "default": 1}.get(priority, 2)
-    if service == "signal":
+    if service in ("signal", "sms"):
         return ""
     return priority
 
@@ -1595,6 +1595,9 @@ DEST_DEFAULTS: Dict[str, Any] = {
     "service_user": "",
     "service_channel": "",
     "service_mention": "",
+    # SMS: what its provider calls the key, the sender, the recipient and
+    # the text, and how they are sent (json, form)
+    **{k: "" for k in services.SMS_FIELDS},
     "secret": "",
     "secret_for": "",       # the service the push secret belongs to
     "email_host": "",
@@ -2427,7 +2430,8 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
             DEST_EMAIL_FIELDS + ("email_port",) if kind == "email" else ()
         for key in keys:
             if key in DEST_SERVICE_FIELDS and not d[key] \
-                    and d["type"] not in services.TYPES:
+                    and (d["type"] not in services.TYPES
+                         or key in services.SMS_FIELDS):
                 continue
             lines.append(_setting(key, d[key], key in DEST_FOLLOW
                                   and d[key] == DEST_DEFAULTS[key]))
@@ -5660,9 +5664,9 @@ def dest_kind(dtype: str) -> str:
 def dest_group(dtype: str) -> str:
     """Which default a destination goes by (decided 26 Dec): "push", what
     shows on a phone (Home Assistant's app too); "email", for what matters
-    hours later; "webhook", every notification: the program that gets it
+    hours later, and SMS, where each one costs money; "webhook", every notification: the program that gets it
     decides what to do with it (a webhook, MQTT)."""
-    return "webhook" if dtype == "mqtt" else dest_kind(dtype)
+    return {"mqtt": "webhook", "sms": "email"}.get(dtype) or dest_kind(dtype)
 
 
 def dest_label(dtype: str) -> str:
@@ -8453,7 +8457,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
 
     def push(rid: str, prio: str, kind: str) -> str:
         return "\n".join(
-            f"{'none' if v['provider'] in ('gotify', 'bark') else kind}, "
+            f"{'none' if v['provider'] in ('gotify', 'bark', 'sms') else kind}, "
             f"{row_url(v, rid, prio, env)}" for v in _views_to(cur[0][0], to))
 
     def push_urls(rid: str, prio: str) -> str:

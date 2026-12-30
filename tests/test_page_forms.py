@@ -101,7 +101,9 @@ EMPTY = {
     "signal": ["nt-sv-server", "nt-sv-user", "chan:"],
     "homeassistant": ["nt-sv-server", "nt-sv-secret", "chan:"],
     "bark": ["nt-sv-secret"],
-    "mqtt": ["nt-sv-server", "chan:"]}
+    "mqtt": ["nt-sv-server", "chan:"],
+    "sms": ["nt-sv-server", "nt-sv-secret", "nt-sv-key-name",
+            "nt-sv-to-name", "nt-sv-text-name", "chan:"]}
 
 
 def test_every_type(b, url, errors):
@@ -131,7 +133,7 @@ def test_every_type(b, url, errors):
         check("...each with its text right under it", not bad, bad)
         focus = pg.evaluate(FOCUS)
         check("...the first has the focus", focus == EMPTY[t][0], focus)
-        if t in ("mqtt", "matrix", "email", "ntfy"):
+        if t in ("mqtt", "matrix", "email", "ntfy", "sms"):
             shot(pg, f"empty-{t}")
         # The next type in place of it
         pg.evaluate("window.scrollTo(0, 0)")

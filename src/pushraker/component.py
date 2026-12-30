@@ -7630,9 +7630,13 @@ class PushNotifications:
                 mine = SendLog.tag(ap)
                 self.send_log.take(mine)
                 lines.append(i18n.t("srv.cmp.test.sending", destination=target))
+                heard: List[str] = []
                 ok, pictured, tries, why = await self._test_out(
                     ap, channel, mine, title, text or body, path, tlog,
-                    lambda: lines.append(i18n.t("srv.cmp.test.retry")))
+                    lambda: lines.append(i18n.t("srv.cmp.test.retry")),
+                    heard=heard)
+                lines += [i18n.t("srv.cmp.test.sms_answer", answer=x)
+                          for x in heard]
                 if ok:
                     lines.append("++ " + i18n.t(
                         "srv.cmp.test.sent", destination=target,
@@ -7680,6 +7684,7 @@ class PushNotifications:
         somebody is waiting for the answer. (sent, with its picture,
         attempts, why not.) log: each attempt, for Notification history."""
         sends = path if self._takes_picture(channel) else None
+        heard: List[str] = more.pop("heard", [])
         pictured, tries, why = bool(sends), 1, ""
         # (who has it at the first attempt doesn't get it again)
         got = arrivedmod.Record()
@@ -7699,6 +7704,7 @@ class PushNotifications:
             got.attempt(ap, False)
             ok = await self._notify(ap, title=title, body=retry, **more)
             tries, pictured = 2, False
+        heard += services.sms_answers(mine)
         if ok:
             why = ""
             pictured = pictured and not services.no_picture(mine)
@@ -13269,8 +13275,8 @@ class PushNotifications:
     @staticmethod
     def _takes_picture(channel: str) -> bool:
         """Whether a destination can carry a picture at all: Gotify's and
-        Bark's messages can't."""
-        return channel not in ("gotify", "gotifys", "bark")
+        Bark's messages can't, nor can an SMS."""
+        return channel not in ("gotify", "gotifys", "bark", "sms")
 
     @staticmethod
     def _takes_card(dest: Destination) -> bool:

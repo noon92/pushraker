@@ -21010,3 +21010,138 @@ msgstr ""
 msgctxt "home.ver.pick"
 msgid "Choose a version…"
 msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.sms"
+msgid "SMS: a text message on any phone, without an app. Needs an account with an SMS provider that has an API; each message is paid for."
+msgstr ""
+
+#. A destination's tab: in red under Type.
+msgctxt "srv.svc.warn.sms"
+msgid "Text only: an SMS can't have a picture or buttons. Your SMS provider charges for each message."
+msgstr ""
+
+#. A destination's tab: label of a box. Where an SMS provider takes messages from other programs.
+msgctxt "srv.svc.sms.address"
+msgid "API address"
+msgstr ""
+
+#. A destination's tab: the ? beside a box.
+msgctxt "srv.svc.sms.address.tip"
+msgid "The full address your SMS provider gives for sending a message."
+msgstr ""
+
+#. A destination's tab: label of a drop-down: how the message is sent to the SMS provider (JSON or Form).
+msgctxt "srv.svc.sms.format"
+msgid "Format"
+msgstr ""
+
+#. A destination's tab: the ? beside a drop-down. JSON is a name; application/x-www-form-urlencoded is what a provider's instructions call it.
+msgctxt "srv.svc.sms.format.tip"
+msgid "What your SMS provider's instructions ask for. Form is also called application/x-www-form-urlencoded."
+msgstr ""
+
+#. A destination's tab, SMS: an entry of the Format drop-down, beside JSON (a web form's data).
+msgctxt "dest.svc.sms.form"
+msgid "Form"
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.sms"
+msgid "API key"
+msgstr ""
+
+#. A destination's tab: label of a box: who a text message is from.
+msgctxt "srv.svc.user.sms"
+msgid "Sender"
+msgstr ""
+
+#. A destination's tab: the ? beside a box.
+msgctxt "srv.svc.user.sms.tip"
+msgid "The number or name the messages come from. It must be one your SMS provider allows."
+msgstr ""
+
+#. A destination's tab: label of a box: what the SMS provider calls the sender in its instructions (from, originator...).
+msgctxt "srv.svc.sms.sender_name"
+msgid "Field name: sender"
+msgstr ""
+
+#. A destination's tab: label of a box: what the SMS provider calls the API key in its instructions.
+msgctxt "srv.svc.sms.key_name"
+msgid "Field name: API key"
+msgstr ""
+
+#. A destination's tab: label of a box: what the SMS provider calls the recipient in its instructions.
+msgctxt "srv.svc.sms.to_name"
+msgid "Field name: recipient"
+msgstr ""
+
+#. A destination's tab: label of a box: what the SMS provider calls the message in its instructions.
+msgctxt "srv.svc.sms.text_name"
+msgid "Field name: message"
+msgstr ""
+
+#. A destination's tab: the ? beside a box for one of an SMS provider's field names.
+msgctxt "srv.svc.sms.name.tip"
+msgid "What your SMS provider's instructions call this field. Capital letters matter."
+msgstr ""
+
+#. A destination's tab: the ? beside a box. Authorization and Bearer are names, not translated.
+msgctxt "srv.svc.sms.key_name.tip"
+msgid "What your SMS provider's instructions call this field. Capital letters matter. If the key goes in the Authorization header, enter Authorization here, and Bearer and a space before the key."
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box.
+msgctxt "srv.svc.chan.sms"
+msgid "Numbers"
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table.
+msgctxt "srv.svc.chan.sms.tip"
+msgid "Who gets this printer's messages, as your SMS provider wants the number written. Several: separated by commas."
+msgstr ""
+
+#. A destination's problem. {example}: an address.
+msgctxt "srv.svc.bad.sms.address"
+msgid "API address must look like {example}"
+msgstr ""
+
+#. A destination's problem.
+msgctxt "srv.svc.bad.sms.key"
+msgid "Enter the API key"
+msgstr ""
+
+#. A destination's problem, under the box for one of an SMS provider's field names.
+msgctxt "srv.svc.bad.sms.name"
+msgid "Enter the field name from your SMS provider's instructions"
+msgstr ""
+
+#. A destination's problem, under the box for one of an SMS provider's field names.
+msgctxt "srv.svc.bad.sms.twice"
+msgid "This field name is used twice"
+msgstr ""
+
+#. A destination's tab, SMS: under the box for the sender's field name, when a sender was entered and this was not.
+msgctxt "dest.svc.sms.sender_missing"
+msgid "Enter the sender's field name"
+msgstr ""
+
+#. A destination's problem. {max}: a number.
+msgctxt "srv.svc.bad.channel.sms"
+msgid "Phone numbers must be digits only, with or without a + first; {max} at most, separated by commas"
+msgstr ""
+
+#. Send Test's window, a line. {answer}: the HTTP status and what the SMS provider's server answered.
+msgctxt "srv.cmp.test.sms_answer"
+msgid "SMS provider answered: {answer}"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.sms"
+msgid "Text messages through an SMS provider of your choice"
+msgstr ""
+
+#. A destination's tab, SMS: an entry of the Format drop-down. A name.
+msgctxt "dest.svc.sms.json"
+msgid "JSON"
+msgstr ""

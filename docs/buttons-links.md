@@ -208,6 +208,7 @@ Not every destination can show buttons.
 | Pushover | Only the first button |
 | Signal | As addresses under the notification's text |
 | Slack | As links in the notification's text |
+| SMS | Not included |
 | Telegram | As links in the notification's text. Telegram ignores an address without a dot in its name, such as `http://u1` |
 | Webhook | As fields in the data. A button that a template sets isn't in them |
 

@@ -45,6 +45,7 @@ KEYS = {"slack": "xoxb-0000000000-FAKEFAKEFAKE",
         "matrix": "syt_ZmFrZQ_FAKEFAKEFAKEFAKEFAKE_000000",
         "homeassistant": "FAKE.fakeFAKEfakeFAKEfake.FAKEfake",
         "bark": "FAKEfakeFAKEfakeFAKE00",
+        "sms": "FAKE_sms-P@key00",
         "mqtt": "FAKEbrokerPassword00"}
 GOT = []
 # {(method, path's start): (status, answer)}: one answer changed
@@ -147,6 +148,16 @@ class Fake(BaseHTTPRequestHandler):
                 return 400, {"code": 400, "message": "failed to get device "
                              "token: not found", "timestamp": 1}
             return 200, {"code": 200, "message": "success", "timestamp": 1}
+        # An SMS provider (one provider's field names; as a form, its key in a
+        # header, at the other address)
+        if p == "/sms/send/":
+            if g["json"].get("api_key") != KEYS["sms"]:
+                return 401, {"success": False, "error": "bad key " + str(
+                    g["json"].get("api_key"))}
+            return 200, {"success": True, "to": g["json"]["destinations"]}
+        if p == "/sms-form":
+            return (201, b"OK 1") if self.headers.get("Authorization") \
+                == "Bearer " + KEYS["sms"] else (403, b"no")
         return 404, b"<html>nothing</html>"
 
 
@@ -180,7 +191,13 @@ GOOD = {
     "bark": dict(service_server=BASE),
     "mqtt": dict(service_server="mqtt://127.0.0.1:1883",
                  service_user="FAKEbrokerUser00",
-                 service_channel="FAKEprinters/u1")}
+                 service_channel="FAKEprinters/u1"),
+    "sms": dict(service_server=BASE + "/sms/send/",
+                service_user="5550100003", service_channel="5550100004",
+                service_key_name="api_key",
+                service_sender_name="from",
+                service_to_name="destinations",
+                service_text_name="message", service_format="json")}
 # (MQTT has a file of its own: tests/test_mqtt.py)
 HTTP = tuple(t for t in services.TYPES if t != "mqtt")
 ENV = st.Env()
@@ -228,6 +245,8 @@ def t_send():
         check(f"{kind}: with a picture sent", ok is True, (why, GOT[-1:]))
         bad = {"signal": dict(service_user="+15550000009")}.get(
             kind, dict(secret=KEYS.get(kind, "")[:-1] + "9"))
+        if kind == "sms":       # (its own words: t_sms)
+            continue
         ok, why = go(kind, pic=PIC, **bad)
         check(f"{kind}: a wrong token is said, and not tried again",
               ok is False and services.is_final(why)
@@ -548,13 +567,13 @@ def t_settings():
         got = store.load()
         check("a destination of a type that was removed: the rest loads",
               got["enabled"] and [x["type"] for x in got["destinations"]]
-              == ["matrix", "homeassistant", "mqtt"]
+              == ["matrix", "homeassistant", "mqtt", "sms"]
               and [v["provider"] for v in st.push_views(got)]
-              == ["matrix", "homeassistant", "mqtt"]
+              == ["matrix", "homeassistant", "mqtt", "sms"]
               and got["dest_channels"]["d1"] == "#r:x.org", got)
         store.save(st.validate({"title_name": "X"}, got, ENV))
         check("...and is saved", [x["type"] for x in store.load()[
-            "destinations"]] == ["matrix", "homeassistant", "mqtt"])
+            "destinations"]] == ["matrix", "homeassistant", "mqtt", "sms"])
     lines = "\n".join(st.destination_lines([st.new_destination("ntfy", "n")]))
     check("an ntfy destination's section is as it was",
           "service_" not in lines, lines)
@@ -563,13 +582,79 @@ def t_settings():
           [t["type"] for t in meta["dest_types"]] == [
               "discord_dm", "discord", "email", "homeassistant", "ntfy",
               "telegram", "bark", "gotify", "matrix",
-              "mqtt", "pushover", "signal", "slack", "webhook"]
+              "mqtt", "pushover", "signal", "slack", "sms", "webhook"]
           and [t["popular"] for t in meta["dest_types"]]
-          == [True] * 6 + [False] * 8
+          == [True] * 6 + [False] * 9
           and {t["type"] for t in meta["dest_types"]} == set(st.DEST_TYPES),
           meta["dest_types"])
     check("the page has a form for each",
           set(meta["services"]) == set(services.TYPES))
+
+
+def t_sms():
+    print("SMS: any provider's own field names")
+    ok, _ = go("sms", title="\u2705 U1 \U0001f5a8\ufe0f complete",
+               body="\u043a\u0443\u0431\u0438\u043a.gcode\n\U0001f321\ufe0f 60 \u00b0C")
+    g = GOT[-1]
+    check("exactly the four fields, as JSON", ok is True and g["json"] == {
+        "api_key": KEYS["sms"], "from": "5550100003",
+        "destinations": "5550100004",
+        "message": "U1 complete\n\u043a\u0443\u0431\u0438\u043a.gcode"
+                         "\n60 \u00b0C"}, g["json"])
+    said = services.sms_answers(SAID)
+    check("what it answered is told, without the number",
+          len(said) == 1 and said[0].startswith("200 {")
+          and "true" in said[0] and "5550100004" not in said[0], said)
+    ok, why = go("sms", secret="wrong-key")
+    said = services.sms_answers(SAID)
+    check("refused: its status and its words, without the key", ok is False
+          and why == "401 Unauthorized" and said[0].startswith("401 ")
+          and "bad key ***" in said[0], (why, said))
+    ok, _ = go("sms", service_server=BASE + "/sms-form",
+               service_key_name="Authorization",
+               secret="Bearer " + KEYS["sms"], service_format="form",
+               service_user="", service_sender_name="")
+    check("as a form, the key in the Authorization header, no sender",
+          ok is True and set(GOT[-1]["form"]) == {
+              "destinations", "message"}, GOT[-1])
+    ok, _ = go("sms", service_channel="5550100004, +15550100005")
+    check("two recipients: a message each", ok is True and [
+        x["json"]["destinations"] for x in GOT] == [
+            "5550100004", "+15550100005"], GOT)
+    check("numbers as people write them", st.tidy_field(
+        "sms", "service_channel", "555-010 0004; +1 (555) 010.0005")
+        == "5550100004, +15550100005")
+    check("an address keeps the / at its end", GOT[-1]["path"]
+          == "/sms/send/", GOT[-1]["path"])
+    check("by default, only what email gets", st.dest_group("sms") == "email")
+
+    def wrong(**more):
+        d = dest("sms", **more)
+        got = st.validate({}, dict(st.defaults(), destinations=[d]),
+                          None)["destinations"][0]
+        return [p["field"] for p in got.get("problems") or []
+                if p["field"] not in ("service_channel", "system_channels")]
+    check("nothing wrong", wrong() == [], wrong())
+    for name, more, field in (
+            ("a field name used twice", dict(service_to_name="api_key"),
+             "service_to_name"),
+            ("a field name with a space", dict(service_text_name="my text"),
+             "service_text_name"),
+            ("a sender without its field name", dict(service_sender_name=""),
+             "service_sender_name"),
+            ("a key in the address", dict(service_server=BASE + "/s?k=1"),
+             "service_server")):
+        check(name, wrong(**more) == [field], wrong(**more))
+    # Kept in the settings file, and read again
+    with tempfile.TemporaryDirectory() as tmp:
+        store = st.Store(tmp, tmp, "U1")
+        d = dest("sms")
+        store.save(st.validate({}, dict(st.defaults(), destinations=[d]),
+                               ENV))
+        got = store.load()["destinations"][0]
+        check("saved and read again", all(got[k] == d[k] for k in (
+            "service_server", "secret", "service_user",
+            *services.SMS_FIELDS)), got)
 
 
 def t_private():
@@ -592,6 +677,8 @@ def t_problems():
     print("Every problem of a destination")
     cases = {
         "mqtt": ({}, ["service_server"]),
+        "sms": ({}, ["service_server", "secret", "service_key_name",
+                     "service_to_name", "service_text_name"]),
         "matrix": ({}, ["service_server", "secret"]),
         "signal": ({}, ["service_server", "service_user"]),
         "gotify": ({}, ["gotify_server", "secret"]),
@@ -622,6 +709,7 @@ def main():
     t_component()
     t_settings()
     t_problems()
+    t_sms()
     t_private()
     SRV.shutdown()
     print(f"\n{_passes} ok, {_failures} failed")

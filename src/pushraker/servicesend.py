@@ -2,7 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Sends to Slack, Matrix, Signal, Home Assistant, Bark and MQTT, as each
+"""Sends to Slack, Matrix, Signal, Home Assistant, Bark, MQTT and SMS, as each
 one's own documentation says: one sender, psvc:// (services.py has the
 address).
 
@@ -24,6 +24,7 @@ import re
 import ssl
 import threading
 import time
+import unicodedata
 import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote, urlsplit
@@ -75,6 +76,7 @@ class Job(NamedTuple):
     title: str
     body: str
     picture: Optional[str]  # its file
+    names: Dict[str, str] = {}      # SMS: its provider's field names
 
 
 def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
@@ -468,16 +470,50 @@ def _mqtt(job: Job) -> None:
         raise
 
 
+def _plain(text: str) -> str:
+    """Without its emoji: one of them makes every SMS part 70 characters in
+    place of 160, and an SMS is paid by the part."""
+    text = "".join(c for c in text if c not in "\ufe0e\ufe0f\u200d\u20e3"
+                   and not (c >= "\u2190" and unicodedata.category(c)
+                            in ("So", "Sk")))
+    return re.sub(r"[ \t]+", " ", re.sub(r"(?m)^[ \t]+", "", text)).strip()
+
+
+def _sms(job: Job) -> None:
+    """The key, the sender, the recipient and the text, under the names its
+    provider has for them. There is no standard for what one answers, so any
+    2xx is a message sent, and what it answered is logged as it is."""
+    name = job.names
+    headers: Dict[str, str] = {}
+    data = {name["to"]: job.to,
+            name["text"]: _plain(job.title + "\n" + job.body)}
+    if name["key"].lower() == "authorization":
+        headers["Authorization"] = job.key
+    else:
+        data[name["key"]] = job.key
+    if job.who:
+        data[name["who"]] = job.who
+    r = _call("POST", job.at, headers, **{
+        "data" if name.get("format") == "form" else "json": data})
+    said = r.content[:2000].decode("utf-8", "replace")
+    for x in (job.key, job.to, job.who):
+        said = said.replace(x, "***") if x else said
+    if not _good(r):
+        raise Fail(code=r.status_code, said=said)
+    log.info("%s%d %s", services.SMS_SAID, r.status_code, _tidy(said))
+
+
 SENDERS: Dict[str, Callable[[Job], None]] = {
     "slack": _slack, "matrix": _matrix, "signal": _signal,
-    "homeassistant": _homeassistant, "bark": _bark, "mqtt": _mqtt}
+    "homeassistant": _homeassistant, "bark": _bark, "mqtt": _mqtt,
+    "sms": _sms}
 
 
 def deliver(job: Job) -> None:
     """Sent, or Fail. A picture the service won't have (no permission for
     files, too large) never holds the text up: that goes at once."""
     send_it = SENDERS[job.kind]
-    if job.picture and job.kind == "bark":
+    if job.picture and job.kind in ("bark", "sms"):
         job = job._replace(picture=None)
     if job.picture and job.kind == "homeassistant" \
             and _ha_action(job.to) == HA_PANEL:
@@ -571,15 +607,20 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
                    json.loads(q.get("btn") or "[]") if len(b) >= 2]
     except (ValueError, TypeError):
         buttons = []
+    try:
+        names = {str(k): str(v) for k, v in
+                 json.loads(q.get("names") or "{}").items()}
+    except (ValueError, AttributeError):
+        names = {}
     prio = q.get("prio") or "default"
     job = Job(kind, q.get("at") or "", q.get("key") or "", q.get("to") or "",
               q.get("who") or "", q.get("mention") or "",
               prio if prio in LEVELS else "default",
               q.get("group") or "", buttons, title or "", body or "",
-              sending.picture(attach))
+              sending.picture(attach), names)
     _unchecked.tls = sending.tls(meta)
     try:
-        if kind == "signal" and len(people(job.to)) > 1:
+        if kind in ("signal", "sms") and len(people(job.to)) > 1:
             _apart(job)
         else:
             deliver(job)
@@ -591,7 +632,9 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("%s: %s", label, why(e))
     except Fail as e:
         said = _tidy(e.said)
-        if said:
+        if said and kind == "sms":
+            log.info("%s%d %s", services.SMS_SAID, e.code, said)
+        elif said:
             log.info("%s answered: %s", label, said)
         if e.cause:
             log.warning("%s: %s", label,

@@ -218,7 +218,7 @@ def test_types_and_banner(url, p):
                          "Discord (server channel)", "Email",
                          "Home Assistant", "ntfy", "Telegram"]],
             ["More", ["Bark", "Gotify", "Matrix", "MQTT", "Pushover",
-                      "Signal", "Slack", "Webhook"]]], groups)
+                      "Signal", "Slack", "SMS", "Webhook"]]], groups)
         gap = """() => { const w = document.querySelector(
             '#nt-provider-hint .nt-public');
             return w && w.checkVisibility() ? [w.textContent,

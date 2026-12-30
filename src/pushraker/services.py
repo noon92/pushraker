@@ -2,7 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Slack, Matrix, Signal, Home Assistant, Bark and MQTT.
+"""Slack, Matrix, Signal, Home Assistant, Bark, MQTT and SMS.
 
 This file has their settings, addresses and texts; servicesend.py sends.
 They are one sender (sending.py), so the queues, retries and pictures are
@@ -11,6 +11,7 @@ the same as everywhere:
   psvc://<server[:port]>/<type>?at=<server's address>&key=<token>
       &to=<channel>&who=<account>&mention=<who>&prio=<priority>
       &group=<printer>&btn=<JSON [[title, address], ...]>
+      &names=<JSON: SMS, its provider's field names>
 
 Every service has the same few settings (settings.DEST_DEFAULTS):
 service_server, service_user, service_channel (each printer's),
@@ -36,25 +37,26 @@ from . import addresses, i18n, mqtt
 SCHEMA = "psvc"
 
 # In the order of the page's list
-TYPES = ("slack", "matrix", "signal", "homeassistant", "bark", "mqtt")
+TYPES = ("slack", "matrix", "signal", "homeassistant", "bark", "mqtt", "sms")
 LABELS = {"slack": "Slack", "matrix": "Matrix", "signal": "Signal",
           "homeassistant": "Home Assistant", "bark": "Bark",
-          "mqtt": "MQTT"}
+          "mqtt": "MQTT", "sms": "SMS"}
 # Those with a server of the user's own, and the ones that have a public
 # one (used when the field is left empty)
-SERVERS = ("matrix", "signal", "homeassistant", "bark", "mqtt")
+SERVERS = ("matrix", "signal", "homeassistant", "bark", "mqtt", "sms")
 PUBLIC = {"bark": "https://api.day.app", "slack": "https://slack.com"}
 # Each printer's own channel, always needed
-CHANNELS = ("slack", "matrix", "signal", "homeassistant", "mqtt")
+CHANNELS = ("slack", "matrix", "signal", "homeassistant", "mqtt", "sms")
 USERS = ("signal",)             # an account beside the secret
 MENTIONS = ("slack",)
 SECRETS = tuple(t for t in TYPES if t != "signal")
 # A broker at home often needs neither
 OPEN = ("mqtt",)
 # The links go in the text; the others have buttons (Home Assistant), one
-# address to open (Bark), or are data (MQTT)
+# address to open (Bark), are data (MQTT), or have none: an SMS is paid by
+# its length
 TEXT_LINKS = tuple(t for t in TYPES if t not in (
-    "homeassistant", "bark", "mqtt"))
+    "homeassistant", "bark", "mqtt", "sms"))
 # Texts longer than this are cut: (counted in characters?, limit)
 LIMITS = {
     "slack": (True, 3500),          # Slack advises 4000
@@ -62,7 +64,15 @@ LIMITS = {
     "signal": (False, 2000),        # one message
     "homeassistant": (False, 2500),  # Apple's 4 KB for all of it
     "bark": (False, 2500),
-    "mqtt": (True, 4000)}
+    "mqtt": (True, 4000),
+    "sms": (True, 500)}             # (300 of it: component._fit_body)
+# SMS: every provider takes the same four things in one flat request, under
+# names of its own. (setting, what it names)
+SMS_NAMES = (("service_key_name", "key"), ("service_sender_name", "who"),
+             ("service_to_name", "to"), ("service_text_name", "text"))
+SMS_FORMATS = ("json", "form")
+SMS_FIELDS = tuple(f for f, _ in SMS_NAMES) + ("service_format",)
+RX_SMS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 
 RX_SECRET = {
     "slack": re.compile(r"xox[bp]-[A-Za-z0-9-]{10,250}"),
@@ -71,6 +81,8 @@ RX_SECRET = {
     "bark": re.compile(r"[A-Za-z0-9_-]{4,64}")}
 RX_PHONE = re.compile(r"\+[0-9]{6,15}")
 RX_USER = {"signal": RX_PHONE}
+# (05..., as it is dialled at home: some providers want it like that)
+RX_SMS_TO = re.compile(r"\+?[0-9]{4,15}")
 RX_LOGIN = re.compile(r"[^\x00-\x1f\x7f]{0,500}")
 # (U and W: a person, who gets it as a direct message)
 RX_SLACK_ID = re.compile(r"[CGDUW][A-Z0-9]{6,20}")
@@ -159,6 +171,13 @@ def is_action(cause: str) -> bool:
 
 
 NO_PICTURE = "sent without the picture"
+# What an SMS provider answered, before its status and words
+SMS_SAID = "SMS provider answered: "
+
+
+def sms_answers(messages: Sequence[str]) -> List[str]:
+    return [m[len(SMS_SAID):].strip() for m in messages
+            if m.startswith(SMS_SAID)]
 
 
 @functools.lru_cache(maxsize=1)
@@ -202,8 +221,10 @@ def server_of(s: Dict[str, Any]) -> str:
     """Its server's address. Only the types with a server field have one
     of the user's: what is left in it from another type is never sent a
     token."""
-    own = str(s.get("service_server") or "").rstrip("/") \
+    own = str(s.get("service_server") or "") \
         if s["provider"] in SERVERS else ""
+    if s["provider"] != "sms":      # (its address is used as it was given)
+        own = own.rstrip("/")
     if s["provider"] == "mqtt":
         # (as typed, 192.168.1.30, it is the same broker as stored)
         own = mqtt.address(own) or own
@@ -216,7 +237,14 @@ def ready(s: Dict[str, Any]) -> bool:
     return bool((t not in SECRETS or t in OPEN or s["secret"])
                 and server_of(s)
                 and (t not in CHANNELS or s["service_channel"])
-                and (t not in USERS or s["service_user"]))
+                and (t not in USERS or s["service_user"])
+                and (t != "sms" or not sms_missing(s)))
+
+
+def sms_missing(s: Dict[str, Any]) -> List[str]:
+    """The field names an SMS can't be sent without that aren't filled in."""
+    return [f for f, _ in SMS_NAMES if not s[f] and (
+        f != "service_sender_name" or s["service_user"])]
 
 
 def row_url(s: Dict[str, Any], priority: str,
@@ -227,6 +255,9 @@ def row_url(s: Dict[str, Any], priority: str,
     q = {"at": at, "key": s["secret"], "to": s["service_channel"],
          "who": s["service_user"], "mention": s["service_mention"],
          "prio": priority, "group": s.get("name") or ""}
+    if t == "sms":
+        q["names"] = json.dumps(dict(
+            {of: s[f] for f, of in SMS_NAMES}, format=s["service_format"]))
     url = f"{SCHEMA}://{urlparse(at).netloc}/{t}?" + "&".join(
         f"{k}={quote(str(v), safe='')}" for k, v in q.items() if v)
     return with_buttons(url, items)
@@ -339,6 +370,9 @@ def tidy(kind: str, field: str, text: str) -> str:
         m = re.fullmatch(r"matrix:(r|roomid)/([^\s?/]+)(?:\?\S*)?", text)
         return ("#" if m.group(1) == "r" else "!") + unquote(m.group(2)) \
             if m else text
+    if kind == "sms":
+        return ", ".join(filter(None, (
+            re.sub(r"[\s().-]", "", x) for x in re.split(r"[,;\n]", text))))
     if kind == "signal":
         # (one a line, or with a ; between them)
         out = []
@@ -367,6 +401,10 @@ def channel_ok(kind: str, to: str) -> bool:
         all_ = people(to)
         return 0 < len(all_) <= MAX_TO and all(
             RX_SIGNAL_TO.fullmatch(x) for x in all_)
+    if kind == "sms":
+        all_ = people(to)
+        return 0 < len(all_) <= MAX_TO and all(
+            RX_SMS_TO.fullmatch(x) for x in all_)
     if kind == "mqtt":
         return mqtt.topic_ok(to)
     return bool(RX_ACTION.fullmatch(to))
@@ -386,8 +424,11 @@ def problems(v: Dict[str, Any], server: Callable[[str], str]
     t = v["provider"]
     out: List[Tuple[str, str]] = []
     label = LABELS[t]
-    v["service_server"] = v["service_server"].rstrip("/")
-    if t == "mqtt":
+    if t != "sms":
+        v["service_server"] = v["service_server"].rstrip("/")
+    if t == "sms":
+        out += _sms_problems(v)
+    elif t == "mqtt":
         at = mqtt.address(v["service_server"])
         if at:
             v["service_server"] = at
@@ -434,7 +475,34 @@ def problems(v: Dict[str, Any], server: Callable[[str], str]
     return out
 
 
+def _sms_problems(v: Dict[str, Any]) -> List[Tuple[str, str]]:
+    out: List[Tuple[str, str]] = []
+    at = addresses.link(v["service_server"])
+    if addresses.has_login(v["service_server"]):
+        out.append((i18n.t("srv.set.dest.login"), "service_server"))
+    elif not at or "?" in at or "#" in at:
+        out.append((i18n.t("srv.svc.bad.sms.address",
+                           example=EXAMPLES["sms"]), "service_server"))
+    else:
+        v["service_server"] = at
+    if not v["secret"]:
+        out.append((i18n.t("srv.svc.bad.sms.key"), "secret"))
+    missing, had = sms_missing(v), set()
+    for f, _ in SMS_NAMES:
+        name = v[f]
+        if f in missing or name and not RX_SMS_NAME.fullmatch(name):
+            out.append((i18n.t("srv.svc.bad.sms.name"), f))
+        elif name and name in had:
+            out.append((i18n.t("srv.svc.bad.sms.twice"), f))
+        had.add(name)
+    if v["service_format"] not in SMS_FORMATS:
+        v["service_format"] = SMS_FORMATS[0]
+    return out
+
+
 def channel_problem(t: str) -> str:
+    if t == "sms":
+        return i18n.t("srv.svc.bad.channel.sms", max=MAX_TO)
     if t == "slack":
         return i18n.t("srv.svc.bad.channel.slack")
     if t == "matrix":
@@ -452,7 +520,8 @@ EXAMPLES = {"matrix": "https://matrix.example.com",
             "signal": "http://192.168.1.10:8080",
             "homeassistant": "http://homeassistant.local:8123",
             "bark": "https://api.day.app",
-            "mqtt": "192.168.1.30"}
+            "mqtt": "192.168.1.30",
+            "sms": "https://api.example.com/sms/send"}
 
 
 def channel_labels() -> Dict[str, str]:
@@ -461,7 +530,8 @@ def channel_labels() -> Dict[str, str]:
             "matrix": i18n.t("srv.svc.chan.matrix"),
             "signal": i18n.t("srv.svc.chan.signal"),
             "homeassistant": i18n.t("srv.svc.chan.homeassistant"),
-            "mqtt": i18n.t("srv.svc.chan.mqtt")}
+            "mqtt": i18n.t("srv.svc.chan.mqtt"),
+            "sms": i18n.t("srv.svc.chan.sms")}
 
 
 def describe() -> Dict[str, Dict[str, Any]]:
@@ -472,7 +542,8 @@ def describe() -> Dict[str, Dict[str, Any]]:
             "signal": i18n.t("srv.svc.tip.signal"),
             "homeassistant": i18n.t("srv.svc.tip.homeassistant"),
             "bark": i18n.t("srv.svc.tip.bark"),
-            "mqtt": i18n.t("srv.svc.tip.mqtt")}
+            "mqtt": i18n.t("srv.svc.tip.mqtt"),
+            "sms": i18n.t("srv.svc.tip.sms")}
     secrets = {
         "slack": (i18n.t("srv.svc.secret.slack"),
                   i18n.t("srv.svc.secret.slack.tip"), "xoxb-..."),
@@ -482,19 +553,24 @@ def describe() -> Dict[str, Dict[str, Any]]:
                           i18n.t("srv.svc.secret.homeassistant.tip"), ""),
         "bark": (i18n.t("srv.svc.secret.bark"),
                  i18n.t("srv.svc.secret.bark.tip"), ""),
-        "mqtt": (i18n.t("srv.svc.secret.mqtt"), "", "")}
+        "mqtt": (i18n.t("srv.svc.secret.mqtt"), "", ""),
+        "sms": (i18n.t("srv.svc.secret.sms"), "", "")}
     users = {"signal": (i18n.t("srv.svc.user.signal"),
                         i18n.t("srv.svc.user.signal.tip"), "+15551234567"),
              "mqtt": (i18n.t("srv.svc.user.mqtt"),
-                      i18n.t("srv.svc.user.mqtt.tip"), "")}
+                      i18n.t("srv.svc.user.mqtt.tip"), ""),
+             "sms": (i18n.t("srv.svc.user.sms"),
+                     i18n.t("srv.svc.user.sms.tip"), "")}
     mentions = {"slack": i18n.t("srv.svc.mention.slack.tip")}
     channels = {"slack": i18n.t("srv.svc.chan.slack.tip"),
                 "matrix": i18n.t("srv.svc.chan.matrix.tip"),
                 "signal": i18n.t("srv.svc.chan.signal.tip"),
                 "homeassistant": i18n.t("srv.svc.chan.homeassistant.tip"),
-                "mqtt": i18n.t("srv.svc.chan.mqtt.tip")}
+                "mqtt": i18n.t("srv.svc.chan.mqtt.tip"),
+                "sms": i18n.t("srv.svc.chan.sms.tip")}
     warnings = {"bark": i18n.t("srv.svc.warn.bark"),
-                "matrix": i18n.t("srv.svc.warn.matrix")}
+                "matrix": i18n.t("srv.svc.warn.matrix"),
+                "sms": i18n.t("srv.svc.warn.sms")}
     out: Dict[str, Dict[str, Any]] = {}
     for t in TYPES:
         fields: List[Dict[str, Any]] = []
@@ -505,16 +581,29 @@ def describe() -> Dict[str, Dict[str, Any]]:
                            "example": example, "optional": optional})
         if t in SERVERS:
             add("service_server", i18n.t(
-                "srv.svc.broker" if t == "mqtt" else "srv.svc.server"),
-                i18n.t("srv.svc.server.signal.tip") if t == "signal" else "",
+                {"mqtt": "srv.svc.broker", "sms": "srv.svc.sms.address"}.get(
+                    t, "srv.svc.server")),
+                i18n.t("srv.svc.server.signal.tip") if t == "signal" else
+                i18n.t("srv.svc.sms.address.tip") if t == "sms" else "",
                 EXAMPLES[t], t in PUBLIC)
         if t in users:
-            add("service_user", *users[t], optional=t in OPEN)
+            add("service_user", *users[t], optional=t in OPEN or t == "sms")
         if t in secrets:
             add("secret", *secrets[t], optional=t in OPEN)
         if t in mentions:
             add("service_mention", i18n.t("srv.svc.mention"), mentions[t],
                 "", True)
+        if t == "sms":
+            add("service_format", i18n.t("srv.svc.sms.format"),
+                i18n.t("srv.svc.sms.format.tip"), "", True)
+            add("service_key_name", i18n.t("srv.svc.sms.key_name"),
+                i18n.t("srv.svc.sms.key_name.tip"), "api_key")
+            add("service_sender_name", i18n.t("srv.svc.sms.sender_name"),
+                i18n.t("srv.svc.sms.name.tip"), "from", True)
+            add("service_to_name", i18n.t("srv.svc.sms.to_name"),
+                i18n.t("srv.svc.sms.name.tip"), "to")
+            add("service_text_name", i18n.t("srv.svc.sms.text_name"),
+                i18n.t("srv.svc.sms.name.tip"), "message")
         # (name: a new destination's, which is stored: in English)
         out[t] = {"name": LABELS[t], "label": LABELS[t], "tip": tips[t],
                   "fields": fields,
