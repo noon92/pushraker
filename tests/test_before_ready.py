@@ -236,6 +236,31 @@ async def test_on_a_printer():
             tp.STATE.pop("webhooks", None)
 
 
+async def test_a_cancel_that_is_lost():
+    print("Pushraker ends while conditions are looked at")
+    # Python 3.9 to 3.11 (asyncio.wait_for): what is waited for is there in
+    # the same moment as the cancel, which is then lost
+    c = pn.PushNotifications.__new__(pn.PushNotifications)
+    began = asyncio.Event()
+
+    async def look(_alone):
+        began.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            pass
+    c._custom_sleep, c._custom_check = lambda: 0., look
+    c._ready_once, c._klippy_shutdown = False, lambda: True
+    c._custom_from = -1e9
+    task = asyncio.ensure_future(c._custom_watch())
+    await asyncio.wait_for(began.wait(), 5)
+    c._closed = True
+    task.cancel()
+    await asyncio.wait([task], timeout=3)
+    check("it ends all the same", task.done())
+    task.cancel()
+
+
 async def main():
     only = sys.argv[1:]
     real = pn.PushNotifications._send

@@ -8184,7 +8184,7 @@
    "version": "1.0.33"
   },
   {
-   "commit": "dfcf4bbe76d4fec516da87ba7347b868d539e5ac",
+   "commit": "4ce822b3683f195f9ba7b19d93c6cbc267ab6276",
    "connector": "moonraker",
    "description": "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery.",
    "files": {

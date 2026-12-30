@@ -4333,7 +4333,7 @@ class PushNotifications:
 
     async def _watch_settings(self) -> None:
         """Re-read the settings file when it is edited by hand."""
-        while True:
+        while not self._closed:
             try:
                 await asyncio.sleep(SETTINGS_POLL)
                 if self.store is None:
@@ -17508,7 +17508,7 @@ class PushNotifications:
         only those that don't read the printer; and none in the first
         minute after Pushraker started, unless Klipper is ready before
         that: that the printer isn't connected yet isn't news then."""
-        while True:
+        while not self._closed:
             await asyncio.sleep(self._custom_sleep())
             try:
                 # (nor while it's starting: its temperatures read 0 then)
@@ -20831,7 +20831,7 @@ class PushNotifications:
         print ends or the list changes."""
         self._maint_wake = asyncio.Event()
         self._maint_wake.set()
-        while True:
+        while not self._closed:
             try:
                 wait, self._maint_in = self._maint_in, MAINT_EVERY
                 await asyncio.wait_for(self._maint_wake.wait(), wait)
@@ -21155,7 +21155,7 @@ class PushNotifications:
             return datetime.datetime.now(self.tz).astimezone(self.tz)
         last = clock()
         retry: Optional[datetime.datetime] = None
-        while True:
+        while not self._closed:
             try:
                 due = updmod.next_run(last, self.update_times,
                                       self.update_days)
@@ -21956,7 +21956,7 @@ class PushNotifications:
             except Exception as e:
                 logging.info("[pushraker] plugin update check: %s",
                              i18n.in_english(e))
-        while True:
+        while not self._closed:
             await selfupdate.day(tell, self.updates_held)
 
     def updates_held(self) -> Set[Any]:
@@ -23938,7 +23938,7 @@ class PushNotifications:
         logging.info("[pushraker] filament: watching %s", ", ".join(
             f"{self._toolhead(ch)} spool #{t['sid']}"
             for ch, t in track.items()) or "for Spoolman")
-        while True:
+        while not self._closed:
             await asyncio.sleep(FILAMENT_POLL)
             if job != self._filament_job or not self._job_active:
                 return
@@ -24288,7 +24288,7 @@ class PushNotifications:
         seen at the next look; one Spoolman doesn't give is asked for a
         few times."""
         base, asked = self.env.spoolman_url, {}     # type: ignore[var-annotated]
-        while True:
+        while not self._closed:
             try:
                 if self._cost_wanted():
                     await self._cost_look(job, base, asked)
@@ -24647,7 +24647,7 @@ class PushNotifications:
             if tools and len(tools) == 1 and total:
                 watch["grams"] = {next(iter(tools)): total}
         first = True
-        while True:
+        while not self._closed:
             if not first:
                 await asyncio.sleep(min(FILAMENT_POLL, OWN_SPOOLS_POLL)
                                     if own else FILAMENT_POLL)
