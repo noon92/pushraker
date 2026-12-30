@@ -21028,7 +21028,7 @@ msgstr ""
 
 #. A destination's tab: the ? beside a box.
 msgctxt "srv.svc.sms.address.tip"
-msgid "The full address your SMS provider gives for sending a message."
+msgid "The address in the curl example in your SMS provider's instructions for sending a message. It starts with https:// and has no key in it."
 msgstr ""
 
 #. A destination's tab: label of a drop-down: how the message is sent to the SMS provider (JSON or Form).

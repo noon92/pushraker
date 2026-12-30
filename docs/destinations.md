@@ -766,8 +766,11 @@ the address and the names.
 
 1. In your account with the SMS provider, create an API key.
 2. In Pushraker, add a destination and set its **Type** to **SMS**.
-3. Enter the **API address** from the provider's instructions, and choose the
-   **Format** they ask for: **JSON** or **Form**.
+3. Find the example for **curl** in the provider's instructions, which may call
+   it the REST or HTTP API. (curl is a program that sends a web request, and its
+   example shows everything Pushraker needs.) Enter the address in it as the
+   **API address**, and choose the **Format** it uses: **JSON** if the message
+   is between `{` and `}`, else **Form**.
 4. Enter your **API key**, and as the **Sender** a number or a name that the
    provider allows.
 5. Enter the provider's names for the four fields. For example, the
