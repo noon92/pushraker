@@ -103,9 +103,13 @@ start Pushraker again.
 ```sh
 cd ~/pushraker-env/lib/python3*/site-packages && \
 ls pushraker.before/pushraker/__main__.py && \
-find . -maxdepth 1 \( -name pushraker -o -name 'pushraker-*.dist-info' \) \
-    -exec rm -rf {} + && \
-mv pushraker.before/pushraker* . && \
+(cd pushraker.before && ls -d *) | while read -r x; do
+    case "$x" in
+        *-*.dist-info) rm -rf "${x%%-*}"-*.dist-info;;
+        *) rm -rf "$x";;
+    esac
+done && \
+mv pushraker.before/* . && \
 rm -rf pushraker.before
 ```
 

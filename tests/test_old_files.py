@@ -26,7 +26,8 @@ import test_core_fixes as F  # noqa: E402
 pn, st, tp, Request, check = F.pn, F.st, F.tp, F.Request, F.check
 FILES = os.path.join(HERE, "fixtures", "upgrade")
 TAGS = ["v0.3.7.1", "v0.4", "v0.4.1", "v0.4.2", "v0.4.3", "v0.4.4.1",
-        "v0.4.5", "v0.4.6", "v0.4.7", "v0.4.8", "v0.5.0b1", "v0.5.0b2"]
+        "v0.4.5", "v0.4.6", "v0.4.7", "v0.4.8", "v0.5.0b1", "v0.5.0b2",
+        "v0.5.0b3"]
 ENV = st.Env(cameras={"case": {"snapshot": "http://127.0.0.1/c",
                                "stream": "/webcam/"}},
              spoolman_url="http://10.0.0.9:7912", preprint=True,
@@ -227,7 +228,8 @@ async def test_notifications():
     print("Every release's notification file (none before 0.4)")
     for tag in TAGS[1:]:
         file = read(tag, "notification")
-        beta = tag.startswith("v0.5")
+        # (0.5.0b3 writes them)
+        beta = tag in ("v0.5.0b1", "v0.5.0b2")
         for where, here in (("a new install", None), ("changed settings", {
                 "progress_values": "20,40,60", "progress_marks": "50",
                 "progress_update": True,
@@ -237,10 +239,11 @@ async def test_notifications():
             r = await c._ep_backup(Request("POST", {
                 "how": "notification_import", "file": file}))
             # Before 0.5 there were only 25, 50 and 75. The betas could
-            # change them, and left them out of the file. None had one
+            # change them; the first two left them out of the file. None had one
             # message that is updated: what a file lacks is the default
             want = {"progress_update": False, "progress_marks": "25,75", "progress_values":
-                    "20,40,60" if beta and here else "25,50,75"}
+                    "20,40,60" if beta and here else
+                    "10,50,90" if tag == "v0.5.0b3" else "25,50,75"}
             # (settings from after that release: at their defaults)
             new = {k: v for k, v in r["options"].items() if k not in want}
             check(f"{tag} on {where}: on, its priority, its percentages",

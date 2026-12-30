@@ -17,7 +17,9 @@ import gc
 import logging
 import os
 import socket
+import ssl
 import sys
+import tempfile
 import time
 import types
 
@@ -30,6 +32,7 @@ try:
 except ImportError:
     print("tornado isn't installed: skipped")
     sys.exit(0)
+import mqtt_broker  # noqa: E402
 from pushraker import webclient as wc  # noqa: E402
 
 LIMIT = wc.ClientTimeout
@@ -664,6 +667,24 @@ async def test_first_address_dead():
                 check(f"{name}: reached at once, and asked once",
                       got == (200, b"ok") and took < most
                       and len(asked) == 1, (got, took, asked))
+            with tempfile.TemporaryDirectory() as tmp:
+                cert, key = mqtt_broker.certificate(tmp)
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(cert, key)
+            t = await asyncio.start_server(
+                lambda r, w: w.close(), "127.0.0.1", 0, ssl=tls)
+            for others[:], name, said in (
+                    ([dead.getsockname(), t.sockets[0].getsockname()],
+                     "its certificate refused", "CERTIFICATE"),
+                    ([("255.255.255.255", 443)], "no way there", "")):
+                wc._found.clear()
+                got, took = await tried(s, "https://printer.example/",
+                                        timeout=LIMIT(total=5))
+                check(f"https, {name}: said at once, not a time limit",
+                      isinstance(got, wc.ClientError) and not isinstance(
+                          got, wc.ServerTimeoutError) and took < 1.5
+                      and said in str(got), (got, took))
+            t.close()
             others[:] = [dead.getsockname()] * 2
             wc._found.clear()
             got, took = await tried(s, "http://printer.example/",

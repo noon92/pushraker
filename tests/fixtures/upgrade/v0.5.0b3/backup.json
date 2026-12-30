@@ -1,0 +1,928 @@
+{
+ "pushraker_backup": 2,
+ "version": "0.5.0b3",
+ "created": "2026-12-01T10:00:00",
+ "from": {
+  "pushraker": "0.5.0b3"
+ },
+ "printers": [
+  {
+   "name": "Tank 3.1",
+   "model": "Snapmaker U1",
+   "parts": [
+    "general",
+    "buttons",
+    "stock",
+    "custom"
+   ],
+   "knows": [
+    "title",
+    "contents",
+    "image",
+    "camera",
+    "remaining",
+    "card",
+    "topic",
+    "limit",
+    "buttons",
+    "remind",
+    "conditions",
+    "urls",
+    "custom_kept"
+   ],
+   "at_default": {
+    "filament_unknown": true,
+    "external_gcode": true,
+    "picture_light": false,
+    "macros_update": true,
+    "progress_update": false,
+    "history_enabled": true,
+    "camera": "",
+    "first_layer_objects": "each",
+    "filament_change_events": "loaded,unloaded",
+    "time_left": "",
+    "mainsail_link": "hidden",
+    "disk_limit": "",
+    "picture_turn": "auto",
+    "update_times": "09:00",
+    "update_days": "daily",
+    "update_notify": "changes",
+    "update_ignore": "",
+    "mute_codes": "",
+    "cost_currency": "",
+    "cost_per_kg": "",
+    "cost_watts": "",
+    "cost_kwh": "",
+    "filament_low_grams": 50,
+    "bed_cool_temp": 40,
+    "upcoming_pause_layers": 3,
+    "dryer_humidity": 40,
+    "mmu_humidity": 40,
+    "reconnect_minutes": 10,
+    "maintenance_repeat_days": 0,
+    "maintenance_repeat_times": 0,
+    "countdown": 3
+   },
+   "settings": {
+    "format": 3,
+    "enabled": true,
+    "printer_url": "http://u1.tail.example.com:8443/ui",
+    "remote_host": "u1.tail.example.com",
+    "live_camera": "",
+    "camera": "",
+    "picture_light": false,
+    "picture_turn": "auto",
+    "name": "Tank 3.1",
+    "timezone": "Europe/Berlin",
+    "browser_timezone": "",
+    "console": "failures",
+    "layers_complete": 3,
+    "first_layer_objects": "each",
+    "filament_change_events": "loaded,unloaded",
+    "complete_objects": "once",
+    "filament_low_percent": 20,
+    "filament_low_grams": 50,
+    "filament_unknown": true,
+    "external_gcode": true,
+    "history_enabled": true,
+    "macros_update": true,
+    "progress_marks": "25,75",
+    "progress_values": "10,50,90",
+    "progress_update": false,
+    "time_left": "",
+    "mainsail_link": "hidden",
+    "driver_temp": 90,
+    "bed_cool_temp": 40,
+    "reconnect_minutes": 10,
+    "maintenance_repeat_days": 0,
+    "maintenance_repeat_times": 0,
+    "countdown": 3,
+    "upcoming_pause_layers": 3,
+    "report_interval": 15,
+    "dryer_humidity": 40,
+    "mmu_humidity": 40,
+    "disk_limit": "",
+    "update_times": "09:00",
+    "update_days": "daily",
+    "update_notify": "changes",
+    "update_ignore": "",
+    "mute_codes": "",
+    "cost_currency": "",
+    "cost_per_kg": "",
+    "cost_watts": "",
+    "cost_kwh": "",
+    "rows": {
+     "started": {
+      "enabled": false,
+      "priority": "default",
+      "email": false,
+      "to": [],
+      "unchanged": [
+       "default"
+      ]
+     },
+     "preprint_done": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "paused": {
+      "enabled": false,
+      "priority": "high",
+      "email": false,
+      "to": [],
+      "unchanged": []
+     },
+     "upcoming_pause": {
+      "enabled": true,
+      "priority": "high",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "no_email"
+      ]
+     },
+     "resumed": {
+      "enabled": true,
+      "priority": "low",
+      "email": false,
+      "to": [
+       "d1",
+       "d2",
+       "d3"
+      ],
+      "unchanged": []
+     },
+     "layer_started": {
+      "enabled": false,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "off",
+       "default",
+       "no_email"
+      ]
+     },
+     "first_layer": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "progress": {
+      "enabled": true,
+      "priority": "min",
+      "email": false,
+      "to": [
+       "d3",
+       "d4",
+       "d5"
+      ],
+      "unchanged": []
+     },
+     "status_report": {
+      "enabled": false,
+      "priority": "low",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "off",
+       "low",
+       "no_email"
+      ]
+     },
+     "complete": {
+      "enabled": true,
+      "priority": "high",
+      "email": false,
+      "to": [
+       "d2",
+       "d3",
+       "d4"
+      ],
+      "unchanged": []
+     },
+     "cancelled": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "bed_cooled": {
+      "enabled": false,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "off",
+       "default",
+       "no_email"
+      ]
+     },
+     "calibration": {
+      "enabled": true,
+      "priority": "high",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "no_email"
+      ]
+     },
+     "obico_unwatched": {
+      "enabled": true,
+      "priority": "default",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "email"
+      ]
+     },
+     "filament_change": {
+      "enabled": false,
+      "priority": "low",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "off",
+       "low",
+       "no_email"
+      ]
+     },
+     "mmu_change": {
+      "enabled": false,
+      "priority": "low",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "off",
+       "low",
+       "no_email"
+      ]
+     },
+     "filament_short": {
+      "enabled": true,
+      "priority": "high",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "email"
+      ]
+     },
+     "filament_low": {
+      "enabled": true,
+      "priority": "default",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "email"
+      ]
+     },
+     "spool_switch": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "slot_empty": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "mmu_humid": {
+      "enabled": true,
+      "priority": "default",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "email"
+      ]
+     },
+     "printer_on": {
+      "enabled": true,
+      "priority": "high",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "no_email"
+      ]
+     },
+     "klipper_restart": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "maintenance": {
+      "enabled": true,
+      "priority": "default",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "email"
+      ]
+     },
+     "updates": {
+      "enabled": false,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "off",
+       "default",
+       "no_email"
+      ]
+     },
+     "dryer_done": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "dryer_fault": {
+      "enabled": true,
+      "priority": "high",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "email"
+      ]
+     },
+     "dryer_lost": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "dryer_humid": {
+      "enabled": true,
+      "priority": "default",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "email"
+      ]
+     },
+     "chamber_waiting": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "chamber_reached": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "chamber_fault": {
+      "enabled": true,
+      "priority": "high",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "email"
+      ]
+     },
+     "error": {
+      "enabled": true,
+      "priority": "max",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "max",
+       "email"
+      ]
+     },
+     "warning": {
+      "enabled": true,
+      "priority": "max",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "max",
+       "email"
+      ]
+     },
+     "shutdown": {
+      "enabled": true,
+      "priority": "max",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "max",
+       "email"
+      ]
+     },
+     "power_loss": {
+      "enabled": true,
+      "priority": "max",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "max",
+       "email"
+      ]
+     },
+     "driver_hot": {
+      "enabled": true,
+      "priority": "max",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "max",
+       "email"
+      ]
+     },
+     "disk_full": {
+      "enabled": true,
+      "priority": "max",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "max",
+       "email"
+      ]
+     },
+     "print_failure": {
+      "enabled": true,
+      "priority": "high",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "email"
+      ]
+     },
+     "reconnected": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "pushraker_error": {
+      "enabled": true,
+      "priority": "high",
+      "email": true,
+      "to": null,
+      "unchanged": [
+       "on",
+       "high",
+       "email"
+      ]
+     },
+     "pushraker_update": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "pushraker_hardware": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "pushraker_diagnostics": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     },
+     "macro": {
+      "enabled": true,
+      "priority": "default",
+      "email": false,
+      "to": null,
+      "unchanged": [
+       "on",
+       "default",
+       "no_email"
+      ]
+     }
+    },
+    "dest_channels": {
+     "d1": "tank2",
+     "d7": "x@example.com"
+    },
+    "system_channels": {},
+    "buttons": {
+     "slots": [
+      {
+       "kind": "auto"
+      },
+      {
+       "kind": "auto"
+      },
+      {
+       "kind": "auto"
+      }
+     ],
+     "fault": {
+      "kind": "auto"
+     },
+     "urls": {
+      "ui": ":8443/ui"
+     }
+    },
+    "plugin_links": {},
+    "templates": {
+     "started": {
+      "image": "none",
+      "camera": "case"
+     },
+     "complete": {
+      "title": "Fertig {{ machine.name }}",
+      "contents": "a\\b # c; d\nzwei: {{ job.file }}",
+      "image": "render"
+     }
+    },
+    "reminders": [],
+    "custom": [
+     {
+      "enabled": true,
+      "priority": "max",
+      "email": false,
+      "to": [
+       "d1",
+       "d8"
+      ],
+      "when": "printer.extruder.temperature > 200",
+      "title": "T # {{ machine.name }}",
+      "contents": "x\ny",
+      "image": "camera",
+      "camera": "",
+      "topic": "",
+      "card": true,
+      "limit": 0,
+      "buttons": ",,",
+      "repeat": "job",
+      "repeat_minutes": 10,
+      "evaluate": "poll",
+      "conditions": {},
+      "name": "Hot",
+      "unchanged": [],
+      "at_default": {
+       "evaluate": "poll",
+       "image": "camera",
+       "camera": "",
+       "topic": "",
+       "card": true,
+       "limit": 0,
+       "buttons": ",,"
+      }
+     }
+    ],
+    "custom_kept": []
+   }
+  }
+ ],
+ "destinations": [
+  {
+   "id": "d1",
+   "type": "ntfy",
+   "name": "My ntfy",
+   "enabled": true,
+   "server": "https://ntfy.example.com:8443",
+   "topic": "tank",
+   "auth": "token",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "",
+   "telegram_chat": "",
+   "discord_user": "",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  },
+  {
+   "id": "d2",
+   "type": "gotify",
+   "name": "My gotify",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "https://g.example.com/sub",
+   "telegram_chat": "",
+   "discord_user": "",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "auth": "none",
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  },
+  {
+   "id": "d3",
+   "type": "pushover",
+   "name": "My pushover",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+   "pushover_device": "phone",
+   "gotify_server": "",
+   "telegram_chat": "",
+   "discord_user": "",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "auth": "none",
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  },
+  {
+   "id": "d4",
+   "type": "telegram",
+   "name": "My telegram",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "",
+   "telegram_chat": "-1001234567",
+   "discord_user": "",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "auth": "none",
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  },
+  {
+   "id": "d5",
+   "type": "discord",
+   "name": "My discord",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "",
+   "telegram_chat": "",
+   "discord_user": "",
+   "discord_mention": "everyone",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "auth": "none",
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  },
+  {
+   "id": "d6",
+   "type": "discord_dm",
+   "name": "My discord_dm",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "",
+   "telegram_chat": "",
+   "discord_user": "123456789012",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "auth": "none",
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  },
+  {
+   "id": "d7",
+   "type": "email",
+   "name": "Mail",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "",
+   "telegram_chat": "",
+   "discord_user": "",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "smtp.example.com",
+   "email_port": 465,
+   "email_security": "ssl",
+   "email_username": "me@example.com",
+   "email_from": "me@example.com",
+   "email_to": "a@example.com, b@example.com",
+   "at_default": {
+    "auth": "none"
+   }
+  },
+  {
+   "id": "d8",
+   "type": "webhook",
+   "name": "Hook",
+   "enabled": true,
+   "server": "",
+   "topic": "",
+   "auth": "none",
+   "username": "",
+   "pushover_user": "",
+   "pushover_device": "",
+   "gotify_server": "",
+   "telegram_chat": "",
+   "discord_user": "",
+   "discord_mention": "",
+   "service_server": "",
+   "service_user": "",
+   "service_channel": "",
+   "service_mention": "",
+   "email_host": "",
+   "email_port": 587,
+   "email_security": "starttls",
+   "email_username": "",
+   "email_from": "",
+   "email_to": "",
+   "at_default": {
+    "auth": "none",
+    "email_port": 587,
+    "email_security": "starttls"
+   }
+  }
+ ]
+}

@@ -888,7 +888,7 @@ def cmd_standalone(argv: List[str]) -> int:
         from .standalone import host
     except ImportError as e:
         print(f"Standalone needs Tornado: {sys.executable} -m pip install "
-              f"\"pushraker[standalone]\" ({e})", file=sys.stderr)
+              f"--force-reinstall \"pushraker[standalone]\" ({e})", file=sys.stderr)
         return 1
     if a.remove_password:
         print(host.forget_password(a.data))

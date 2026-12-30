@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import ssl
+import struct
 import sys
 import tempfile
 import threading
@@ -74,6 +75,13 @@ def partly(c):
     c.sendall(b"HTTP/1.1 ")
 
 
+def reset(c):
+    """All of it read, then a reset (a crash, or a server that is told to
+    end its connections at once)."""
+    whole(c)
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+
 def hung_up():
     told = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -87,10 +95,12 @@ def hung_up():
                 ("drops it once it is there, unread",
                  lambda c: time.sleep(.05), False),
                 ("reads it, then hangs up", whole, True),
-                ("begins to answer, then hangs up", partly, True)):
+                ("begins to answer, then hangs up", partly, True),
+                # (over http it can't be told from Docker's)
+                ("reads it, then resets", reset, "https")):
             for size, over in ((5, None), (300000, None), (5, tls),
                                (300000, tls)):
-                if over and not there:
+                if over and not there or there == "https" and not over:
                     continue    # (no TLS with a server that isn't up yet)
                 s, url = server(each, over)
                 del told[:]
@@ -102,7 +112,7 @@ def hung_up():
                         pass
                 s.close()
                 check(f"a server that {name}, {url[:5]} {size} bytes: may be there: "
-                      f"{there}", len(told) == (6 if there else 0), told)
+                      f"{bool(there)}", len(told) == (6 if there else 0), told)
     finally:
         arrived.no_answer = was
 

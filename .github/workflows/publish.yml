@@ -52,6 +52,9 @@ jobs:
             fi
           done
           python3 tools/catalog.py --check
+      # (with the changelog: the Bespok3d jobs run it too, but after PyPI)
+      - name: Refuse a Bespok3d package that isn't ready
+        run: sh install/bespok3d/tests/run.sh
   build:
     needs: check
     runs-on: ubuntu-latest

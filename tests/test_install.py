@@ -154,6 +154,37 @@ def run_config_edit_tests():
                   got == want and wrote == (was != want), got)
 
 
+def run_memory_tests():
+    print("A printer short of memory")
+
+    class Args:
+        low_memory = False
+    was = inst.read_proc
+    try:
+        for text, refused in (
+                ("MemAvailable:   76800 kB\nSwapFree:  0 kB\n", True),
+                ("MemAvailable:   76800 kB\nSwapFree:  65536 kB\n", False),
+                ("MemAvailable:  204800 kB\n", False),
+                ("MemFree: 100 kB\n", False), ("", False)):
+            inst.read_proc = lambda _p, text=text: text
+            try:
+                inst.enough_memory(Args)
+                said = ""
+            except inst.Stop as e:
+                said = str(e)
+            check(f"{text.split() or 'not Linux'}: "
+                  f"{'refused' if refused else 'goes on'}",
+                  bool(said) is refused and (
+                      not refused or "75 MB" in said
+                      and "Nothing was changed" in said), said)
+        inst.read_proc = lambda _p: "MemAvailable: 76800 kB\n"
+        Args.low_memory = True
+        inst.enough_memory(Args)
+        check("--low-memory: all the same", True)
+    finally:
+        inst.read_proc = was
+
+
 def run_install_tests():
     run_config_edit_tests()
     print("install.py")
@@ -687,6 +718,7 @@ def run_install_tests():
 
 
 if __name__ == "__main__":
+    run_memory_tests()
     run_install_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

@@ -75,6 +75,9 @@ HEALTHY_WAIT = 60.
 # long it may take (a printer needs about 25 s), and the memory needed
 IMPORT_WAIT = 180.
 IMPORT_MB = 120
+# ...and what compiling it takes at its most, here or in Moonraker (Python
+# 3.9: 94 MB). With less, the system ends a program: that was Moonraker
+COMPILE_MB = 100
 PAGE = "/server/pushraker/page"
 PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 
@@ -873,6 +876,20 @@ def free_mb():
     return int(m.group(1)) // 1024 if m else -1
 
 
+def enough_memory(a):
+    """Refuse on a printer that is too short of memory, before anything
+    changes."""
+    text = read_proc("/proc/meminfo")
+    free = [int(x) // 1024 for x in re.findall(
+        r"^(?:MemAvailable|SwapFree):\s+(\d+)", text, re.M)]
+    if "MemAvailable" in text and sum(free) < COMPILE_MB and \
+            not getattr(a, "low_memory", False):
+        raise Stop(f"The printer has only {sum(free)} MB of memory free, and "
+                   f"this needs {COMPILE_MB} MB for a moment. Nothing was "
+                   "changed. Restart the printer, then try again before you "
+                   "print. (To do it all the same: --low-memory)")
+
+
 def check_import(m, lib):
     """Refuse a Pushraker that Moonraker's Python can't import, while
     nothing has changed yet. Not on a printer that is short of memory: it
@@ -1022,6 +1039,9 @@ def parse(argv):
                    help="also add Pushraker's Klipper macro file and an "
                         "[include] for it to printer.cfg (for the print-end "
                         "snapshot hooks; Klipper needs a restart)")
+    p.add_argument("--low-memory", action="store_true",
+                   help="also with little memory free (Moonraker may be "
+                        "ended by the system for it)")
     p.add_argument("--no-restart", action="store_true",
                    help="change the files only; restart Moonraker yourself")
     p.add_argument("--pid", type=int, default=0,
@@ -1371,6 +1391,7 @@ def prepare(a, m, names):
     if names["state"]():
         os.remove(names["STATE"])
         names["on_disk"]()
+    enough_memory(a)
     update = os.path.isdir(lib)
     # (its own name: what a power cut left there goes)
     work = os.path.join(m["install_dir"], "download")

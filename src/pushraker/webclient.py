@@ -800,6 +800,9 @@ class _TCP(tcpclient.TCPClient):
                     stream.close()
                     if not there.cancelled():
                         error = there.exception()
+                        if isinstance(error, ssl.SSLError):
+                            # (somebody was there: that is the reason)
+                            raise error
             raise error
         finally:
             for stream in going.values():
@@ -817,7 +820,11 @@ class _TCP(tcpclient.TCPClient):
                 return stream, stream.connect(addr)
             stream = iostream.SSLIOStream(so, ssl_options=tls,
                                           max_buffer_size=most)
-            return stream, stream.connect(addr, server_hostname=host)
+            there = stream.connect(addr, server_hostname=host)
+            if stream.closed():
+                # (no way to it: what is waited for would never end)
+                raise stream.error or OSError("no connection")
+            return stream, there
         except BaseException:
             so.close()
             raise

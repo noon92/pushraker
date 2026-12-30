@@ -24,7 +24,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-OLD = ("v0.4.6", "v0.4.7", "v0.4.9", "v0.5.0b1", "v0.5.0b2")
+OLD = ("v0.4.6", "v0.4.7", "v0.4.9", "v0.5.0b1", "v0.5.0b2", "v0.5.0b3")
 # What `python -m pushraker install` wrote into Moonraker's components
 # folder in each of them (the paths are the test's)
 LOADER = '''# pushraker: Moonraker loads components from this folder; this file hands
