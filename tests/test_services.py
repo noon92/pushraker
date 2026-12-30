@@ -601,6 +601,8 @@ def t_sms():
         "destinations": "5550100004",
         "message": "U1 complete\n\u043a\u0443\u0431\u0438\u043a.gcode"
                          "\n60 \u00b0C"}, g["json"])
+    check("no button and no link in it", WEB not in str(g["json"])
+          and services.with_links("sms", "x", [("Web UI", WEB)]) == "x")
     said = services.sms_answers(SAID)
     check("what it answered is told, without the number",
           len(said) == 1 and said[0].startswith("200 {")

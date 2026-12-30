@@ -29363,7 +29363,7 @@ msgstr "SMS: Hoch ghogh HablI'vaD mu'mey. Huch poQ Hoch QIn."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.warn.sms"
-msgid "Text only: an SMS can't have a picture or buttons. Your SMS provider charges for each message."
+msgid "Text only: an SMS has no picture, buttons or added links. Your SMS provider charges for each message."
 msgstr "mu'mey neH: mIllogh leQmey je Hevbe' SMS. Huch poQ Hoch QIn."
 
 #. A destination's tab: label of a box. Where an SMS provider takes messages from other programs.

@@ -802,7 +802,7 @@ message wasn't delivered, and some accept a message that they then refuse.
 Read the answer in the Send Test window, and look in your account with the
 provider.
 
-An SMS has no picture, no buttons and no emoji: a single emoji would more than
+An SMS has no picture, no buttons, no added links and no emoji: a single emoji would more than
 double the price of a long message.
 
 A provider that needs more than these fields doesn't work with this type. For
