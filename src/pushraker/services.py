@@ -75,7 +75,7 @@ SMS_FORMATS = ("json", "form")
 SMS_PARTS = ("1", "2", "3", "4", "5")
 SMS_PARTS_DEFAULT = "2"
 SMS_FIELDS = tuple(f for f, _ in SMS_NAMES) + (
-    "service_format", "service_parts")
+    "service_format", "service_parts", "service_extra", "service_balance")
 RX_SMS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 
 RX_SECRET = {
@@ -85,8 +85,7 @@ RX_SECRET = {
     "bark": re.compile(r"[A-Za-z0-9_-]{4,64}")}
 RX_PHONE = re.compile(r"\+[0-9]{6,15}")
 RX_USER = {"signal": RX_PHONE}
-# (05..., as it is dialled at home: some providers want it like that)
-RX_SMS_TO = re.compile(r"\+?[0-9]{4,15}")
+RX_SMS_TO = re.compile(r"\+[1-9][0-9]{6,14}")     # (with its country code)
 RX_LOGIN = re.compile(r"[^\x00-\x1f\x7f]{0,500}")
 # (U and W: a person, who gets it as a direct message)
 RX_SLACK_ID = re.compile(r"[CGDUW][A-Z0-9]{6,20}")
@@ -245,6 +244,25 @@ def ready(s: Dict[str, Any]) -> bool:
                 and (t != "sms" or not sms_missing(s)))
 
 
+def sms_extra(text: str, typed: bool = True
+              ) -> Optional[Dict[str, Any]]:
+    """The fields a provider needs besides the four: name=value, with a ;
+    between them. typed: true, false and whole numbers as such, as JSON has
+    them (in quotes: as text). None: it can't be read."""
+    out: Dict[str, Any] = {}
+    for part in filter(None, (x.strip() for x in text.split(";"))):
+        name, eq, value = (x.strip() for x in part.partition("="))
+        if not eq or not RX_SMS_NAME.fullmatch(name) or name in out:
+            return None
+        if len(value) > 1 and value[0] == value[-1] == '"':
+            out[name] = value[1:-1]
+        elif typed and re.fullmatch(r"true|false|0|-?[1-9][0-9]{0,14}", value):
+            out[name] = json.loads(value)
+        else:
+            out[name] = value
+    return out
+
+
 def sms_missing(s: Dict[str, Any]) -> List[str]:
     """The field names an SMS can't be sent without that aren't filled in."""
     return [f for f, _ in SMS_NAMES if not s[f] and (
@@ -262,7 +280,7 @@ def row_url(s: Dict[str, Any], priority: str,
     if t == "sms":
         q["names"] = json.dumps(dict(
             {of: s[f] for f, of in SMS_NAMES}, format=s["service_format"],
-            parts=s["service_parts"]))
+            parts=s["service_parts"], extra=s["service_extra"]))
     url = f"{SCHEMA}://{urlparse(at).netloc}/{t}?" + "&".join(
         f"{k}={quote(str(v), safe='')}" for k, v in q.items() if v)
     return with_buttons(url, items)
@@ -377,7 +395,8 @@ def tidy(kind: str, field: str, text: str) -> str:
             if m else text
     if kind == "sms":
         return ", ".join(filter(None, (
-            re.sub(r"[\s().-]", "", x) for x in re.split(r"[,;\n]", text))))
+            re.sub(r"^(?:\+00|00)", "+", re.sub(r"[\s().-]", "", x))
+            for x in re.split(r"[,;\n]", text))))
     if kind == "signal":
         # (one a line, or with a ; between them)
         out = []
@@ -500,6 +519,18 @@ def _sms_problems(v: Dict[str, Any]) -> List[Tuple[str, str]]:
         elif name and name in had:
             out.append((i18n.t("srv.svc.bad.sms.twice"), f))
         had.add(name)
+    extra = sms_extra(v["service_extra"])
+    if extra is None:
+        out.append((i18n.t("srv.svc.bad.sms.extra"), "service_extra"))
+    elif had & set(extra):
+        out.append((i18n.t("srv.svc.bad.sms.twice"), "service_extra"))
+    if v["service_balance"]:
+        at = addresses.link(v["service_balance"])
+        if at and "#" not in at:
+            v["service_balance"] = at
+        else:
+            out.append((i18n.t("srv.svc.bad.sms.address", example=EXAMPLES[
+                "balance"]), "service_balance"))
     if v["service_format"] not in SMS_FORMATS:
         v["service_format"] = SMS_FORMATS[0]
     if v["service_parts"] not in SMS_PARTS:
@@ -528,7 +559,8 @@ EXAMPLES = {"matrix": "https://matrix.example.com",
             "homeassistant": "http://homeassistant.local:8123",
             "bark": "https://api.day.app",
             "mqtt": "192.168.1.30",
-            "sms": "https://api.example.com/sms/send"}
+            "sms": "https://api.example.com/sms/send",
+            "balance": "https://api.example.com/balance"}
 
 
 def channel_labels() -> Dict[str, str]:
@@ -613,6 +645,11 @@ def describe() -> Dict[str, Dict[str, Any]]:
                 i18n.t("srv.svc.sms.name.tip"), "message")
             add("service_parts", i18n.t("srv.svc.sms.parts"),
                 i18n.t("srv.svc.sms.parts.tip"), "", True)
+            add("service_extra", i18n.t("srv.svc.sms.extra"),
+                i18n.t("srv.svc.sms.extra.tip"), "name=value; name2=value2",
+                True)
+            add("service_balance", i18n.t("srv.svc.sms.balance"),
+                i18n.t("srv.svc.sms.balance.tip"), EXAMPLES["balance"], True)
         # (name: a new destination's, which is stored: in English)
         out[t] = {"name": LABELS[t], "label": LABELS[t], "tip": tips[t],
                   "fields": fields,

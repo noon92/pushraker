@@ -155,6 +155,9 @@ class Fake(BaseHTTPRequestHandler):
                 return 401, {"success": False, "error": "bad key " + str(
                     g["json"].get("api_key"))}
             return 200, {"success": True, "to": g["json"]["destinations"]}
+        if p == "/balance":
+            return (405, b"no") if self.command == "POST" else (
+                200, b"left: 17 for " + self.path.encode())
         if p == "/sms-form":
             return (201, b"OK 1") if self.headers.get("Authorization") \
                 == "Bearer " + KEYS["sms"] else (403, b"no")
@@ -193,12 +196,13 @@ GOOD = {
                  service_user="FAKEbrokerUser00",
                  service_channel="FAKEprinters/u1"),
     "sms": dict(service_server=BASE + "/sms/send/",
-                service_user="5550100003", service_channel="5550100004",
+                service_user="5550100003", service_channel="+15550100004",
                 service_key_name="api_key",
                 service_sender_name="from",
                 service_to_name="destinations",
                 service_text_name="message", service_format="json",
-                service_parts="2")}
+                service_parts="2",
+                service_extra="", service_balance="")}
 # (MQTT has a file of its own: tests/test_mqtt.py)
 HTTP = tuple(t for t in services.TYPES if t != "mqtt")
 ENV = st.Env()
@@ -599,7 +603,7 @@ def t_sms():
     g = GOT[-1]
     check("exactly the four fields, as JSON", ok is True and g["json"] == {
         "api_key": KEYS["sms"], "from": "5550100003",
-        "destinations": "5550100004",
+        "destinations": "+15550100004",
         "message": "U1 complete\n\u043a\u0443\u0431\u0438\u043a.gcode"
                          "\n60 \u00b0C"}, g["json"])
     check("no button and no link in it", WEB not in str(g["json"])
@@ -623,7 +627,7 @@ def t_sms():
           fit("60 \u00b0C\u2026", 1) == "60 C...")
     check("what it answered is told, without the number",
           len(said) == 1 and said[0].startswith("200 {")
-          and "true" in said[0] and "5550100004" not in said[0], said)
+          and "true" in said[0] and "550000004" not in said[0], said)
     ok, why = go("sms", secret="wrong-key")
     said = services.sms_answers(SAID)
     check("refused: its status and its words, without the key", ok is False
@@ -636,16 +640,32 @@ def t_sms():
     check("as a form, the key in the Authorization header, no sender",
           ok is True and set(GOT[-1]["form"]) == {
               "destinations", "message"}, GOT[-1])
-    ok, _ = go("sms", service_channel="5550100004, +15550100005")
+    ok, _ = go("sms", service_channel="+15550100004, +15550100005")
     check("two recipients: a message each", ok is True and [
         x["json"]["destinations"] for x in GOT] == [
-            "5550100004", "+15550100005"], GOT)
+            "+15550100004", "+15550100005"], GOT)
     check("numbers as people write them", st.tidy_field(
-        "sms", "service_channel", "555-010 0004; +1 (555) 010.0005")
-        == "5550100004, +15550100005")
+        "sms", "service_channel", "001-555-010 0004; +1 (555) 010.0005")
+        == "+15550100004, +15550100005")
     check("an address keeps the / at its end", GOT[-1]["path"]
           == "/sms/send/", GOT[-1]["path"])
     check("by default, only what email gets", st.dest_group("sms") == "email")
+
+    go("sms", service_extra='type=text; test=true; n=5; id="007"; z=05')
+    check("a provider's own fields go too", {
+        k: v for k, v in GOT[-1]["json"].items() if len(k) < 5} == {
+            "type": "text", "test": True, "n": 5, "id": "007", "z": "05"},
+        GOT[-1]["json"])
+    check("a number without its country code is refused", not any(
+        services.channel_ok("sms", x) for x in (
+            "5550100004", "+05550100004", "15550100004", "+")))
+    GOT.clear()
+    said = servicesend.sms_balance(dest(
+        "sms", service_balance=BASE + "/balance?a=1"))
+    check("the balance: what the provider answers, without the key",
+          said.startswith("200 left: 17") and KEYS["sms"] not in said
+          and [g["method"] for g in GOT] == ["POST", "GET"]
+          and "a=1" in said, (said, GOT))
 
     def wrong(**more):
         d = dest("sms", **more)
@@ -661,6 +681,12 @@ def t_sms():
              "service_text_name"),
             ("a sender without its field name", dict(service_sender_name=""),
              "service_sender_name"),
+            ("extra fields that can't be read", dict(service_extra="a b"),
+             "service_extra"),
+            ("an extra field with a name used already", dict(
+                service_extra="api_key=1"), "service_extra"),
+            ("a balance address that isn't one", dict(service_balance="x y"),
+             "service_balance"),
             ("a key in the address", dict(service_server=BASE + "/s?k=1"),
              "service_server")):
         check(name, wrong(**more) == [field], wrong(**more))
@@ -685,7 +711,7 @@ def t_private():
         + "\n" + "\n".join("sending " + made(d) for d in dests)
     out = scrub.scrub_text(text, scrub.settings_literals(s))
     left = [x for x in list(KEYS.values()) + [
-        "+15550000001", "+15550000002", "ZmFrZWZha2U", "FAKEUSER0000FAKE0",
+        "+15550000001", "+15550000002", "550000004", "ZmFrZWZha2U", "FAKEUSER0000FAKE0",
         "p:example.com", "C0123456789", "mobile_app_phone",
         "FAKEbrokerUser00", "FAKEprinters"] if x in out]
     check("no token, number, account or channel in them", not left, left)

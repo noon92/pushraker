@@ -145,6 +145,37 @@ def test_every_type(b, url, errors):
     pg.close()
 
 
+def test_sms_number(b, url, errors):
+    print("SMS: the + of a phone number is there, and stays")
+    pg = V.page(b, url, errors)
+    add(pg, "sms")
+    box = "#dp-table input[data-chan-of]"
+    first = pg.locator(box).first
+    check("it is there", first.input_value() == "+", first.input_value())
+    first.focus()
+    for _ in range(3):
+        pg.keyboard.press("Backspace")
+    check("Backspace doesn't take it", first.input_value() == "+")
+    pg.keyboard.type("15551234567")
+    check("what is typed comes after it",
+          first.input_value() == "+15551234567", first.input_value())
+    first.fill("+15551234567, +15557654321")
+    check("a second number keeps its own", first.input_value()
+          == "+15551234567, +15557654321", first.input_value())
+    for typed in ("15551234567", "++15551234567", " +15551234567"):
+        first.fill(typed)
+        check(f"pasted, {typed!r}", first.input_value() == "+15551234567",
+              first.input_value())
+    pg.keyboard.press("Home")
+    pg.keyboard.press("Delete")
+    check("Delete before it doesn't take it", first.input_value()
+          == "+15551234567", first.input_value())
+    pg.click("#nt-sv-balance-check")
+    check("Check balance with no address: it is asked for",
+          "nt-sv-balance" in red(pg), red(pg))
+    pg.close()
+
+
 def test_put_right(b, url, errors):
     print("MQTT: one put right, the others stay; wrong ones after a save")
     pg = V.page(b, url, errors)
@@ -420,7 +451,7 @@ def test_add_printer(pg, url):
             pg.fill("#hm-code", "")
 
 
-V.ONE = (test_every_type, test_put_right, test_blocked, test_small_forms)
+V.ONE = (test_every_type, test_sms_number, test_put_right, test_blocked, test_small_forms)
 V.TWO = (test_two_printers, test_add_printer)
 
 

@@ -2528,6 +2528,11 @@ def settings_literals(settings: object) -> List[str]:
                     "service_user"):
             add(d.get(key), 5)
         pieces(channel_pieces(str(d.get("service_channel") or "")))
+        # (SMS: a second key can be among a provider's own fields)
+        for x in str(d.get("service_extra") or "").split(";"):
+            add(x.partition("=")[2].strip().strip('"'), 5)
+        host(d.get("service_balance"))
+        pieces(address_pieces(str(d.get("service_balance") or "")))
         if "." in str(d.get("email_host") or ""):
             add(d.get("email_host"))
         for key in ("secret", "email_password", "webhook_url"):

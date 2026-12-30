@@ -515,28 +515,65 @@ def _sms_fit(text: str, parts: int) -> str:
     return text[:low].rstrip() + "..."
 
 
+def _sms_login(name: Dict[str, str], key: str
+               ) -> Tuple[Dict[str, str], Dict[str, Any]]:
+    """(headers, fields) that every request to an SMS provider has: the key,
+    and the fields of its own it asks for."""
+    data = services.sms_extra(name.get("extra") or "",
+                              name.get("format") != "form") or {}
+    if name["key"].lower() == "authorization":
+        return {"Authorization": key}, data
+    return {}, dict(data, **{name["key"]: key})
+
+
+def _sms_said(r: web.Response, *private: str) -> str:
+    said = r.content[:2000].decode("utf-8", "replace")
+    for x in private:
+        said = said.replace(x, "***") if x else said
+    return said
+
+
+def _sms_body(name: Dict[str, str], data: Dict[str, Any]) -> Dict[str, Any]:
+    return {"data" if name.get("format") == "form" else "json": data}
+
+
 def _sms(job: Job) -> None:
     """The key, the sender, the recipient and the text, under the names its
     provider has for them. There is no standard for what one answers, so any
     2xx is a message sent, and what it answered is logged as it is."""
     name = job.names
-    headers: Dict[str, str] = {}
-    data = {name["to"]: job.to, name["text"]: _sms_fit(
-        job.title + "\n" + job.body, int(name.get("parts") or 2))}
-    if name["key"].lower() == "authorization":
-        headers["Authorization"] = job.key
-    else:
-        data[name["key"]] = job.key
+    headers, data = _sms_login(name, job.key)
+    data[name["to"]] = job.to
+    data[name["text"]] = _sms_fit(
+        job.title + "\n" + job.body, int(name.get("parts") or 2))
     if job.who:
         data[name["who"]] = job.who
-    r = _call("POST", job.at, headers, **{
-        "data" if name.get("format") == "form" else "json": data})
-    said = r.content[:2000].decode("utf-8", "replace")
-    for x in (job.key, job.to, job.who):
-        said = said.replace(x, "***") if x else said
+    r = _call("POST", job.at, headers, **_sms_body(name, data))
+    said = _sms_said(r, job.key, job.to, job.who)
     if not _good(r):
         raise Fail(code=r.status_code, said=said)
     log.info("%s%d %s", services.SMS_SAID, r.status_code, _tidy(said))
+
+
+def sms_balance(d: Dict[str, Any]) -> str:
+    """What the provider's balance address answers, as it is. Some take the
+    key as they do for a message, others only answer a GET: the second is
+    asked where the first isn't known (404, 405), or where the key goes in a
+    header. OSError: no answer."""
+    name = dict({of: d[f] for f, of in services.SMS_NAMES},
+                format=d["service_format"], extra=d["service_extra"])
+    headers, data = _sms_login(name, d["secret"])
+    at = d["service_balance"]
+    try:
+        r = None if headers else _call("POST", at, headers,
+                                       harmless=True, **_sms_body(name, data))
+        if r is None or r.status_code in (404, 405):
+            r = _call("GET", at, headers, harmless=True, params={
+                k: json.dumps(v) if isinstance(v, bool) else str(v)
+                for k, v in data.items()})
+    except Fail as e:
+        return str(e.code) if e.code else i18n.t(CAUSES[e.cause])
+    return f"{r.status_code} {_tidy(_sms_said(r, d['secret']))}".strip()
 
 
 SENDERS: Dict[str, Callable[[Job], None]] = {

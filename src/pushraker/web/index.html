@@ -1710,6 +1710,18 @@
                 <label for="nt-sv-parts"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
                 <select class="nt-input" id="nt-sv-parts"></select>
             </div>
+            <div class="nt-field">
+                <label for="nt-sv-extra"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <input class="nt-input" id="nt-sv-extra" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="nt-field">
+                <label for="nt-sv-balance"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <div class="nt-inline">
+                    <input class="nt-input" id="nt-sv-balance" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button type="button" class="btn btn-secondary" id="nt-sv-balance-check">[[t:dest.svc.sms.check]]</button>
+                </div>
+                <div class="nt-hint" id="nt-sv-balance-said" role="status" style="overflow-wrap:anywhere"></div>
+            </div>
         </div>
         <div class="nt-grid" id="nt-ntfy">
             <div class="nt-field" id="nt-server-field">
@@ -7176,7 +7188,10 @@ window.Restore = {
         const optional = CHANNEL_OPTIONAL.includes(d.type);
         inp.setAttribute('aria-label', placeholder || label);
         inp.placeholder = optional ? T('dest.js2.chan.optional') : (placeholder || label);
-        inp.value = pg.chan[d.id] || '';
+        // (a phone number always has its country code: the + is there, and stays)
+        const plus = d.type === 'sms' ? '+' : '';
+        inp.value = pg.chan[d.id] || plus;
+        if (plus) { inp.inputMode = 'tel'; inp.dir = 'ltr'; }
         inp.spellcheck = false;
         inp.autocomplete = 'off';
         if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; ['data-1p-ignore', 'data-bwignore'].forEach(a => inp.setAttribute(a, '')); inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('data-form-type', 'other'); }
@@ -7184,7 +7199,12 @@ window.Restore = {
         inp.dataset.chanDest = d.id;
         inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
         inp.oninput = () => {
-            const v = inp.value.trim();
+            if (plus && !/^\+(?!\+)/.test(inp.value)) {
+                const at = inp.selectionStart, was = inp.value;
+                inp.value = '+' + was.trim().replace(/^\++/, '').replace(/^([^+,]*)\+/, '$1');
+                inp.setSelectionRange(Math.max(1, at + inp.value.length - was.length), Math.max(1, at + inp.value.length - was.length));
+            }
+            const v = inp.value.trim() === plus ? '' : inp.value.trim();
             if (pg.sys && !v) delete pg.chan[d.id];
             else pg.chan[d.id] = v;
             if (pg.sys) delete sysFollow[d.id];
@@ -7198,7 +7218,7 @@ window.Restore = {
             w.insertAdjacentHTML('beforeend', infoButton(chanTip(d.type)));
             cell.append(w);
         } else cell.append(inp);
-        Fields.mark(inp, chanBadSet.get(d.id + '|' + inp.dataset.chanOf) || chanSavedBad(pg, d, inp.value));
+        Fields.mark(inp, chanBadSet.get(d.id + '|' + inp.dataset.chanOf) || chanSavedBad(pg, d, inp.value === plus ? '' : inp.value));
     }
     // Disk almost full: "500 MB" or "5%". The box shows the limit that is
     // used; nothing is stored for this disk's own (2 % of it), which no
@@ -7226,8 +7246,8 @@ window.Restore = {
     const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', disk_limit: 'nt-disk-full', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', cost_currency: 'co-currency', cost_watts: 'co-watts', cost_kwh: 'co-kwh', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
-        service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name' });
-    const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url', 'service_server', 'service_user', 'service_mention', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name'];
+        service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name', service_extra: 'nt-sv-extra', service_balance: 'nt-sv-balance' });
+    const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url', 'service_server', 'service_user', 'service_mention', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name', 'service_extra', 'service_balance'];
     // A refused save: the fields the server named, outlined until they are
     // changed (a destination's own: once it is opened, loadDest)
     let destBadLater = [];
@@ -7290,7 +7310,7 @@ window.Restore = {
         if (v) { ch[id] = v; sysFollow[id] = of; } else { delete ch[id]; delete sysFollow[id]; }
         document.querySelectorAll('input[data-chan-of="*system"]').forEach(i => {
             if (i.dataset.chanDest !== id) return;
-            i.value = v;
+            i.value = v || ((dests.find(d => d.id === id) || {}).type === 'sms' ? '+' : '');
             if (v) Fields.mark(i, '');
         });
         if (v) chanBadSet.delete(id + '|*system');
@@ -8453,7 +8473,7 @@ window.Restore = {
     // Slack, Matrix, Signal...: what the server says of each type (its
     // boxes, their names and tips), and the box of each setting
     const svcOf = t => ((state && state.meta && state.meta.services) || {})[t] || {};
-    const SVC_BOX = { service_server: 'nt-sv-server', service_user: 'nt-sv-user', secret: 'nt-sv-secret', service_mention: 'nt-sv-mention', service_format: 'nt-sv-format', service_parts: 'nt-sv-parts', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name' };
+    const SVC_BOX = { service_server: 'nt-sv-server', service_user: 'nt-sv-user', secret: 'nt-sv-secret', service_mention: 'nt-sv-mention', service_format: 'nt-sv-format', service_parts: 'nt-sv-parts', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name', service_extra: 'nt-sv-extra', service_balance: 'nt-sv-balance' };
     // One SMS holds 160 Latin characters or 70 others; each of several, 153 or 67
     el('nt-sv-parts').innerHTML = [1, 2, 3, 4, 5].map(n => `<option value="${n}">${esc(T('dest.svc.sms.parts', { count: n, chars: n === 1 ? 160 : 153 * n, few: n === 1 ? 70 : 67 * n }))}</option>`).join('');
     function updateService(type) {
@@ -8742,8 +8762,8 @@ window.Restore = {
         });
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
-        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention', 'service_format', 'service_parts', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name'];
-    const SMS_KEYS = ['service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name'];
+        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention', 'service_format', 'service_parts', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name', 'service_extra', 'service_balance'];
+    const SMS_KEYS = ['service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name', 'service_extra', 'service_balance'];
     const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_check_certificate', 'email_username', 'email_from', 'email_to'];
     // What Save & Apply sends for one: its kind's settings, a token only
     // when typed (empty keeps the saved one)
@@ -8795,6 +8815,7 @@ window.Restore = {
         el('nt-sv-mention').value = d.service_mention || '';
         el('nt-sv-format').value = d.service_format || 'json';
         el('nt-sv-parts').value = d.service_parts || '2';
+        el('nt-sv-balance-said').textContent = '';
         SMS_KEYS.forEach(key => { el(SVC_BOX[key]).value = d[key] || ''; });
         Object.values(SECRET_BOX).concat('nt-sv-secret').forEach(id => { el(id).value = ''; });
         if (k === 'push' && t.secret) el(secretBox(d.type)).value = t.secret;
@@ -11249,6 +11270,20 @@ window.Restore = {
             busy(false);
         }
     }
+
+    // SMS: what the provider says is left, in its own words
+    el('nt-sv-balance-check').onclick = async () => {
+        const btn = el('nt-sv-balance-check'), out = el('nt-sv-balance-said'), id = curId;
+        if (!el('nt-sv-balance').value.trim()) { Fields.mark(el('nt-sv-balance'), T('dest.svc.sms.balance_missing')); el('nt-sv-balance').focus(); return; }
+        btn.disabled = true;
+        out.textContent = T('dest.svc.sms.checking');
+        let said;
+        try {
+            said = T('dest.svc.sms.said', { answer: (await api('/server/pushraker/test', 'POST', Object.assign(collect(false), { dest: id, balance: true }))).said });
+        } catch (e) { said = e.message; }
+        btn.disabled = false;
+        if (curId === id) out.textContent = said;
+    };
 
     // Check now (Software updates): uses the saved settings, sends even
     // when the list is the same as the last notification

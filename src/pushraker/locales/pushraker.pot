@@ -21098,7 +21098,7 @@ msgstr ""
 
 #. The ? in the Channel column of the Destinations table.
 msgctxt "srv.svc.chan.sms.tip"
-msgid "Who gets this printer's messages, as your SMS provider wants the number written. Several: separated by commas."
+msgid "Who gets this printer's messages: phone numbers with the country code, separated by commas."
 msgstr ""
 
 #. A destination's problem. {example}: an address.
@@ -21128,7 +21128,7 @@ msgstr ""
 
 #. A destination's problem. {max}: a number.
 msgctxt "srv.svc.bad.channel.sms"
-msgid "Phone numbers must be digits only, with or without a + first; {max} at most, separated by commas"
+msgid "Phone numbers must have + and the country code first, such as +15551234567; {max} at most, separated by commas"
 msgstr ""
 
 #. Send Test's window, a line. {answer}: the HTTP status and what the SMS provider's server answered.
@@ -21159,4 +21159,54 @@ msgstr ""
 #. A destination's tab, SMS: an entry of the Longest message drop-down. {count}: how many SMSs. {chars}: how many Latin characters fit. {few}: how many characters of another alphabet, such as Russian.
 msgctxt "dest.svc.sms.parts"
 msgid "{count} SMS ({chars} Latin characters, {few} others)"
+msgstr ""
+
+#. A destination's tab, SMS: label of a box.
+msgctxt "srv.svc.sms.extra"
+msgid "Extra fields"
+msgstr ""
+
+#. A destination's tab, SMS: the ? beside a box. name=value and the quotes stay as they are.
+msgctxt "srv.svc.sms.extra.tip"
+msgid "Other fields your SMS provider's instructions require, as name=value, separated by semicolons. In JSON, true, false and whole numbers are sent as such; put a value in quotes to send it as text. Backups include these."
+msgstr ""
+
+#. A destination's tab, SMS: label of a box: the web address that tells how many SMSs are left in the account.
+msgctxt "srv.svc.sms.balance"
+msgid "Balance address"
+msgstr ""
+
+#. A destination's tab, SMS: the ? beside a box.
+msgctxt "srv.svc.sms.balance.tip"
+msgid "The address your SMS provider gives for checking how much is left in your account. Not every provider has one."
+msgstr ""
+
+#. A destination's tab, SMS: button beside the Balance address.
+msgctxt "dest.svc.sms.check"
+msgid "Check balance"
+msgstr ""
+
+#. A destination's tab, SMS: under the Balance address while the provider is asked.
+msgctxt "dest.svc.sms.checking"
+msgid "Checking…"
+msgstr ""
+
+#. A destination's tab, SMS: under the Balance address. {answer}: the HTTP status and what the SMS provider's server answered.
+msgctxt "dest.svc.sms.said"
+msgid "SMS provider answered: {answer}"
+msgstr ""
+
+#. A destination's tab, SMS: under the Balance address, when Check balance was pressed and the box is empty.
+msgctxt "dest.svc.sms.balance_missing"
+msgid "Enter the balance address"
+msgstr ""
+
+#. A destination's problem, under the Extra fields box. name=value stays as it is.
+msgctxt "srv.svc.bad.sms.extra"
+msgid "Extra fields must look like name=value; name2=value2"
+msgstr ""
+
+#. A destination's tab, SMS: under the Balance address, when Check balance was pressed.
+msgctxt "srv.cmp.sms.balance.needs"
+msgid "Enter the API key, its field name and the balance address first"
 msgstr ""

@@ -7454,6 +7454,8 @@ class PushNotifications:
         # One destination (its tab's Send Test), on or off; else every one
         # that's on
         only = str(data.pop("dest", "") or "")
+        # SMS: its Check balance button, nothing is sent
+        balance = bool(data.pop("balance", False))
         if only and isinstance(data.get("destinations"), list):
             data["destinations"] = [
                 dict(d, enabled=True) for d in data["destinations"]
@@ -7461,6 +7463,8 @@ class PushNotifications:
         await self._refresh()
         try:
             s = cfgmod.validate(data, self.settings, self.env)
+            if balance:
+                return await self._sms_balance(s, only)
             await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
             # Its tab's Send Test, on one not set up: what's wrong with it
             # (it isn't sent to until that's fixed)
@@ -7495,6 +7499,27 @@ class PushNotifications:
             return res
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
+
+    async def _sms_balance(self, s: Dict[str, Any], ident: str
+                           ) -> Dict[str, Any]:
+        """What an SMS destination's provider says is left."""
+        from . import servicesend
+        d = next((x for x in s.get("destinations") or []
+                  if x["id"] == ident and x["type"] == "sms"), None)
+        needs = ("service_balance", "service_key_name", "service_extra",
+                 "secret")
+        for p in (d or {}).get("problems") or []:
+            if p.get("field") in needs:
+                raise cfgmod.ConfigError(p["message"], p["field"])
+        if d is None or not all(
+                d[k] for k in needs if k != "service_extra"):
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.sms.balance.needs"))
+        try:
+            said = await self.eventloop.run_in_thread(
+                servicesend.sms_balance, d)
+        except OSError as e:
+            said = cause_text(short_cause([sending.why(e)]))
+        return {"ok": True, "said": said}
 
     async def _run_test(self, s: Dict[str, Any]) -> Dict[str, Any]:
         env = self.env

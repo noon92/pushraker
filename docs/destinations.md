@@ -785,9 +785,8 @@ the address and the names.
    | **Field name: message** | `message` |
 
 6. Enter the number that will receive the messages in the printer's
-   **Numbers** in the **Destinations** table. Some providers want the country
-   code (`+15550101234`), and others want the number as it is dialled at home
-   (`0123456789`).
+   **Numbers** in the **Destinations** table. The number must have its country code: the **+**
+   is there already, so enter, for example, `15550101234` after it.
 7. Press **Send Test**, then **Save & Apply**. The Send Test window shows what
    the provider answered.
 
@@ -821,8 +820,15 @@ fit:
 One Russian letter in an English text makes the whole text count as Russian.
 Pushraker cuts a text that is longer, and ends it with "...".
 
-A provider that needs more than these fields doesn't work with this type. For
-one of those, use a [webhook](#webhook) and a program of your own.
+**If the provider requires more fields:** enter them in **Extra fields**, as
+`name=value`, with a semicolon between them. For example,
+`type=text; test=false` adds two fields. They are saved with the settings, and
+a backup includes them.
+
+**To see how much is left in your account:** some providers have a web address
+for this. Enter it in **Balance address** and press **Check balance**.
+Pushraker shows what the provider answers, as it is. It doesn't check the
+balance by itself, and doesn't tell you when it is low.
 
 ## Telegram
 
