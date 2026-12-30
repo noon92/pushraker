@@ -98,7 +98,7 @@ notifications to a program of your own with a [webhook](#webhook).
 | [Pushover](#pushover) | A Pushover account and its app: a one-time purchase for each kind of device (iPhone, Android, computer) after a 30-day trial | Only you | 1,024 characters |
 | [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter | 2,000 bytes |
 | [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel | 3,500 characters |
-| [SMS](#sms) | An account with an SMS provider that has an API. Each message is paid for | The phone numbers you enter, your SMS provider and the phone companies | 300 characters |
+| [SMS](#sms) | An account with an SMS provider that has an API. Each message is paid for | The phone numbers you enter, your SMS provider and the phone companies | 306 characters, or 134 in Russian and other alphabets. [You can change it](#sms) |
 | [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose | 3,500 characters |
 | [Webhook](#webhook) | An address of your own that accepts data | Your own software | No limit |
 
@@ -802,8 +802,24 @@ message wasn't delivered, and some accept a message that they then refuse.
 Read the answer in the Send Test window, and look in your account with the
 provider.
 
-An SMS has no picture, no buttons, no added links and no emoji: a single emoji would more than
-double the price of a long message.
+An SMS has no picture, no buttons and no emoji.
+
+**Longest message** sets how many SMSs one notification may take. Phone
+companies count a long text as several SMSs, and the provider charges for each
+of them. One SMS holds 140 bytes. A letter of the Latin alphabet takes less
+than a byte, and a letter of most other alphabets takes two, so fewer of those
+fit:
+
+| Longest message | Latin letters | Arabic, Russian and others |
+|---|---|---|
+| 1 SMS | 160 characters | 70 characters |
+| 2 SMS (the default) | 306 characters | 134 characters |
+| 3 SMS | 459 characters | 201 characters |
+| 4 SMS | 612 characters | 268 characters |
+| 5 SMS | 765 characters | 335 characters |
+
+One Russian letter in an English text makes the whole text count as Russian.
+Pushraker cuts a text that is longer, and ends it with "...".
 
 A provider that needs more than these fields doesn't work with this type. For
 one of those, use a [webhook](#webhook) and a program of your own.

@@ -29363,7 +29363,7 @@ msgstr "SMS: Hoch ghogh HablI'vaD mu'mey. Huch poQ Hoch QIn."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.warn.sms"
-msgid "Text only: an SMS has no picture, buttons or added links. Your SMS provider charges for each message."
+msgid "Text only: an SMS can't have a picture or buttons. Your SMS provider charges for each message."
 msgstr "mu'mey neH: mIllogh leQmey je Hevbe' SMS. Huch poQ Hoch QIn."
 
 #. A destination's tab: label of a box. Where an SMS provider takes messages from other programs.
@@ -29540,3 +29540,24 @@ msgstr "SMS QInmey"
 msgctxt "dest.svc.sms.json"
 msgid "JSON"
 msgstr "JSON"
+
+#. A destination's tab, SMS: label of a drop-down: how many SMSs one notification may take.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.parts"
+msgid "Longest message"
+msgstr "'aqroS"
+
+#. A destination's tab, SMS: the ? beside a drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.sms.parts.tip"
+msgid "Your SMS provider charges for each SMS. Longer texts are cut. Fewer characters fit in Arabic, Russian and other non-Latin alphabets."
+msgstr "Huch poQ Hoch SMS."
+
+#. A destination's tab, SMS: an entry of the Longest message drop-down. {count}: how many SMSs. {chars}: how many Latin characters fit. {few}: how many characters of another alphabet, such as Russian.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.sms.parts"
+msgid "{count} SMS ({chars} Latin characters, {few} others)"
+msgstr "{count} SMS ({chars}, {few})"

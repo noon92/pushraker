@@ -65,13 +65,17 @@ LIMITS = {
     "homeassistant": (False, 2500),  # Apple's 4 KB for all of it
     "bark": (False, 2500),
     "mqtt": (True, 4000),
-    "sms": (True, 500)}             # (300 of it: component._fit_body)
+    "sms": (True, 1000)}            # (servicesend._sms_fit cuts it)
 # SMS: every provider takes the same four things in one flat request, under
 # names of its own. (setting, what it names)
 SMS_NAMES = (("service_key_name", "key"), ("service_sender_name", "who"),
              ("service_to_name", "to"), ("service_text_name", "text"))
 SMS_FORMATS = ("json", "form")
-SMS_FIELDS = tuple(f for f, _ in SMS_NAMES) + ("service_format",)
+# How many SMSs one message may take: each is paid for
+SMS_PARTS = ("1", "2", "3", "4", "5")
+SMS_PARTS_DEFAULT = "2"
+SMS_FIELDS = tuple(f for f, _ in SMS_NAMES) + (
+    "service_format", "service_parts")
 RX_SMS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 
 RX_SECRET = {
@@ -257,7 +261,8 @@ def row_url(s: Dict[str, Any], priority: str,
          "prio": priority, "group": s.get("name") or ""}
     if t == "sms":
         q["names"] = json.dumps(dict(
-            {of: s[f] for f, of in SMS_NAMES}, format=s["service_format"]))
+            {of: s[f] for f, of in SMS_NAMES}, format=s["service_format"],
+            parts=s["service_parts"]))
     url = f"{SCHEMA}://{urlparse(at).netloc}/{t}?" + "&".join(
         f"{k}={quote(str(v), safe='')}" for k, v in q.items() if v)
     return with_buttons(url, items)
@@ -497,6 +502,8 @@ def _sms_problems(v: Dict[str, Any]) -> List[Tuple[str, str]]:
         had.add(name)
     if v["service_format"] not in SMS_FORMATS:
         v["service_format"] = SMS_FORMATS[0]
+    if v["service_parts"] not in SMS_PARTS:
+        v["service_parts"] = SMS_PARTS_DEFAULT
     return out
 
 
@@ -604,6 +611,8 @@ def describe() -> Dict[str, Dict[str, Any]]:
                 i18n.t("srv.svc.sms.name.tip"), "to")
             add("service_text_name", i18n.t("srv.svc.sms.text_name"),
                 i18n.t("srv.svc.sms.name.tip"), "message")
+            add("service_parts", i18n.t("srv.svc.sms.parts"),
+                i18n.t("srv.svc.sms.parts.tip"), "", True)
         # (name: a new destination's, which is stored: in English)
         out[t] = {"name": LABELS[t], "label": LABELS[t], "tip": tips[t],
                   "fields": fields,

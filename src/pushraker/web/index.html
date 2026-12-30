@@ -1706,6 +1706,10 @@
                 <label for="nt-sv-text-name"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
                 <input class="nt-input" id="nt-sv-text-name" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false">
             </div>
+            <div class="nt-field">
+                <label for="nt-sv-parts"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <select class="nt-input" id="nt-sv-parts"></select>
+            </div>
         </div>
         <div class="nt-grid" id="nt-ntfy">
             <div class="nt-field" id="nt-server-field">
@@ -8449,7 +8453,9 @@ window.Restore = {
     // Slack, Matrix, Signal...: what the server says of each type (its
     // boxes, their names and tips), and the box of each setting
     const svcOf = t => ((state && state.meta && state.meta.services) || {})[t] || {};
-    const SVC_BOX = { service_server: 'nt-sv-server', service_user: 'nt-sv-user', secret: 'nt-sv-secret', service_mention: 'nt-sv-mention', service_format: 'nt-sv-format', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name' };
+    const SVC_BOX = { service_server: 'nt-sv-server', service_user: 'nt-sv-user', secret: 'nt-sv-secret', service_mention: 'nt-sv-mention', service_format: 'nt-sv-format', service_parts: 'nt-sv-parts', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name' };
+    // One SMS holds 160 Latin characters or 70 others; each of several, 153 or 67
+    el('nt-sv-parts').innerHTML = [1, 2, 3, 4, 5].map(n => `<option value="${n}">${esc(T('dest.svc.sms.parts', { count: n, chars: n === 1 ? 160 : 153 * n, few: n === 1 ? 70 : 67 * n }))}</option>`).join('');
     function updateService(type) {
         const svc = svcOf(type);
         el('nt-svc').style.display = svc.fields ? '' : 'none';
@@ -8736,7 +8742,7 @@ window.Restore = {
         });
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
-        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention', 'service_format', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name'];
+        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention', 'service_format', 'service_parts', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name'];
     const SMS_KEYS = ['service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name'];
     const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_check_certificate', 'email_username', 'email_from', 'email_to'];
     // What Save & Apply sends for one: its kind's settings, a token only
@@ -8788,6 +8794,7 @@ window.Restore = {
         el('nt-sv-user').value = d.service_user || '';
         el('nt-sv-mention').value = d.service_mention || '';
         el('nt-sv-format').value = d.service_format || 'json';
+        el('nt-sv-parts').value = d.service_parts || '2';
         SMS_KEYS.forEach(key => { el(SVC_BOX[key]).value = d[key] || ''; });
         Object.values(SECRET_BOX).concat('nt-sv-secret').forEach(id => { el(id).value = ''; });
         if (k === 'push' && t.secret) el(secretBox(d.type)).value = t.secret;
@@ -8880,7 +8887,8 @@ window.Restore = {
                 discord_user: v('nt-dc-user'), discord_mention: v('nt-dc-mention').replace(/^@/, ''),
                 service_server: d.type === 'sms' ? v('nt-sv-server') : v('nt-sv-server').replace(/\/+$/, ''), service_user: v('nt-sv-user'),
                 service_mention: v('nt-sv-mention').replace(/^@/, ''),
-                service_format: d.type === 'sms' ? el('nt-sv-format').value : d.service_format || ''
+                service_format: d.type === 'sms' ? el('nt-sv-format').value : d.service_format || '',
+                service_parts: d.type === 'sms' ? el('nt-sv-parts').value : d.service_parts || ''
             });
             SMS_KEYS.forEach(key => { d[key] = v(SVC_BOX[key]); });
         } else if (k === 'email') {

@@ -470,13 +470,49 @@ def _mqtt(job: Job) -> None:
         raise
 
 
-def _plain(text: str) -> str:
-    """Without its emoji: one of them makes every SMS part 70 characters in
-    place of 160, and an SMS is paid by the part."""
+# What an SMS holds 160 of (GSM 7-bit, 3GPP TS 23.038); those after it take
+# the room of two
+_GSM = frozenset("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789"
+                 ":;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿"
+                 "abcdefghijklmnopqrstuvwxyzäöñüà")
+_GSM_TWO = frozenset("^{}\\[~]|€")
+# One of these alone would leave room for 70 characters in place of 160
+_GSM_AS = {"…": "...", "–": "-", "—": "-", "‘": "'", "’": "'", "“": '"',
+           "”": '"', "·": "-", "•": "-", "→": "->", "×": "x", "°": "",
+           "\u00a0": " ", "\u202f": " "}
+
+
+def _sms_room(text: str) -> Tuple[int, int, int]:
+    """(what a text takes, what one SMS holds, what each of several does)."""
+    if all(c in _GSM or c in _GSM_TWO for c in text):
+        return sum(2 if c in _GSM_TWO else 1 for c in text), 160, 153
+    return len(text.encode("utf-16-le", "replace")) // 2, 70, 67
+
+
+def _sms_fit(text: str, parts: int) -> str:
+    """The text without its emoji, cut to so many SMSs."""
     text = "".join(c for c in text if c not in "\ufe0e\ufe0f\u200d\u20e3"
                    and not (c >= "\u2190" and unicodedata.category(c)
                             in ("So", "Sk")))
-    return re.sub(r"[ \t]+", " ", re.sub(r"(?m)^[ \t]+", "", text)).strip()
+    text = re.sub(r"[ \t]+", " ", re.sub(r"(?m)^[ \t]+", "", text)).strip()
+    plain = "".join(_GSM_AS.get(c, c) for c in text)
+    if _sms_room(plain)[1] == 160:
+        text = plain
+
+    def fits(x: str) -> bool:
+        took, one, each = _sms_room(x)
+        return took <= (one if parts == 1 else each * parts)
+    if fits(text):
+        return text
+    # (the start of a Russian text can be all Latin: each length is measured)
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if fits(text[:mid].rstrip() + "..."):
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low].rstrip() + "..."
 
 
 def _sms(job: Job) -> None:
@@ -485,8 +521,8 @@ def _sms(job: Job) -> None:
     2xx is a message sent, and what it answered is logged as it is."""
     name = job.names
     headers: Dict[str, str] = {}
-    data = {name["to"]: job.to,
-            name["text"]: _plain(job.title + "\n" + job.body)}
+    data = {name["to"]: job.to, name["text"]: _sms_fit(
+        job.title + "\n" + job.body, int(name.get("parts") or 2))}
     if name["key"].lower() == "authorization":
         headers["Authorization"] = job.key
     else:

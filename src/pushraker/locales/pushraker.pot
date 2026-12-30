@@ -21018,7 +21018,7 @@ msgstr ""
 
 #. A destination's tab: in red under Type.
 msgctxt "srv.svc.warn.sms"
-msgid "Text only: an SMS has no picture, buttons or added links. Your SMS provider charges for each message."
+msgid "Text only: an SMS can't have a picture or buttons. Your SMS provider charges for each message."
 msgstr ""
 
 #. A destination's tab: label of a box. Where an SMS provider takes messages from other programs.
@@ -21144,4 +21144,19 @@ msgstr ""
 #. A destination's tab, SMS: an entry of the Format drop-down. A name.
 msgctxt "dest.svc.sms.json"
 msgid "JSON"
+msgstr ""
+
+#. A destination's tab, SMS: label of a drop-down: how many SMSs one notification may take.
+msgctxt "srv.svc.sms.parts"
+msgid "Longest message"
+msgstr ""
+
+#. A destination's tab, SMS: the ? beside a drop-down.
+msgctxt "srv.svc.sms.parts.tip"
+msgid "Your SMS provider charges for each SMS. Longer texts are cut. Fewer characters fit in Arabic, Russian and other non-Latin alphabets."
+msgstr ""
+
+#. A destination's tab, SMS: an entry of the Longest message drop-down. {count}: how many SMSs. {chars}: how many Latin characters fit. {few}: how many characters of another alphabet, such as Russian.
+msgctxt "dest.svc.sms.parts"
+msgid "{count} SMS ({chars} Latin characters, {few} others)"
 msgstr ""

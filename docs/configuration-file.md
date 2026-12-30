@@ -284,7 +284,7 @@ The types `bark`, `homeassistant`, `matrix`, `mqtt`, `signal`, `slack` and
 | `service_channel` | The channel, room, recipients, notify action or topic of a printer that has none of its own in `dest_channels` |
 | `service_mention` | Who is mentioned at high and max priority |
 
-The type `sms` has five more, which say how the SMS provider wants a message:
+The type `sms` has six more, which say how the SMS provider wants a message:
 
 | Setting | What it is |
 |---|---|
@@ -293,6 +293,7 @@ The type `sms` has five more, which say how the SMS provider wants a message:
 | `service_to_name` | The provider's name for the recipient's field |
 | `service_text_name` | The provider's name for the message's field |
 | `service_format` | `json` or `form` |
+| `service_parts` | The longest message, in SMSs: `1` to `5` |
 
 ## Notifications
 

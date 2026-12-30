@@ -197,7 +197,8 @@ GOOD = {
                 service_key_name="api_key",
                 service_sender_name="from",
                 service_to_name="destinations",
-                service_text_name="message", service_format="json")}
+                service_text_name="message", service_format="json",
+                service_parts="2")}
 # (MQTT has a file of its own: tests/test_mqtt.py)
 HTTP = tuple(t for t in services.TYPES if t != "mqtt")
 ENV = st.Env()
@@ -604,6 +605,22 @@ def t_sms():
     check("no button and no link in it", WEB not in str(g["json"])
           and services.with_links("sms", "x", [("Web UI", WEB)]) == "x")
     said = services.sms_answers(SAID)
+    fit = servicesend._sms_fit
+    ru = "\u0430"
+    for parts, latin, other in ((1, 160, 70), (2, 306, 134), (3, 459, 201),
+                                (5, 765, 335)):
+        check(f"{parts} SMS: {latin} Latin characters, {other} in Russian",
+              fit("a" * latin, parts) == "a" * latin
+              and fit("a" * (latin + 1), parts) == "a" * (latin - 3) + "..."
+              and fit(ru * other, parts) == ru * other
+              and fit(ru * (other + 1), parts) == ru * (other - 3) + "...")
+    check("one Russian letter: all of it counts as Russian",
+          len(fit(ru + "a" * 200, 1)) == 70)
+    check("one past where it is cut doesn't", len(fit("a" * 200 + ru, 1))
+          == 160)
+    check("{ takes the room of two", fit("{" * 81, 1) == "{" * 78 + "...")
+    check("60 \u00b0C \u2026 doesn't cost an English text its room",
+          fit("60 \u00b0C\u2026", 1) == "60 C...")
     check("what it answered is told, without the number",
           len(said) == 1 and said[0].startswith("200 {")
           and "true" in said[0] and "5550100004" not in said[0], said)
