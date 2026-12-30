@@ -73,6 +73,11 @@ msgctxt "snapmaker_u1.hint.dragonbreath"
 msgid "chamber heater"
 msgstr ""
 
+#. A line under the choices for the time left. Blend and M73 are two of the choices, named as they are there.
+msgctxt "snapmaker_u1.time.note"
+msgid "Most accurate on the U1: Blend for prints under 30 minutes, M73 for longer ones"
+msgstr ""
+
 #. The tooltip of Snapmaker, one of the choices for the time left.
 msgctxt "snapmaker_u1.time.tip"
 msgid "What the touchscreen shows: slicer estimate × share of the file left. Ignores the actual pace."

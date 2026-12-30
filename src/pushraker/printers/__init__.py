@@ -189,9 +189,14 @@ class Printer:
     hidden_objects: Sequence[str] = ()
     # Time-left methods of this printer's own (id -> (label, help); see
     # component.TIME_METHODS for the generic ones and left_seconds for the
-    # computing), and the method this printer defaults to
+    # computing), and the method this printer defaults to: the one on its
+    # own screen, even where another is more accurate
     time_methods: Dict[str, Tuple[str, str]] = {}
     time_default = "blend"
+    # One short line under the choices: which method was the most accurate
+    # on this printer. Only from many prints measured on this very model
+    # (docs/porting-guide.md, 4.4.1); "": no line
+    time_note = ""
     # The light over the print, for "Turn on light for pictures"
     # (pushraker.lights): its object, as this printer has it. Only a harness
     # says so, never a name that sounds like one: the Creality Hi has a pin

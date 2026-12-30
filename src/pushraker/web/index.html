@@ -766,6 +766,8 @@
        opens the method's explanation (hover on a computer, tap on a phone) */
     .nt-eta { background: var(--item); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; position: relative; }
     .nt-eta .nt-eta-lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .nt-eta-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .nt-eta-note:empty { display: none; }
     .nt-eta-opts { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
     .nt-eta-opts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #fff; white-space: nowrap; position: relative; font-size: 14px; }
     .nt-eta-opts input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; cursor: pointer; }
@@ -1496,7 +1498,7 @@
             <div class="nt-section">[[t:gen.dest]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md#which-notifications-go-where" target="_blank" rel="noopener">[[t:gen.dest.guide]]</a></div>
             <table class="dt" id="gd-table"></table>
         </div>
-        <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">[[t:gen.eta]]</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
+        <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">[[t:gen.eta]]</div><div class="nt-eta-opts" id="nt-eta-opts"></div><div class="nt-eta-note" id="nt-eta-note"></div></div>
         <div class="nt-field nt-mutecodes" id="nt-mute-codes-field" style="display:none">
             <label for="nt-mute-codes">[[t:gen.mute_codes]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.mute_codes.tip]]" aria-label="[[t:gen.mute_codes.about]]">?</button></label>
             <input class="nt-input" id="nt-mute-codes" autocomplete="off" spellcheck="false" autocapitalize="characters">
@@ -3843,6 +3845,7 @@ window.Restore = {
         const chosen = state.time_left || def;
         el('nt-eta-opts').innerHTML = methods.map(m =>
             `<label><input type="radio" name="nt-time" value="${esc(m.id)}"${m.id === chosen ? ' checked' : ''}> ${esc(m.label)}${m.id === def ? ` <span class="nt-eta-def">${TH('gen.js1.time.default')}</span>` : ''} <button type="button" class="nt-i" data-tip="${esc(m.id)}" aria-label="${slots(TH('gen.js1.time.about'), { method: esc(m.label) })}">?</button><div class="nt-tip" data-tip-for="${esc(m.id)}"><b>${esc(m.label)}</b> — ${esc(m.help)} <code>{{ job.time.remaining.${esc(m.id)} }}</code></div></label>`).join('');
+        el('nt-eta-note').textContent = state.meta.time_note || '';
         const tips = el('nt-eta-opts');
         const closeTips = () => { tips.querySelectorAll('.nt-tip.open').forEach(t => t.classList.remove('open')); tips.querySelectorAll('.nt-i.on').forEach(i => i.classList.remove('on')); };
         tips.querySelectorAll('.nt-i').forEach(b => {

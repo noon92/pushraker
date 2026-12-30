@@ -882,10 +882,10 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "1de87e44322bcae92f169b4a9c0f6fc72b1e7a4ac7ef7d30ff670054115a22d2",
+    "__init__.py": "7c0169551c6f19bf85c5b407b013197df90e5c847b09919261720db7689b3991",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
-    "harness.json": "fb3605c08959ad6792032e3b4f73e71de9264413af416f2bcd961a6ec8983f7e",
-    "locales/tlh.po": "4d9ff47d1549a7d7d5f08dfe13b75a9774f6d72a53ad14d1bcb69ce5e7ded1a9"
+    "harness.json": "18c7c8465918d4cd37e82ef5c2301353e35d3a7d160aae836196ad6e6b038f21",
+    "locales/tlh.po": "82d9c54c66e3c6263b6110fbe8f1118a3ed4fc690483dc3058f63e5aca9043db"
    },
    "id": "snapmaker_u1",
    "kind": "harness",
@@ -908,13 +908,13 @@
     "spool_switch",
     "warning"
    ],
-   "size": 101774,
+   "size": 102511,
    "translations": {
     "tlh": {
      "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
     }
    },
-   "version": "1.0.13"
+   "version": "1.0.14"
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",

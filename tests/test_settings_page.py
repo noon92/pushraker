@@ -2310,6 +2310,8 @@ def test_mac_findings(p):
                 i.getBoundingClientRect().right - box)]; }""")
             check(f"General at {width} wide: the estimation methods within "
                   "their box", max(got) <= 0, got)
+            check("...no line on accuracy where nothing was measured",
+                  pg.locator("#nt-eta-note").is_hidden())
             tab("backup")
             got = pg.evaluate("['hm-own-addr', 'hm-port'].map(i => document"
                               ".getElementById(i).getBoundingClientRect()"

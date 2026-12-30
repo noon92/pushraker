@@ -3716,6 +3716,7 @@ class PushNotifications:
                               {"id": m, "label": l, "help": h}
                               for m, (l, h) in self._time_methods().items()],
                           time_default=self.printer.time_default,
+                          time_note=self.printer.time_note,
                           picture_light=bool(self.printer.light()),
                           # (only for the line under the light's setting)
                           mmu=bool(getattr(self.printer, "mmu_mods", None))

@@ -398,6 +398,37 @@ Every service has a sender of Pushraker's own (`sending.py` and the files it nam
 | Moonraker's metadata has the estimate and thumbnails | nothing to build |
 | metadata "Unknown"/empty for the user's slicer | `gmeta.py`/`thumbs.py` already read the file; check with one real file |
 
+#### 4.4.1 The default time-left method, and the line under the choices
+
+**The default (`time_default`) is the method the printer itself uses on
+its screen**, so that a notification and the screen say the same. Find
+out how the screen's number is worked out: compare it with the generic
+methods at several points of one print, or read the maker's source. If
+none of them gives it, add it as a method of the printer's own
+(`time_methods`, `left_seconds()`). The default stays the screen's method
+even where another one is more accurate. Only where the printer shows no
+time left, or its method can't be found out, leave `time_default` alone
+(`blend`), and tell the user.
+
+**Where there is enough data, `time_note` tells the user which method was
+the most accurate on this model**, in one short line under the choices:
+"Most accurate on the U1: Blend for prints under 30 minutes, M73 for
+longer ones". Enough data is:
+
+- at least 20 completed prints of different files, without pauses, from
+  this very model. Never count other models' prints or guess from them;
+- the real time left compared with every method's, at 25, 50, 75 and 90 %
+  of the file. Moonraker's job history, `klippy.log` (`sd_pos`),
+  Pushraker's own notices in `moonraker.log` and the G-code files (`M73`,
+  filament, layer 1) have what is needed, all of it only read;
+- a lead that holds when the files are drawn again at random (a paired
+  bootstrap by file). Look at short and long prints separately: the best
+  method can differ.
+
+Without that, leave `time_note` empty: no line is better than a guess.
+Write the number of prints, the dates and the average misses in a comment
+next to it.
+
 ### 4.5 Calibrations and hardware rows
 
 | Found | Then |
@@ -703,7 +734,8 @@ pre-print calibration there.
 | `chamber_sensor`, `action_preheat_chamber` | chamber temperature and the vendor's chamber wait. `chamber_object()` is the object that Load example uses: `chamber_sensor`, else a sensor or heater with chamber, cavity or enclosure in its name |
 | `power_loss_env_paths` | power-loss recovery records |
 | `extruders`, `toolhead_map`, `filament_extruder()`, `extruder_values()`, `extruder_catalogue()` | multi-toolhead filament, refills, MMU slots |
-| `time_methods`, `time_default`, `left_seconds()` | the vendor's own time-left estimate |
+| `time_methods`, `time_default`, `left_seconds()` | the vendor's own time-left estimate; the default is what the printer's screen shows (§4.4.1) |
+| `time_note` | one short line under the time-left choices: which was the most accurate on this model. Only from enough prints measured on it (§4.4.1); empty otherwise |
 | `hidden_objects`, `hint()`, `fan_catalogue()` | the template editor's object picker |
 | `lift_ceiling` | the print-end snapshot lift's Z limit |
 | `error_index_url`, `error_page(code)`, `error_index(model)` | the maker's page of error codes, its page for one code, and its page for one model when a harness covers several (the Error page button) |
@@ -793,7 +825,7 @@ It runs the vendor's exact Moonraker with your component and touches nothing of 
 - [ ] *Print started* (render), *Pre-print calibrations complete* (what ran, how long), *First layer started*, *Layer complete*, 25/50/75 %, status reports
 - [ ] *Print complete* with a **current** camera picture and the render; *Print cancelled* from a cancel
 - [ ] *Bed cooled* after the print
-- [ ] time left and ETA plausible; layer numbers match the file
+- [ ] time left and ETA plausible, the default method the one on the printer's screen (§4.4.1); layer numbers match the file
 - [ ] the vendor's own features still work (timelapse video, cloud view, live view)
 
 ## 7. install.py

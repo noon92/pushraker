@@ -143,11 +143,14 @@ Notifications can show how much print time is left, and the time the
 print is expected to finish (the ETA). There are several ways to
 estimate the time left, and none is right for every print. **Print time
 remaining estimation method**, on the printer's **General** tab, chooses
-the method. The default depends on the printer.
+the method. The default is what the printer's own screen shows, where
+Pushraker can work that out, and Blend elsewhere. Where enough prints of a
+printer model were measured, a line under the methods says which was the
+most accurate.
 
 | Method | How the time left is worked out | Notes |
 |---|---|---|
-| Blend | The slicer's estimate at first, then mixed more and more with the pace of the print so far | The most accurate on tested prints |
+| Blend | The slicer's estimate at first, then mixed more and more with the pace of the print so far | |
 | Slicer | The slicer's estimate minus the time printed | Runs early by the length of the start routine (heating, homing, calibrations) |
 | Slicer from first layer | The slicer's estimate minus the time printed since layer 1 | The start routine doesn't count |
 | File | The time printed so far, divided by how far through the file the print is | Unreliable early in a print, good late |

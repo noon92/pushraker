@@ -1471,7 +1471,9 @@ class Env:
       preprint      the printer has pre-print calibrations (the Print
                     started row's checkbox)
       time_methods  [{"id", "label", "help"}] the time-left methods on
-                    offer, and time_default the printer's default
+                    offer, and time_default the printer's default;
+                    time_note: which was the most accurate on this model,
+                    where that was measured, "" elsewhere
       bridge_url    pushraker's own live view of the camera (standalone,
                     a Bambu Lab printer), "" when there's none or its
                     address isn't set
@@ -1492,6 +1494,7 @@ class Env:
                  preprint: bool = False,
                  time_methods: Optional[List[Dict[str, str]]] = None,
                  time_default: str = "blend",
+                 time_note: str = "",
                  app_urls: Optional[List[Dict[str, str]]] = None,
                  bridge_url: str = "",
                  mmu_ui: Optional[List[Dict[str, Any]]] = None,
@@ -1540,6 +1543,7 @@ class Env:
         self.app_urls = list(app_urls or [])
         self.time_methods = time_methods or []
         self.time_default = time_default
+        self.time_note = time_note
         self.preprint = preprint
         self.rows_unavailable = set(rows_unavailable)
         self.rows_missing = set(rows_missing)
@@ -8783,6 +8787,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "progress_marks": list(PROGRESS_MARKS),
         "time_methods": env.time_methods,
         "time_default": env.time_default,
+        "time_note": env.time_note,
         # The language of the default texts below: said again when the
         # page saves, as it may have changed meanwhile (the request's: a
         # page opened in another language has its texts too)

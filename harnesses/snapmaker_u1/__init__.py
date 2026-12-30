@@ -158,6 +158,12 @@ class SnapmakerU1(Printer):
                        "shows: slicer estimate × share of the file left. "
                        "Ignores the actual pace."))})
     time_default = "snapmaker"
+    # 139 of a U1's prints, 14 Oct to 29 Dec 2026, average miss at 25, 50
+    # and 75 % of the file: up to 30 minutes blend 0.9, 0.7, 0.6 minutes and
+    # M73 1.4, 1.3, 1.2; longer ones blend 4.0, 4.4, 3.0 and M73 3.3, 2.3, 1.5
+    time_note = Words(lambda: T(
+        "snapmaker_u1.time.note", "Most accurate on the U1: Blend for prints "
+        "under 30 minutes, M73 for longer ones"))
     HINTS = Words(lambda: {"dragonbreath": T(
         "snapmaker_u1.hint.dragonbreath", "chamber heater")})
 

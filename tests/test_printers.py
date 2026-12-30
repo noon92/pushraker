@@ -457,6 +457,10 @@ async def test_time_left():
         c = w.comp(pid)
         check("a U1: its own method is the default",
               c.printer.time_default == "snapmaker", c.printer.time_default)
+        v = (await (await w.client.get(
+            f"/p/{pid}/server/pushraker/config")).json())["result"]
+        check("...and the page is told which was the most accurate",
+              "M73" in v["meta"]["time_note"], v["meta"]["time_note"])
         await w.post(pid, {"time_left": "snapmaker"})
         check("...chosen, it is the default's", w.stored(pid)["time_left"]
               == "")

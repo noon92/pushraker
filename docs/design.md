@@ -90,6 +90,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **No help text on the page.** Explanations go in a **?** tooltip next
   to the label, with their links (`data-from`). A label plus a field is the
   default.
+  One exception (decided 30 Dec): under the time-left methods, one line
+  says which was the most accurate on this printer model, where enough
+  prints were measured. The default stays the printer's own screen's
+  method, even if another is more accurate (porting-guide.md §4.4.1).
 - **No redundancy.** Don't repeat the heading in the hint ("pushraker
   password: a password for these pages, not a printer's" → just the
   heading).
