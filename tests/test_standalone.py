@@ -2174,14 +2174,16 @@ async def test_webrtc():
     """Standalone with a Creality Hi: its camera through the live page's
     WebRTC (POST /call/webrtc_local, base64 JSON both ways)."""
     try:
-        from aiortc import (RTCPeerConnection, RTCSessionDescription,
-                            VideoStreamTrack)
+        from aiortc import (RTCConfiguration, RTCPeerConnection,
+                            RTCSessionDescription, VideoStreamTrack)
         from av import VideoFrame
     except ImportError:
         print("  (aiortc isn't installed: the Hi's WebRTC test skipped)")
         return
     import base64
     from pushraker import extensions as ex
+    from pushraker import within
+    within.on_again()       # (the test before this one ended a Pushraker)
     print("The Hi's camera over WebRTC, off the printer")
 
     class Track(VideoStreamTrack):
@@ -2200,7 +2202,9 @@ async def test_webrtc():
         raw = await request.read()
         bodies.append((request.headers.get("Content-Type"), raw))
         offer = json.loads(base64.b64decode(raw))
-        pc = RTCPeerConnection()
+        # (none of the servers on the internet it would ask otherwise, for
+        # longer than the harness waits)
+        pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         pcs.append(pc)
         await pc.setRemoteDescription(RTCSessionDescription(
             offer["sdp"], offer["type"]))

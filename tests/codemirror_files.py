@@ -29,10 +29,14 @@ class Slow(io.BytesIO):
 
 
 def github(offline=lambda: False, wait=lambda: 0., asked=None):
-    """urlopen, for this plugin's files; anything else as it was."""
+    """urlopen, for this plugin's files and the list of versions; anything
+    else as it was."""
     def opener(url, timeout=None):
         if asked is not None:
             asked.append(url)
+        if isinstance(url, str) and url.endswith("/extensions-history.json"):
+            # (every version there has been: this checkout's list)
+            return open(os.path.join(ROOT, "extensions-history.json"), "rb")
         if "/plugins/codemirror/" not in url:
             return urllib.request.urlopen(url, timeout=timeout)
         if offline():
