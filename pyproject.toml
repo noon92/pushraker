@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pushraker"
-version = "0.5.0b4+noapprise.13"
+version = "0.5.0b4+noapprise.14"
 description = "Push notifications for Klipper printers: a Moonraker component that sends them with pictures (ntfy, Pushover, Telegram, Discord, webhooks, email)"
 readme = "README.md"
 license = "GPL-3.0-or-later"
