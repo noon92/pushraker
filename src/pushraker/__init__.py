@@ -4,7 +4,7 @@
 
 """Push notifications for Klipper printers, as a Moonraker component."""
 
-__version__ = "0.5.0b4+architecture.1"
+__version__ = "0.5.0b4+architecture.2"
 
 # Moonraker is loading its file for Pushraker (its components folder; it
 # imports pushraker.component): the start is counted before anything heavy
