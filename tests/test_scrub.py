@@ -862,6 +862,11 @@ def run_scrub_tests():
         "variable_wifi_password": "'Quoted-Secret-77'"}})
     check("a macro's password without the quotes it is written in",
           "Quoted-Secret-77" in got, got)
+    got = S.settings_literals({"destinations": [
+        {"type": "sms", "service_extra": "x=False,secret77; y=false word12"}]})
+    check("an SMS provider's field that has \"false\" and more: only the more",
+          {"secret77", "word12"} <= set(got)
+          and "false" not in {x.lower() for x in got}, got)
     out = S.scrub_text("email_check_certificate: false\nemail_port: 465\n"
                        "email_security: ssl\nemail_from: me@x.example\n")
     check("how email is sent stays in, who sends it doesn't",

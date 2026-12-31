@@ -1977,7 +1977,7 @@ def test_two_printers(p):
                  "route": f"fd7a:115c:a1e0:b1a:0:ffff:c0a8:{h}/128",
                  "via": ip.replace(".", "-") + "-via-65535"}
                 for i, n, ip, h in (
-                    ("alpha", "Snapmaker U1", "192.168.1.50", "64d7"),
+                    ("alpha", "Snapmaker U1", "192.168.1.50", "0132"),
                     ("beta", "Creality Hi", "192.0.2.20", "14"))]
         pg.route("**/api/tailscale*", lambda r: r.fulfill(json={
             "site": 65535, "socket": False, "printers": rows,

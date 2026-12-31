@@ -2538,9 +2538,9 @@ def settings_literals(settings: object) -> List[str]:
         # (SMS: a second key can be among a provider's own fields)
         for x in str(d.get("service_extra") or "").split(";"):
             whole = x.partition("=")[2].strip().strip('"')
-            if whole.lower() == "false":
-                continue        # (every "false" would go)
-            add(whole, 5)
+            for word in re.split(r"[,\s]+", whole):
+                if word.lower() != "false":     # (every "false" would go)
+                    add(word, 5)
             if len(whole) >= 5 and " " in whole:
                 found.add(whole)
         host(d.get("service_balance"))

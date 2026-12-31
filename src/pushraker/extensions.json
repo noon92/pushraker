@@ -676,10 +676,10 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
-    "api_check.py": "b7185892da3d4ff995e4837394d7f5341fdc8da64bb6aa142af5b978fa473a98",
+    "api_check.py": "286fb33eb715ba31e42b1c119c61778e94a5b6a0fc34d4d312acf25344b9b013",
     "client.py": "6a0a16b06dbe111a76e4afb714b4a29b50e70dba52453c33165b242f9075d41a",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
-    "harness.json": "8632dd320e67c9e9347015ef805f9728f1af6619bd91b95e33e5d7357d293e14",
+    "harness.json": "cdb5502d57d70334f12e83fc9f0f9bd24d0fb38a0da721cd8c5d2d873f3a655b",
     "locales/tlh.po": "b364f9155e0393d5c47a6fb64894470f957a5f2777c942cea200dafcb7962faf",
     "pushraker.cfg": "58de77c4171ee2455674d1727cb978bc04c4b67488f8fdf783a106a796ea4596",
     "shim.py": "395a5a14470ea46d2d53bebb64080579ba354da50eb0c3466eb8923a3332f96e",
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 149464,
+   "size": 149460,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.54"
+   "version": "1.6.56"
   },
   {
    "connector": "prusa",
