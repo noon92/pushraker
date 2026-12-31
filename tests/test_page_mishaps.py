@@ -151,6 +151,13 @@ def test_progress_over(b, url, errors):
             .getBoundingClientRect().top))""")
         check(f"{width} wide: the three percentages on one line",
               len(set(got)) == 1, got)
+    own = """() => document.querySelector('tr[data-row="progress"]')
+        .classList.contains('nt-over-own')"""
+    check("Prints over fits beside Edit: it stays there", not pg.evaluate(own))
+    pg.evaluate("""() => { document.querySelector(
+        'tr[data-row="progress"] td.nt-data').style.width = '150px'; }""")
+    settle(pg, 400)
+    check("...where it doesn't, it has a line of its own", pg.evaluate(own))
     pg.close()
 
 

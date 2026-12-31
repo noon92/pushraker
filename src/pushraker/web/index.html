@@ -557,12 +557,6 @@
     .nt-sub select.nt-input.nt-layer { font-size: 12px; padding: 2px 4px; max-width: 140px; }
     .nt-sub input.nt-input.nt-deg { width: 40px; font-size: 12px; padding: 2px 3px; display: inline-block; }
     .nt-pm { margin-inline-end: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
-    @media (max-width: 420px) {     /* the three on one line */
-        .nt-sub:has(> .nt-pm) { padding-inline-end: 0; }
-        .nt-pm { margin-inline-end: 2px; gap: 2px; }
-        .nt-sub .nt-pm input.nt-input.nt-deg { width: 38px; text-align: center; appearance: textfield; -moz-appearance: textfield; }
-        .nt-pm input::-webkit-outer-spin-button, .nt-pm input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-    }
     .nt-sub input.nt-input.nt-upd { width: 110px; font-size: 12px; padding: 2px 4px; display: inline-block; }
     .nt-sub input.nt-input.nt-upd-wide { width: 180px; }
     .nt-foot { font-size: 12px; color: #a4a9b2; margin: 0 0 16px; }
@@ -1087,6 +1081,16 @@
         .nt-table.st-single td.nt-data { border-radius: 0; padding-bottom: 8px; }
         .nt-table.st-single td.nt-col-push { grid-column: 3; grid-row: 1; padding-block: 0; padding-inline: 4px 10px; border-radius: 0; border-start-end-radius: 6px; border-end-end-radius: 6px; display: flex; align-items: center; }
         .nt-table.st-single .st-one .st-name { display: inline; }
+        /* Progress: its percentages are a row of their own, under Edit too */
+        .nt-table tr[data-row=progress] { background: var(--item); border-radius: 6px; }
+        .nt-table tr[data-row=progress].nt-chg { box-shadow: inset calc(3px * var(--way)) 0 0 var(--accent); }
+        .nt-table tr[data-row=progress] td:first-child, .nt-table tr[data-row=progress] .nt-cell { display: contents; }
+        .nt-table tr[data-row=progress] .nt-head { display: block; min-width: 0; align-self: center; grid-column: 1; grid-row: 1 / span 2; padding: 8px 3px 4px; padding-inline-start: 8px; }
+        /* ...and Prints over, where it doesn't fit beside Edit on one line */
+        .nt-table tr.nt-over-own .nt-head { display: contents; }
+        .nt-table tr.nt-over-own .nt-top { display: block; min-width: 0; align-self: center; grid-column: 1; grid-row: 1 / span 2; padding: 8px 3px; padding-inline-start: 8px; }
+        .nt-table tr.nt-over-own .nt-over { grid-column: 1 / -1; grid-row: 3; margin: 0; padding-block: 0 4px; padding-inline: 34px 8px; }
+        .nt-table tr[data-row=progress] .nt-marks { grid-column: 1 / -1; grid-row: 4; margin: 0; padding-block: 0 8px; padding-inline: 34px 8px; }
         .dt th.c, .dt td.c { width: 96px; }
         .dt td, .dt th { padding-inline: 6px; }
         .dt th.ch { text-align: center; }
@@ -3695,7 +3699,7 @@ window.Restore = {
                     `<option value="${n}"${n === state.upcoming_pause_layers ? ' selected' : ''}>${n}</option>`).join('')}</select>` })}</span>`
                 : '';
             const marks = meta.id === 'progress'
-                ? `<span class="nt-sub">${slots(TH('stock.js1.progress.over'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-progress-over" style="width:48px" type="number" min="0" max="9999" inputmode="numeric" value="${esc(state.progress_over)}">` })}${infoButton(T('stock.js1.progress.over_tip'))}</span><span class="nt-sub">${(state.meta.progress_marks || [25, 50, 75]).map(m =>
+                ? `<span class="nt-sub nt-over">${slots(TH('stock.js1.progress.over'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-progress-over" style="width:48px" type="number" min="0" max="9999" inputmode="numeric" value="${esc(state.progress_over)}">` })}${infoButton(T('stock.js1.progress.over_tip'))}</span></span><span class="nt-sub nt-marks">${(state.meta.progress_marks || [25, 50, 75]).map(m =>
                     `<label class="nt-pm"><input type="checkbox" id="nt-pm-${m}"${progressMarks().includes(m) ? ' checked' : ''} aria-label="${TH('stock.js1.progress.mark', { percent: m })}"><input class="nt-input nt-layer nt-deg" id="nt-pv-${m}" type="number" min="1" max="99" inputmode="numeric" value="${esc(progressValues()[m])}" aria-label="${TH('stock.js1.progress.percent')}"> %</label>`).join('')}</span>${state.meta.one_message ? `<span class="nt-sub"><label><input type="checkbox" id="nt-progress-update"${state.progress_update ? ' checked' : ''}> ${TH('stock.js1.progress.update')}</label> ${infoButton(T('stock.js1.progress.update_tip'))}</span>` : ''}`
                 : '';
             const report = meta.id === 'status_report'
@@ -3719,7 +3723,7 @@ window.Restore = {
             // (the words beside the list are the notification's name)
             const layerName = layer && slots(TH('stock.js1.layer.name').replace(/\{layer\}|[^\s{][^{]*[^\s{]|[^\s{]/g, m => m === '{layer}' ? m : `<span class="nt-name">${m}</span>`), { layer });
             return html + `<tr data-row="${meta.id}">
-                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? layerName : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>${infoButton(ROW_TIPS[meta.id])}`}${objects}${marks}${driver}${bed}${recon}${dryer}${disk}${upcoming}${report}${updates}${calib}</div></td>
+                <td><div class="nt-cell">${marks ? '<span class="nt-head"><span class="nt-top">' : ''}<span class="nt-icon">${meta.icon}</span>${layer ? layerName : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>${infoButton(ROW_TIPS[meta.id])}`}${objects}${marks ? '</span>' : ''}${marks}${driver}${bed}${recon}${dryer}${disk}${upcoming}${report}${updates}${calib}</div></td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
@@ -3727,6 +3731,7 @@ window.Restore = {
         // Pushraker's own notifications: in Pushraker › General (the same
         // for every printer), the rest here
         el('nt-rows').innerHTML = state.meta.rows.filter(m => !UNIVERSAL_ROWS.includes(m.id) && !m.plugin).map(rowHtml).join('');
+        overWatch();
         group = 'pushraker';
         el('nt-prows').innerHTML = state.meta.rows.filter(m => UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
         el('nt-pnotes').style.display = el('nt-prows').children.length ? '' : 'none';
@@ -7043,6 +7048,24 @@ window.Restore = {
     }
     // The Send to column: one destination, its checkbox under its name;
     // several, a drop-down of checkboxes
+    // Progress on a phone: "Prints over ... minutes" goes on a line of its own
+    // under Edit where it would wrap beside it (.nt-over-own)
+    const overLook = new ResizeObserver(() => {
+        const tr = el('nt-rows').querySelector('tr[data-row="progress"]');
+        const over = tr && tr.querySelector('.nt-over'), edit = tr && tr.querySelector('td.nt-data');
+        if (!over || !tr.offsetWidth) return;
+        const words = document.createRange();
+        words.selectNodeContents(over);
+        over.style.cssText = 'white-space: nowrap; width: max-content';
+        const needs = words.getBoundingClientRect().width + 34 + 13;
+        over.style.cssText = '';
+        const a = tr.getBoundingClientRect(), b = edit.getBoundingClientRect();
+        tr.classList.toggle('nt-over-own', needs > Math.max(b.left - a.left, a.right - b.right));
+    });
+    function overWatch() {
+        overLook.disconnect();
+        el('nt-rows').querySelectorAll('tr[data-row="progress"], tr[data-row="progress"] > :is(.nt-data, .nt-col-push)').forEach(e => overLook.observe(e));
+    }
     function stHeads() {
         const live = liveDests();
         document.querySelectorAll('.nt-st-h').forEach(th => { th.textContent = live.length === 1 ? live[0].name : T('dest.js2.sendto.head'); });
