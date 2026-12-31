@@ -193,8 +193,9 @@ def server(meta: Dict[str, Any], secure: bool) -> str:
 
 def verified(meta: Dict[str, Any]) -> bool:
     """Whether its server's certificate is checked: always, but for an email
-    account with "Don't check the server's certificate" ticked, and an address
-    written by hand in moonraker.conf with verify=no in it."""
+    account or an SMS provider with "Don't check the server's certificate"
+    ticked, and an address written by hand in moonraker.conf with verify=no in
+    it."""
     return meta["qsd"].get("verify", "").strip().lower() not in (
         "no", "n", "false", "f", "0", "off", "never", "deny", "disable",
         "disabled")

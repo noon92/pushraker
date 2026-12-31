@@ -3,8 +3,8 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""In a real browser (as tests/test_dest_off_page.py): email's "Don't check
-the server's certificate", which asks as soon as it is ticked.
+"""In a real browser (as tests/test_dest_off_page.py): email's and SMS's
+"Don't check the server's certificate", which asks as soon as it is ticked.
 
   python3 tests/test_certificate_page.py [--shots=folder]
 
@@ -247,6 +247,85 @@ def test_untrusted(url, p, width, height):
         b.close()
 
 
+SMS_STORED = """async () => (await (await fetch(
+    '/server/pushraker/config')).json()).result.destinations.filter(
+    d => d.type === 'sms').map(d => d.service_check_certificate)"""
+
+
+def test_sms(url, p, width, height):
+    print(f"SMS: Don't check the server's certificate, {width} wide")
+    box, b = "#nt-sv-any", browser(p)
+
+    def open_sms(pg):
+        pg.evaluate("[...document.querySelectorAll('[data-dest]')].find(x => "
+                    "x.textContent.includes('Texts')).click()")
+        settle(pg, 500)
+    try:
+        pg = opened(b, url)
+        pg.set_viewport_size({"width": width, "height": height})
+        settle(pg, 300)
+        if not pg.evaluate(SMS_STORED):
+            Q.add_dest(pg, "bark", "Phone")
+            check("another service: no box", not pg.is_visible(box))
+            pg.select_option("#ds-type", "sms")
+            pg.fill("#ds-name", "Texts")
+            for f, x in (("server", "https://api.example.com/sms"),
+                         ("secret", "k"), ("key-name", "apiKey"),
+                         ("to-name", "to"), ("text-name", "text")):
+                pg.fill("#nt-sv-" + f, x)
+            pg.fill("#dp-table input[data-chan-of]:visible >> nth=-1",
+                    "+15550100004")
+            Q.save(pg)
+        open_sms(pg)
+        check("the box, not ticked", pg.is_visible(box)
+              and not pg.is_checked(box) and pg.evaluate(SMS_STORED) == [""],
+              pg.evaluate(SMS_STORED))
+        pg.fill("#nt-sv-server", "http://api.example.com/sms")
+        check("an address without encryption: no box", not pg.is_visible(box))
+        pg.fill("#nt-sv-server", "https://api.example.com/sms")
+        pg.locator(box).scroll_into_view_if_needed()
+        shot(pg, f"sms-certificate-box-{width}")
+        pg.click(box)
+        got = pg.evaluate(ASKS)
+        shot(pg, f"sms-certificate-asks-{width}")
+        check("ticked: asks at once, red behind the countdown, green with the "
+              "focus", got["open"] and got["title"]
+              == "\u26a0\ufe0f Don't check the server's certificate?"
+              and "SMS provider" in got["text"] and "mail" not in got["text"]
+              and got["yes"] == "Don't Check (3)" and got["off"]
+              and got["red"] and got["keep"] == "Keep Checking"
+              and got["green"] and got["focus"], got)
+        check("...all of it on the screen", got["fits"] and got["wide"] <= 0,
+              got)
+        pg.click("#pr-danger-no")
+        settle(pg, 200)
+        check("Keep Checking: not ticked", not pg.is_checked(box))
+        pg.click(box)
+        pg.wait_for_function("!document.getElementById('pr-danger-yes')"
+                             ".disabled", timeout=8000)
+        pg.click("#pr-danger-yes")
+        settle(pg, 200)
+        check("Don't Check: ticked", pg.is_checked(box))
+        Q.save(pg)
+        check("...and saved", pg.evaluate(SMS_STORED) == ["false"],
+              pg.evaluate(SMS_STORED))
+        pg.reload()
+        settle(pg, 2500)
+        open_sms(pg)
+        check("opened again: ticked, nothing asked, nothing unsaved",
+              pg.is_checked(box) and not pg.evaluate(ASKS)["open"]
+              and not pg.is_visible("#pr-unsaved"))
+        pg.click(box)
+        settle(pg, 200)
+        check("unticked: nothing asked", not pg.is_checked(box)
+              and not pg.evaluate(ASKS)["open"])
+        Q.save(pg)
+        check("...and saved", pg.evaluate(SMS_STORED) == [""],
+              pg.evaluate(SMS_STORED))
+    finally:
+        b.close()
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -275,6 +354,8 @@ def main():
             test_after_test(url, p)
             test_untrusted(url, p, 1200, 900)
             test_untrusted(url, p, 375, 667)
+            test_sms(url, p, 1200, 900)
+            test_sms(url, p, 375, 667)
     finally:
         srv.terminate()
         srv.wait(10)

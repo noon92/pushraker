@@ -220,8 +220,9 @@ def test_types_and_banner(url, p):
             ["More", ["Bark", "Gotify", "Matrix", "MQTT", "Pushover",
                       "Signal", "Slack", "SMS", "Webhook"]]], groups)
         gap = """() => { const w = document.querySelector(
-            '#nt-provider-hint .nt-public');
-            return w && w.checkVisibility() ? [w.textContent,
+            '#nt-provider-hint');
+            return w && w.textContent && w.checkVisibility() ? [
+            w.textContent,
             w.getBoundingClientRect().top - document.querySelector('#ds-type')
             .getBoundingClientRect().bottom] : null; }"""
         got = {}

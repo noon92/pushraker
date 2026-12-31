@@ -805,25 +805,33 @@ An SMS has no picture, no buttons and no emoji.
 
 **Longest message** sets how many SMSs one notification may take. Phone
 companies count a long text as several SMSs, and the provider charges for each
-of them. One SMS holds 140 bytes. A letter of the Latin alphabet takes less
-than a byte, and a letter of most other alphabets takes two, so fewer of those
-fit:
+of them:
 
-| Longest message | Latin letters | Arabic, Russian and others |
-|---|---|---|
-| 1 SMS | 160 characters | 70 characters |
-| 2 SMS (the default) | 306 characters | 134 characters |
-| 3 SMS | 459 characters | 201 characters |
-| 4 SMS | 612 characters | 268 characters |
-| 5 SMS | 765 characters | 335 characters |
+| Longest message | Latin letters |
+|---|---|
+| 1 SMS | 160 characters |
+| 2 SMS (the default) | 306 characters |
+| 3 SMS | 459 characters |
+| 4 SMS | 612 characters |
+| 5 SMS | 765 characters |
 
-One Russian letter in an English text makes the whole text count as Russian.
-Pushraker cuts a text that is longer, and ends it with "...".
+Fewer characters fit in a text with letters of another alphabet. Pushraker cuts
+a text that is longer, and ends it with "...".
 
 **If the provider requires more fields:** enter them in **Extra fields**, as
 `name=value`, with a semicolon between them. For example,
 `type=text; test=false` adds two fields. They are saved with the settings, and
 a backup includes them.
+
+<a id="sms-certificate"></a>
+**If the provider's certificate isn't accepted:** a certificate is a file that
+proves that a server is the one it says it is. Pushraker checks it before it
+sends your API key. When the provider's certificate has expired, sending fails,
+and **Send Test** says so. Only the provider can renew it. To send anyway until
+then, tick **Don't check the server's certificate** under **API address**, then
+press **Save & Apply**. The connection is still encrypted, but somebody on the
+network in between could pretend to be the provider, read your API key and send
+messages at your expense. Untick the box once the certificate is renewed.
 
 **To see how much is left in your account:** some providers have a web address
 for this. Enter it in **Balance address** and press **Check balance**.

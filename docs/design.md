@@ -189,8 +189,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Destination types, in every list** (decided 25 Dec): the popular
   ones first (Discord, Email, Home Assistant, ntfy, Telegram; Webhook is
   under More, 26 Dec), then the rest, each alphabetical. A type's limit
-  ("Text only: Bark can't be sent a picture from a printer.") is in red
-  directly under the Type drop-down. Rocket.Chat, Mattermost and
+  ("Text only: Bark can't be sent a picture from a printer.") is directly
+  under the Type drop-down, in grey, not red (31 Dec). Rocket.Chat, Mattermost and
   Pushbullet aren't offered (decided 25 Dec), and there is no "Other" for
   any address of Apprise's (it was in 0.5.0b3 only; decided 29 Dec): a
   service somebody asks for gets a type of its own.
@@ -464,7 +464,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Turning off a security check counts as destructive** (decided 29 Dec):
   email's **Don't check the server's certificate** asks with that modal as
   soon as it is ticked ("Don't Check (3)", green **Keep Checking**), not at
-  Save & Apply. Unticking it asks nothing.
+  Save & Apply. Unticking it asks nothing. An SMS destination's is the same.
 - Exception: **Replace macros** is a plain dialog, green Replace macros,
   grey Keep, no countdown.
 - **Destructive changes that wait for Save & Apply are confirmed there,

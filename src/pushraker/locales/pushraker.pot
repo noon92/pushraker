@@ -21156,9 +21156,9 @@ msgctxt "srv.svc.sms.parts.tip"
 msgid "Your SMS provider charges for each SMS. Longer texts are cut. Fewer characters fit in Arabic, Russian and other non-Latin alphabets."
 msgstr ""
 
-#. A destination's tab, SMS: an entry of the Longest message drop-down. {count}: how many SMSs. {chars}: how many Latin characters fit. {few}: how many characters of another alphabet, such as Russian.
+#. A destination's tab, SMS: an entry of the Longest message drop-down. {count}: how many SMSs. {chars}: how many Latin characters fit.
 msgctxt "dest.svc.sms.parts"
-msgid "{count} SMS ({chars} Latin characters, {few} others)"
+msgid "{count} SMS ({chars} Latin characters)"
 msgstr ""
 
 #. A destination's tab, SMS: label of a box.
@@ -21179,6 +21179,16 @@ msgstr ""
 #. A destination's tab, SMS: the ? beside a box.
 msgctxt "srv.svc.sms.balance.tip"
 msgid "The address your SMS provider gives for checking how much is left in your account. Not every provider has one."
+msgstr ""
+
+#. The ? of an SMS destination's "Don't check the server's certificate" (dest.email.any).
+msgctxt "dest.svc.sms.any.tip"
+msgid "For an SMS provider whose certificate has expired."
+msgstr ""
+
+#. The text of the window that asks, once an SMS destination's "Don't check the server's certificate" (dest.email.any) is ticked.
+msgctxt "dest.svc.sms.any.text"
+msgid "For security, Pushraker checks that the server really is your SMS provider's before it sends your API key. Without this check, somebody on the network in between could read the key and send messages at your expense. Enable this only until your provider has renewed its certificate; leaving it on can severely compromise security."
 msgstr ""
 
 #. A destination's tab, SMS: button beside the Balance address.

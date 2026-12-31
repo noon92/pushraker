@@ -202,7 +202,8 @@ GOOD = {
                 service_to_name="destinations",
                 service_text_name="message", service_format="json",
                 service_parts="2",
-                service_extra="", service_balance="")}
+                service_extra="", service_balance="",
+                service_check_certificate="")}
 # (MQTT has a file of its own: tests/test_mqtt.py)
 HTTP = tuple(t for t in services.TYPES if t != "mqtt")
 ENV = st.Env()
@@ -666,6 +667,35 @@ def t_sms():
           said.startswith("200 left: 17") and KEYS["sms"] not in said
           and [g["method"] for g in GOT] == ["POST", "GET"]
           and "a=1" in said, (said, GOT))
+
+    for typed, off in (("", False), ("true", False), ("false", True),
+                       ("no", True)):
+        d = dest("sms", service_check_certificate=typed)
+        kept = st.validate({}, dict(st.defaults(), destinations=[d]), None)[
+            "destinations"][0]["service_check_certificate"]
+        check(f"the certificate, {typed or 'nothing'} in the file: "
+              + ("not checked" if off else "checked"),
+              ("verify=no" in made(d)) == off
+              and kept == ("false" if off else ""), (made(d), kept))
+    check("no other service can have it off", "verify=" not in made(
+        dest("bark", service_check_certificate="false")))
+    was, asked = servicesend.web.request, []
+
+    def ask(*a, **kw):
+        asked.append(kw.get("verify", True))
+        return was(*a, **dict(kw, verify=True))
+    servicesend.web.request = ask
+    try:
+        for no in ("false", ""):
+            go("sms", service_check_certificate=no)
+            servicesend.sms_balance(dest(
+                "sms", service_balance=BASE + "/balance",
+                service_check_certificate=no))
+        go("bark")
+    finally:
+        servicesend.web.request = was
+    check("ticked: neither a message nor the balance checks it, and what is "
+          "sent next does", asked == [False] * 3 + [True] * 4, asked)
 
     def wrong(**more):
         d = dest("sms", **more)

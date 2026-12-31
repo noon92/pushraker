@@ -75,7 +75,8 @@ SMS_FORMATS = ("json", "form")
 SMS_PARTS = ("1", "2", "3", "4", "5")
 SMS_PARTS_DEFAULT = "2"
 SMS_FIELDS = tuple(f for f, _ in SMS_NAMES) + (
-    "service_format", "service_parts", "service_extra", "service_balance")
+    "service_format", "service_parts", "service_extra", "service_balance",
+    "service_check_certificate")
 RX_SMS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 
 RX_SECRET = {
@@ -269,6 +270,12 @@ def sms_missing(s: Dict[str, Any]) -> List[str]:
         f != "service_sender_name" or s["service_user"])]
 
 
+def unchecked(s: Dict[str, Any]) -> bool:
+    """An SMS provider with "Don't check the server's certificate" ticked."""
+    return str(s.get("service_check_certificate")).strip().lower() in (
+        "false", "no", "off", "0")
+
+
 def row_url(s: Dict[str, Any], priority: str,
             items: Sequence[Tuple[str, str, str]]) -> str:
     """The address for one notification (settings.row_url)."""
@@ -281,6 +288,8 @@ def row_url(s: Dict[str, Any], priority: str,
         q["names"] = json.dumps(dict(
             {of: s[f] for f, of in SMS_NAMES}, format=s["service_format"],
             parts=s["service_parts"], extra=s["service_extra"]))
+        if unchecked(s):
+            q["verify"] = "no"
     url = f"{SCHEMA}://{urlparse(at).netloc}/{t}?" + "&".join(
         f"{k}={quote(str(v), safe='')}" for k, v in q.items() if v)
     return with_buttons(url, items)
@@ -535,6 +544,7 @@ def _sms_problems(v: Dict[str, Any]) -> List[Tuple[str, str]]:
         v["service_format"] = SMS_FORMATS[0]
     if v["service_parts"] not in SMS_PARTS:
         v["service_parts"] = SMS_PARTS_DEFAULT
+    v["service_check_certificate"] = "false" if unchecked(v) else ""
     return out
 
 

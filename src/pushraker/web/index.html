@@ -1669,6 +1669,7 @@
             <div class="nt-field">
                 <label for="nt-sv-server"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
                 <input class="nt-input" id="nt-sv-server" autocomplete="off" spellcheck="false">
+                <label class="nt-chk" id="nt-sv-any-wrap" style="margin-top:8px;display:none;gap:6px;align-items:center"><input type="checkbox" id="nt-sv-any"> [[t:dest.email.any]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.svc.sms.any.tip]]" data-guide="sms-certificate" aria-label="[[t:gen.js1.about]]">?</button></label>
             </div>
             <div class="nt-field">
                 <label for="nt-sv-format"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
@@ -7536,7 +7537,7 @@ window.Restore = {
     // Where each guide section lives (the docs are several pages); any
     // other name is a section of guide.md. A new one goes here too: every
     // address and its heading are checked by tests/test_doc_links.py
-    const GUIDE_AT = { 'own-mail-server': 'destinations.md#own-mail-server', 'preview-conditions': 'templates.md#set-preview-conditions',
+    const GUIDE_AT = { 'own-mail-server': 'destinations.md#own-mail-server', 'sms-certificate': 'destinations.md#sms-certificate', 'preview-conditions': 'templates.md#set-preview-conditions',
         editor: 'templates.md#the-editor', 'writing-one': 'templates.md#writing-one',
         images: 'templates.md#image', 'adding-support': 'adding-support.md',
         'custom-notifications': 'custom-notifications.md',
@@ -8452,7 +8453,7 @@ window.Restore = {
         renderTopicWarning();
         el('nt-ntfy').style.display = provider === 'ntfy' ? '' : 'none';
         // A limit stays on the page; the rest is in the ? by Type
-        el('nt-provider-hint').innerHTML = provider === 'gotify' ? '<div class="nt-public">' + TH('dest.js2.gotify.limit') + '</div>' : '';
+        el('nt-provider-hint').innerHTML = provider === 'gotify' ? TH('dest.js2.gotify.limit') : '';
         el('nt-pushover').style.display = provider === 'pushover' ? '' : 'none';
         el('nt-gotify').style.display = provider === 'gotify' ? '' : 'none';
         el('nt-gt-token').placeholder = savedSecret('gotify') ? T('dest.js2.saved.gotify') : '';
@@ -8474,12 +8475,18 @@ window.Restore = {
     // boxes, their names and tips), and the box of each setting
     const svcOf = t => ((state && state.meta && state.meta.services) || {})[t] || {};
     const SVC_BOX = { service_server: 'nt-sv-server', service_user: 'nt-sv-user', secret: 'nt-sv-secret', service_mention: 'nt-sv-mention', service_format: 'nt-sv-format', service_parts: 'nt-sv-parts', service_sender_name: 'nt-sv-sender-name', service_key_name: 'nt-sv-key-name', service_to_name: 'nt-sv-to-name', service_text_name: 'nt-sv-text-name', service_extra: 'nt-sv-extra', service_balance: 'nt-sv-balance' };
-    // One SMS holds 160 Latin characters or 70 others; each of several, 153 or 67
-    el('nt-sv-parts').innerHTML = [1, 2, 3, 4, 5].map(n => `<option value="${n}">${esc(T('dest.svc.sms.parts', { count: n, chars: n === 1 ? 160 : 153 * n, few: n === 1 ? 70 : 67 * n }))}</option>`).join('');
+    // One SMS holds 160 Latin characters; each of several, 153
+    el('nt-sv-parts').innerHTML = [1, 2, 3, 4, 5].map(n => `<option value="${n}">${esc(T('dest.svc.sms.parts', { count: n, chars: n === 1 ? 160 : 153 * n }))}</option>`).join('');
+    // SMS: Don't check the server's certificate, only where there is one
+    // (with an http address it stays as it was, unseen)
+    function updateSvcAny() {
+        const d = curDest();
+        el('nt-sv-any-wrap').style.display = d && d.type === 'sms' && !/^http:/i.test(el('nt-sv-server').value.trim()) ? 'flex' : 'none';
+    }
     function updateService(type) {
         const svc = svcOf(type);
         el('nt-svc').style.display = svc.fields ? '' : 'none';
-        if (svc.warning) el('nt-provider-hint').innerHTML = '<div class="nt-public">' + esc(svc.warning) + '</div>';
+        if (svc.warning) el('nt-provider-hint').textContent = svc.warning;
         Object.keys(SVC_BOX).forEach(key => {
             const f = (svc.fields || []).find(x => x.key === key), input = el(SVC_BOX[key]), box = input.closest('.nt-field');
             box.hidden = !f;
@@ -8491,6 +8498,7 @@ window.Restore = {
             info.dataset.guide = type;
             input.placeholder = key === 'secret' && savedSecret(type) ? T('dest.svc.saved') : f.example;
         });
+        updateSvcAny();
         // A user name with a password (MQTT): the two on a line of their own
         el('nt-sv-user').closest('.nt-field').classList.toggle('nt-first', !el('nt-sv-secret').closest('.nt-field').hidden);
     }
@@ -8762,7 +8770,7 @@ window.Restore = {
         });
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
-        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention', 'service_format', 'service_parts', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name', 'service_extra', 'service_balance'];
+        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention', 'service_format', 'service_parts', 'service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name', 'service_extra', 'service_balance', 'service_check_certificate'];
     const SMS_KEYS = ['service_sender_name', 'service_key_name', 'service_to_name', 'service_text_name', 'service_extra', 'service_balance'];
     const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_check_certificate', 'email_username', 'email_from', 'email_to'];
     // What Save & Apply sends for one: its kind's settings, a token only
@@ -8815,6 +8823,7 @@ window.Restore = {
         el('nt-sv-mention').value = d.service_mention || '';
         el('nt-sv-format').value = d.service_format || 'json';
         el('nt-sv-parts').value = d.service_parts || '2';
+        el('nt-sv-any').checked = d.service_check_certificate === 'false';
         el('nt-sv-balance-said').textContent = '';
         SMS_KEYS.forEach(key => { el(SVC_BOX[key]).value = d[key] || ''; });
         Object.values(SECRET_BOX).concat('nt-sv-secret').forEach(id => { el(id).value = ''; });
@@ -8909,7 +8918,8 @@ window.Restore = {
                 service_server: d.type === 'sms' ? v('nt-sv-server') : v('nt-sv-server').replace(/\/+$/, ''), service_user: v('nt-sv-user'),
                 service_mention: v('nt-sv-mention').replace(/^@/, ''),
                 service_format: d.type === 'sms' ? el('nt-sv-format').value : d.service_format || '',
-                service_parts: d.type === 'sms' ? el('nt-sv-parts').value : d.service_parts || ''
+                service_parts: d.type === 'sms' ? el('nt-sv-parts').value : d.service_parts || '',
+                service_check_certificate: d.type === 'sms' && el('nt-sv-any').checked ? 'false' : ''
             });
             SMS_KEYS.forEach(key => { d[key] = v(SVC_BOX[key]); });
         } else if (k === 'email') {
@@ -9826,15 +9836,16 @@ window.Restore = {
         renderDestNav();
         el('nt-email-preset').onchange = applyPreset;
         el('nt-email-security').addEventListener('change', updateEmail);
-        el('nt-email-any').addEventListener('change', async () => {
-            const box = el('nt-email-any');
+        [['nt-email-any', T('dest.email.any.text')], ['nt-sv-any', T('dest.svc.sms.any.text')]].forEach(([id, text]) => el(id).addEventListener('change', async () => {
+            const box = el(id);
             if (!box.checked) return;
             // (ticked once it is confirmed)
             box.checked = false;
-            if (!await confirmDanger(T('dest.email.any.title'), T('dest.email.any.text'), T('dest.email.any.yes'), null, false, null, { keep: T('dest.email.any.keep') })) return;
+            if (!await confirmDanger(T('dest.email.any.title'), text, T('dest.email.any.yes'), null, false, null, { keep: T('dest.email.any.keep') })) return;
             box.checked = true;
             markDirty();
-        });
+        }));
+        el('nt-sv-server').addEventListener('input', updateSvcAny);
         el('nt-email-username').onchange = () => {
             const u = el('nt-email-username').value.trim();
             if (!el('nt-email-from').value.trim() && el('nt-email-preset').value === 'gmail' && u.includes('@')) {

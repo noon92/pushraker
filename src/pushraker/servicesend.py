@@ -564,6 +564,7 @@ def sms_balance(d: Dict[str, Any]) -> str:
                 format=d["service_format"], extra=d["service_extra"])
     headers, data = _sms_login(name, d["secret"])
     at = d["service_balance"]
+    _unchecked.tls = {"verify": False} if services.unchecked(d) else {}
     try:
         r = None if headers else _call("POST", at, headers,
                                        harmless=True, **_sms_body(name, data))
@@ -573,6 +574,8 @@ def sms_balance(d: Dict[str, Any]) -> str:
                 for k, v in data.items()})
     except Fail as e:
         return str(e.code) if e.code else i18n.t(CAUSES[e.cause])
+    finally:
+        _unchecked.tls = {}
     return f"{r.status_code} {_tidy(_sms_said(r, d['secret']))}".strip()
 
 
