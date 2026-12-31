@@ -8707,6 +8707,11 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
         if not had:
             # (what was found; one of this printer's own stays its own)
             d[field] = v[field]
+            # ...kept as this printer's own: the destination is shared, and
+            # the next printer's save doesn't have it
+            if v[field]:
+                s["dest_channels"] = dict(s.get("dest_channels") or {},
+                                          **{d["id"]: v[field]})
         if line:
             lines.append(line)
     return lines

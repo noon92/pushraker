@@ -4254,6 +4254,10 @@ class PushNotifications:
                     continue
                 for k in ("lookup_failed", "telegram_chat", "discord_user"):
                     d[k] = f.get(k) or ""
+                mine = (s.get("dest_channels") or {}).get(d["id"])
+                if mine and not (now.get("dest_channels") or {}).get(d["id"]):
+                    now["dest_channels"] = dict(
+                        now.get("dest_channels") or {}, **{d["id"]: mine})
                 changed = True
             if not changed:
                 return
@@ -4903,7 +4907,16 @@ class PushNotifications:
             notes += await self.eventloop.run_in_thread(
                 cfgmod.dest_lookups, s)
             looked = {d["id"]: d for d in s.get("destinations") or []}
+            theirs = dict(s.get("dest_channels") or {})
             s = self._checked(data, then)
+            for d in s.get("destinations") or []:
+                if d["type"] in cfgmod.LOOKED_UP and theirs.get(d["id"]) \
+                        and not (s.get("dest_channels") or {}).get(d["id"]) \
+                        and asked.get(d["id"]) == json.dumps(
+                            d, sort_keys=True, default=str):
+                    s["dest_channels"] = dict(
+                        s.get("dest_channels") or {},
+                        **{d["id"]: theirs[d["id"]]})
             s["destinations"] = [
                 looked[d["id"]] if asked.get(d["id"]) == json.dumps(
                     d, sort_keys=True, default=str) else d

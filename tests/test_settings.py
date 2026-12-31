@@ -3325,6 +3325,35 @@ def run_read_error_tests():
               len(store.load()["destinations"]) == 2 and not store.changed())
 
 
+def run_shared_lookup_tests():
+    print("Two printers, one bot: the chat found for one of them stays")
+    find = st.telegram_find_chat
+    st.telegram_find_chat = lambda v: "" if v["telegram_chat"] else (
+        v.update(telegram_chat="42") or "Telegram chat found")
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            shared = st.DestinationStore(d)
+            bot = dict(st.new_destination("telegram", "tg", "Bot"),
+                       secret="123456:" + "a" * 35, secret_for="telegram")
+            shared.save([bot])
+            stores = [st.Store(os.path.join(d, n), os.path.join(d, n), n,
+                               shared=shared) for n in ("One", "Two")]
+            for store in stores:
+                s = dict(st.defaults(store.name), enabled=True,
+                         destinations=[dict(bot)], dest_channels={
+                             "tg": "" if store.name == "One" else "77"})
+                said = st.dest_lookups(s)
+                store.save(s)
+                check(f"{store.name}: looked up only where it is empty",
+                      bool(said) == (store.name == "One"), said)
+            got = [st.view(s, s["destinations"][0])["telegram_chat"]
+                   for s in (store.load() for store in stores)]
+            check("each has its own after both were saved",
+                  got == ["42", "77"], got)
+    finally:
+        st.telegram_find_chat = find
+
+
 def run_shared_disk_full_tests():
     print("The shared destinations' files: both written, or neither")
     with tempfile.TemporaryDirectory() as d:
@@ -4349,6 +4378,7 @@ if __name__ == "__main__":
     run_available_later_tests()
     run_damaged_secrets_tests()
     run_read_error_tests()
+    run_shared_lookup_tests()
     run_shared_disk_full_tests()
     run_comment_tests()
     run_kept_destination_tests()
