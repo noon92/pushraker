@@ -558,8 +558,9 @@
     .nt-sub input.nt-input.nt-deg { width: 40px; font-size: 12px; padding: 2px 3px; display: inline-block; }
     .nt-pm { margin-inline-end: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
     @media (max-width: 420px) {     /* the three on one line */
-        .nt-pm { margin-inline-end: 3px; gap: 2px; }
-        .nt-sub .nt-pm input.nt-input.nt-deg { width: 32px; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+        .nt-sub:has(> .nt-pm) { padding-inline-end: 0; }
+        .nt-pm { margin-inline-end: 2px; gap: 2px; }
+        .nt-sub .nt-pm input.nt-input.nt-deg { width: 38px; text-align: center; appearance: textfield; -moz-appearance: textfield; }
         .nt-pm input::-webkit-outer-spin-button, .nt-pm input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     }
     .nt-sub input.nt-input.nt-upd { width: 110px; font-size: 12px; padding: 2px 4px; display: inline-block; }
