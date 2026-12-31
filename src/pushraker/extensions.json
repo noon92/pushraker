@@ -370,7 +370,7 @@
    "connector": "moonraker",
    "description": "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery.",
    "files": {
-    "__init__.py": "9b2d3dc8dc595ec08535c62db1e4662ee058ef6abc0cfc2aeb2710b3d6365930",
+    "__init__.py": "3b61c88409753e4448bcf1ece92ba05b55169ebfd4e93032274c019ae82df814",
     "harness.json": "6113bf7be63f4d26492096b3ed8c3559d93d53c34f857b9d5fb186d79483c052",
     "locales/tlh.po": "1af8fce8b25a198b3d7d55ae5d2e67e45228ae623b0c0ac440b4729589d4e22a"
    },
@@ -388,7 +388,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 56429,
+   "size": 56418,
    "standalone_requires": [
     {
      "import": "aiortc",
