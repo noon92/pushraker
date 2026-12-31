@@ -1154,6 +1154,9 @@
     .bu-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
     .bu-name { border: 1px solid #5a5a5a; border-radius: 6px; background: #1b1b1b; padding: 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; height: 36px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; }
     .bu-box { display: flex; align-items: center; height: 36px; box-sizing: border-box; background: var(--item); border: 1px solid #555; border-radius: 6px; overflow: hidden; min-width: 0; }
+    /* beside "Don't check the server's certificate", while it is ticked */
+    .nt-any-warn { display: none; color: var(--error); font-weight: 700; }
+    input:checked ~ .nt-any-warn { display: inline; }
     #nt-email-any.nt-live-bad { outline: 2px solid var(--error); outline-offset: 1px; }
     .bu-box:has(input.nt-live-bad) { outline: 2px solid var(--error); }
     .bu-box input.nt-live-bad { outline: none; }
@@ -1671,7 +1674,7 @@
             <div class="nt-field">
                 <label for="nt-sv-server"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
                 <input class="nt-input" id="nt-sv-server" autocomplete="off" spellcheck="false">
-                <label class="nt-chk" id="nt-sv-any-wrap" style="margin-top:8px;display:none;gap:6px;align-items:center"><input type="checkbox" id="nt-sv-any"> [[t:dest.email.any]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.svc.sms.any.tip]]" data-guide="sms-certificate" aria-label="[[t:gen.js1.about]]">?</button></label>
+                <label class="nt-chk" id="nt-sv-any-wrap" style="margin-top:8px;display:none;gap:6px;flex-wrap:wrap;align-items:center"><input type="checkbox" id="nt-sv-any"> [[t:dest.email.any]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.svc.sms.any.tip]]" data-guide="sms-certificate" aria-label="[[t:gen.js1.about]]">?</button> <strong class="nt-any-warn">[[t:dest.email.any.warn]]</strong></label>
             </div>
             <div class="nt-field">
                 <label for="nt-sv-format"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
@@ -1805,7 +1808,7 @@
                     <option value="ssl">[[t:dest.email.ssl]]</option>
                     <option value="none">[[t:dest.email.none]]</option>
                 </select>
-                <label class="nt-chk" id="nt-email-any-wrap" style="margin-top:8px;display:none;gap:6px;align-items:center"><input type="checkbox" id="nt-email-any"> [[t:dest.email.any]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.email.any.tip]]" data-guide="own-mail-server" aria-label="[[t:gen.js1.about]]">?</button></label>
+                <label class="nt-chk" id="nt-email-any-wrap" style="margin-top:8px;display:none;gap:6px;flex-wrap:wrap;align-items:center"><input type="checkbox" id="nt-email-any"> [[t:dest.email.any]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.email.any.tip]]" data-guide="own-mail-server" aria-label="[[t:gen.js1.about]]">?</button> <strong class="nt-any-warn">[[t:dest.email.any.warn]]</strong></label>
             </div>
             <div class="nt-field">
                 <label for="nt-email-username">[[t:dest.email.username]]</label>

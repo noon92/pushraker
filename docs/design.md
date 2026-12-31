@@ -480,6 +480,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   email's **Don't check the server's certificate** asks with that modal as
   soon as it is ticked ("Don't Check (3)", green **Keep Checking**), not at
   Save & Apply. Unticking it asks nothing. An SMS destination's is the same.
+  While it is ticked, "⚠️ Warning: may compromise security" stands beside it
+  in bold red (31 Dec).
 - Exception: **Replace macros** is a plain dialog, green Replace macros,
   grey Keep, no countdown.
 - **Destructive changes that wait for Save & Apply are confirmed there,

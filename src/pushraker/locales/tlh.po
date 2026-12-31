@@ -3658,6 +3658,13 @@ msgctxt "dest.email.any.tip"
 msgid "For self-hosted mail servers with a self-made certificate."
 msgstr "jabbI'ID janmeyvaD, nIteb chaw' chenmoHbogh."
 
+#. In bold red beside "Don't check the server's certificate" (dest.email.any), as long as it is ticked. Short.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.any.warn"
+msgid "⚠️ Warning: may compromise security"
+msgstr "⚠️ yIqIm: QanHa'choHlaH"
+
 #. The title of the window that asks, once "Don't check the server's certificate" (dest.email.any) is ticked.
 # Machine translated.
 #, fuzzy

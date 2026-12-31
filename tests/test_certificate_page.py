@@ -40,6 +40,15 @@ ASKS = """() => { const n = i => document.getElementById(i);
             return r.left >= 0 && r.right <= innerWidth && r.top >= 0
                 && r.bottom <= innerHeight; }),
         wide: document.documentElement.scrollWidth - innerWidth}; }"""
+# (the warning beside a box: shown, bold, red, on the screen, on the box's line
+# or below it)
+WARNS = """id => { const w = document.querySelector(id + ' ~ .nt-any-warn'),
+    r = w.getBoundingClientRect(), c = getComputedStyle(w), t = document
+        .createElement('i'); t.style.color = 'var(--error)';
+    w.appendChild(t); const red = getComputedStyle(t).color; t.remove();
+    return r.width > 0 && w.textContent === '\u26a0\ufe0f Warning: may '
+        + 'compromise security' && +c.fontWeight >= 700 && c.color === red
+        && r.left >= 0 && r.right <= innerWidth; }"""
 TEXT = ("For security, Pushraker checks that your mail server really is the "
         "one it says it is. A self-hosted mail server often uses a self-made "
         "certificate, which cannot be verified. Enable this only for "
@@ -109,6 +118,8 @@ def test_box(url, p, width, height):
         pg.click("#pr-danger-yes")
         settle(pg, 200)
         check("Don't Check: ticked", pg.is_checked(BOX))
+        check("...with the red warning beside it", pg.evaluate(WARNS, BOX))
+        shot(pg, f"certificate-ticked-{width}")
         pg.select_option("#nt-email-security", "none")
         pg.select_option("#nt-email-security", "starttls")
         check("no encryption for a moment: still ticked", pg.is_visible(BOX)
@@ -124,6 +135,7 @@ def test_box(url, p, width, height):
               and not pg.is_visible("#pr-unsaved"))
         pg.click(BOX)
         settle(pg, 200)
+        check("unticked: no warning", not pg.evaluate(WARNS, BOX))
         check("unticked: nothing asked", not pg.is_checked(BOX)
               and not pg.evaluate(ASKS)["open"])
         Q.save(pg)
@@ -306,6 +318,8 @@ def test_sms(url, p, width, height):
         pg.click("#pr-danger-yes")
         settle(pg, 200)
         check("Don't Check: ticked", pg.is_checked(box))
+        check("...with the red warning beside it", pg.evaluate(WARNS, box))
+        shot(pg, f"sms-certificate-ticked-{width}")
         Q.save(pg)
         check("...and saved", pg.evaluate(SMS_STORED) == ["false"],
               pg.evaluate(SMS_STORED))
@@ -317,6 +331,7 @@ def test_sms(url, p, width, height):
               and not pg.is_visible("#pr-unsaved"))
         pg.click(box)
         settle(pg, 200)
+        check("unticked: no warning", not pg.evaluate(WARNS, box))
         check("unticked: nothing asked", not pg.is_checked(box)
               and not pg.evaluate(ASKS)["open"])
         Q.save(pg)
