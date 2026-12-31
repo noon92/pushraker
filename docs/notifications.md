@@ -182,7 +182,9 @@ number of days in front, for example "~+1d 02:45".
   Progress is sent for every print.
 - Pushraker compares the number of minutes with the print time that the
   slicer wrote in the file. If the file has none, Pushraker uses its own
-  estimate.
+  estimate. A print that runs longer than estimated also gets Progress
+  once it has printed for longer than that number of minutes. When the
+  length of a print can't be estimated, Progress is sent.
 
 ### Status report
 

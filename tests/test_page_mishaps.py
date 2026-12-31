@@ -143,6 +143,14 @@ def test_progress_over(b, url, errors):
     pg.fill("#nt-progress-over", "0")
     text = save(pg)
     check("0 is kept", pg.evaluate(CONFIG, "")["progress_over"] == 0, text)
+    for width in (360, 375):
+        pg.set_viewport_size({"width": width, "height": 700})
+        settle(pg, 400)
+        got = pg.evaluate("""() => [25, 50, 75].map(m => Math.round(
+            document.getElementById('nt-pv-' + m)
+            .getBoundingClientRect().top))""")
+        check(f"{width} wide: the three percentages on one line",
+              len(set(got)) == 1, got)
     pg.close()
 
 

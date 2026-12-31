@@ -535,15 +535,18 @@ async def test_prints_over():
     """Progress: Prints over ... minutes."""
     print("Progress only for prints over so many minutes")
 
-    async def sent(over, estimate, *marks, change=None):
+    async def sent(over, estimate, *marks, change=None, method="file",
+                   whole=True):
         """The titles sent. marks: percent, seconds printed. change: the
         setting's new value after the first mark."""
         server, c, log = mk(GAP_ROWS)
         c.progress_over = float(over)
         c._estimated_time = lambda f: float(estimate)
-        c._time_method = lambda: "file"
+        c._time_method = lambda: method
         await tp.start_job(server)
         await parts.pause(.2)
+        # (the job's start looks the printer up anew)
+        c.printer.print_time_known = lambda status: whole
         log.clear()
         for i, (pct, pd) in enumerate(marks):
             await at(c, pct, pct, pd)
@@ -565,6 +568,12 @@ async def test_prints_over():
              (30, 0, (30, 900)), 1)):
         got = await sent(*args)
         check(name, len(got) == n, got)
+    got = await sent(30, 0, (30, 300), method="slicer")
+    check("no estimate, and a time left that needs one: by the file, none",
+          not got, got)
+    got = await sent(30, 0, (30, 300), whole=False)
+    check("joined part-way, no estimate: not known, so sent", len(got) == 1,
+          got)
     got = await sent(30, 1200, (30, 400), (60, 800), change=0)
     check("changed to 0 during a short print: the marks still to come only",
           len(got) == 1 and "50%" in got[0], got)

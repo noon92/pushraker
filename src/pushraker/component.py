@@ -3131,7 +3131,8 @@ class PushNotifications:
         # Status report: every this many minutes of print time
         self.report_interval: float = num("report_interval", 30., 1., 720.)
         # Progress: only for prints longer than this many minutes (0: for
-        # every print; settings.py always says it, with its own default)
+        # every print. settings.py always says it, with its own default;
+        # notifications written in moonraker.conf itself don't have it)
         self.progress_over: float = num("progress_over", 0., 0.,
                                         cfgmod.PROGRESS_OVER_MAX)
         self.web_ui_url: str = get("web_ui_url", "")
@@ -19661,7 +19662,12 @@ class PushNotifications:
             return False
         total = self._estimated_time(filename)
         if total <= 0.:
+            if not self.printer.print_time_known(self._status):
+                return False            # (joined part-way: pd isn't all)
             left = self._left_seconds(self._time_method())
+            if left is None:
+                # (the U1's own way and the slicer's need the estimate)
+                left = self._left_seconds("file")
             if left is None:
                 return False
             total = pd + max(0., left)

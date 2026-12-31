@@ -9,6 +9,9 @@ in Do not disturb, which keeps the printer's light off when Pushraker takes
 pictures. A mail server of your own can be used with a certificate you made
 yourself.
 
+**Progress** is now sent only for prints over 30 minutes. You can change the
+number of minutes. With 0, it is sent for every print.
+
 Pushraker uses less of the printer's memory. A service that answers slowly
 no longer gets the same notification several times, and a flood of
 notifications or incoming webhooks can't fill the memory.
