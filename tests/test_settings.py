@@ -1640,6 +1640,19 @@ def run_progress_values_tests():
         except st.ConfigError:
             ok = True
         check(f"...{bad!r} refused", ok)
+    check("Prints over: 30 minutes by default, for the component too",
+          st.validate({}, fresh())["progress_over"] == 30)
+    for good in (0, "45", 9999):
+        check(f"...{good!r} kept", st.validate(
+            {"progress_over": good}, fresh())["progress_over"] == int(good))
+    for bad in ("", "a", -1, 10000, None):
+        try:
+            st.validate({"progress_over": bad}, fresh())
+            field = ""
+        except st.ConfigError as e:
+            field = e.field
+        check(f"...{bad!r} refused, at its field", field == "progress_over",
+              field)
     check("...old settings: 25, 50, 75", st.progress_values(fresh())
           == {25: 25, 50: 50, 75: 75})
 
@@ -2683,7 +2696,7 @@ def everything_set():
         "external_gcode": False, "history_enabled": False,
         "picture_light": True, "picture_turn": "no", "macros_update": False,
         "progress_marks": "25,75", "progress_values": "26,51,76",
-        "progress_update": True,
+        "progress_update": True, "progress_over": 12,
         "time_left": "slicer_first_layer", "mainsail_link": "shown",
         "driver_temp": 99, "bed_cool_temp": 33, "reconnect_minutes": 7,
         "maintenance_repeat_days": 3, "maintenance_repeat_times": 4,

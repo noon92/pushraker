@@ -193,6 +193,7 @@ name: U1
 # complete_objects: each
 # progress_marks: 25,50,75     # the Progress row's ticked marks (its three slots, named 25, 50, 75)
 # progress_values: 25,50,75    # each slot's percentage, 1 to 99
+# progress_over: 30            # Progress only for prints longer than this many minutes, 0 to 9999; 0: for every print
 # time_left:                   # time-left method; empty for the printer's default
 # console: all                 # Klipper console lines about sends: all | failures | none
 # mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden

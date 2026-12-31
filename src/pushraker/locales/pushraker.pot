@@ -697,6 +697,16 @@ msgctxt "stock.js1.progress.percent"
 msgid "Percent"
 msgstr ""
 
+#. Stock notifications, Progress: which prints it is sent for, before the percentages. {minutes}: a box with a number.
+msgctxt "stock.js1.progress.over"
+msgid "Prints over {minutes} minutes"
+msgstr ""
+
+#. Stock notifications, Progress: the ? beside "Prints over … minutes".
+msgctxt "stock.js1.progress.over_tip"
+msgid "Progress is sent only for prints that take longer than this. With 0, it is sent for every print."
+msgstr ""
+
 #. Stock notifications, Progress: a checkbox: on Discord and Telegram, one message for the whole print whose text and picture change, in place of a new one at each percentage.
 msgctxt "stock.js1.progress.update"
 msgid "One message that updates itself (Discord, Telegram)"
@@ -13337,6 +13347,11 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages): the notification "Progress".
 msgctxt "srv.set.progress_values"
 msgid "Progress: three percentages, 1 to 99"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): the notification "Progress".
+msgctxt "srv.set.progress_over"
+msgid "Progress: prints over 0 to 9999 minutes"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.

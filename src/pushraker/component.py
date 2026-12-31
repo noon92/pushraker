@@ -3130,6 +3130,10 @@ class PushNotifications:
                                             1, 10))
         # Status report: every this many minutes of print time
         self.report_interval: float = num("report_interval", 30., 1., 720.)
+        # Progress: only for prints longer than this many minutes (0: for
+        # every print; settings.py always says it, with its own default)
+        self.progress_over: float = num("progress_over", 0., 0.,
+                                        cfgmod.PROGRESS_OVER_MAX)
         self.web_ui_url: str = get("web_ui_url", "")
         # The link's name: the printer's app ("Handy app"), or "" for "Web
         # UI" (said when it is sent: a text asked for here, as Moonraker
@@ -19628,6 +19632,11 @@ class PushNotifications:
             # Only report the highest one if several were crossed at once
             self._milestones_sent.update(crossed)
             top = max(vals[m] for m in crossed)
+            on = any(f"progress_{m}" in self.rows for m in crossed)
+            if on and self._short_print(filename):
+                self._skip("progress", f"at {pct:.0f}%: not a print over "
+                           f"{self.progress_over:.0f} minutes")
+                crossed = []
             for m in sorted(crossed, key=lambda x: vals[x], reverse=True):
                 if f"progress_{m}" in self.rows:
                     # (past a higher mark that is off: how far it is)
@@ -19639,6 +19648,24 @@ class PushNotifications:
                     break
         if "status_report" in self.rows:
             self._status_report(filename, pct)
+
+    def _short_print(self, filename: str) -> bool:
+        """Progress isn't for this print: it doesn't take more than
+        progress_over minutes. By the slicer's estimate, which is the same
+        at every mark; without one, by the print time so far and what is
+        left. One that has already printed for longer is over it, whatever
+        the estimate; one whose length isn't known counts as over it."""
+        over = self.progress_over * 60.
+        pd = float(self._status["print_stats"].get("print_duration") or 0.)
+        if not over or pd > over:
+            return False
+        total = self._estimated_time(filename)
+        if total <= 0.:
+            left = self._left_seconds(self._time_method())
+            if left is None:
+                return False
+            total = pd + max(0., left)
+        return total <= over
 
     def _status_report(self, filename: str, pct: float) -> None:
         """Every report_interval minutes of print time (print_duration,

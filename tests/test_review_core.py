@@ -531,6 +531,50 @@ async def test_mark_changed_mid_print():
           len(log) == 1 and "90" in log[0]["title"], titles(log))
 
 
+async def test_prints_over():
+    """Progress: Prints over ... minutes."""
+    print("Progress only for prints over so many minutes")
+
+    async def sent(over, estimate, *marks, change=None):
+        """The titles sent. marks: percent, seconds printed. change: the
+        setting's new value after the first mark."""
+        server, c, log = mk(GAP_ROWS)
+        c.progress_over = float(over)
+        c._estimated_time = lambda f: float(estimate)
+        c._time_method = lambda: "file"
+        await tp.start_job(server)
+        await parts.pause(.2)
+        log.clear()
+        for i, (pct, pd) in enumerate(marks):
+            await at(c, pct, pct, pd)
+            await parts.pause(.1)
+            if not i and change is not None:
+                c.progress_over = float(change)
+        return [t for t in titles(log) if "%" in t]
+    for name, args, n in (
+            ("20 minutes, over 30: none", (30, 1200, (30, 400), (60, 800)),
+             0),
+            ("exactly 30 minutes isn't over 30", (30, 1800, (30, 500)), 0),
+            ("31 minutes: sent", (30, 1860, (30, 500), (60, 900)), 2),
+            ("0: every print", (0, 60, (30, 20), (60, 40)), 2),
+            ("printed for longer than the slicer said: sent once it is over",
+             (30, 1200, (30, 900), (60, 1900)), 1),
+            ("no estimate in the file, short by what is left: none",
+             (30, 0, (30, 300)), 0),
+            ("no estimate, long by what is left: sent",
+             (30, 0, (30, 900)), 1)):
+        got = await sent(*args)
+        check(name, len(got) == n, got)
+    got = await sent(30, 1200, (30, 400), (60, 800), change=0)
+    check("changed to 0 during a short print: the marks still to come only",
+          len(got) == 1 and "50%" in got[0], got)
+    server, c, log = mk(GAP_ROWS)
+    c.progress_over = 30.
+    c._estimated_time = lambda f: 0.
+    c._left_seconds = lambda method: None
+    check("a length nobody knows: sent", not c._short_print("part.gcode"))
+
+
 async def test_status_rows_expire():
     print("Status report and Upcoming pause don't arrive minutes late")
     check("both expire", {"status_report", "upcoming_pause"}

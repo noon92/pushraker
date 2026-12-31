@@ -61,7 +61,7 @@ model that the slicer saves in the file).
 | ▶️ Print resumed (off) | When the print continues after a pause | Camera |
 | 🎬 First layer started (off) | When the first layer begins | Camera |
 | 🔍 Layer complete | When the 1st, 2nd or 3rd layer is complete | Camera |
-| ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 unless you change them) | Camera |
+| ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 unless you change them), for prints over 30 minutes | Camera |
 | ⏱️ Status report (off) | Every so many minutes of print time; you choose between 5 and 720 | Camera |
 | ✅ Print complete | When the print job finishes | Camera |
 | 🚫 Print cancelled | When somebody or a macro cancels the print job. A print job that ends because of an error is an **Error**, also on printers that then run their CANCEL_PRINT macro | Camera |
@@ -177,6 +177,12 @@ number of days in front, for example "~+1d 02:45".
 
 - You choose up to three percentages, and a notification is sent when the
   print reaches each of them.
+- **Prints over 30 minutes**: Progress is sent only for prints that take
+  longer than the number of minutes you set. The default is 30. With 0,
+  Progress is sent for every print.
+- Pushraker compares the number of minutes with the print time that the
+  slicer wrote in the file. If the file has none, Pushraker uses its own
+  estimate.
 
 ### Status report
 

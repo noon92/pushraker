@@ -125,6 +125,27 @@ def test_typed_stays(b, url, errors):
     pg.close()
 
 
+def test_progress_over(b, url, errors):
+    print("Progress: Prints over ... minutes")
+    pg = page(b, url, errors)
+    tab(pg, "stock")
+    got = pg.input_value("#nt-progress-over"), pg.evaluate("""() => {
+        const a = document.getElementById('nt-progress-over'),
+            b = document.getElementById('nt-pm-25');
+        return !!(a.compareDocumentPosition(b) & 4); }""")
+    check("30 by default, before the percentages", got == ("30", True), got)
+    pg.fill("#nt-progress-over", "")
+    pg.click("#pr-save")
+    settle(pg, 600)
+    check("empty: outlined, and not saved", "nt-live-bad" in (
+        pg.get_attribute("#nt-progress-over", "class")) and
+        pg.evaluate(CONFIG, "")["progress_over"] == 30)
+    pg.fill("#nt-progress-over", "0")
+    text = save(pg)
+    check("0 is kept", pg.evaluate(CONFIG, "")["progress_over"] == 0, text)
+    pg.close()
+
+
 def test_not_loaded(b, url, errors):
     """The settings come late, then not at all; an incoming webhook whose
     answer is lost; a plugin uninstalled."""
@@ -1035,7 +1056,8 @@ def test_address_after_switch(pg, url):
 
 
 ONE = (test_editor_left, test_update_arrow, test_banner_install,
-       test_diagnostics_ready, test_typed_stays, test_not_loaded,
+       test_diagnostics_ready, test_typed_stays, test_progress_over,
+       test_not_loaded,
        test_reset_running, test_lost_upload_answer,
        test_editor_slow, test_custom_editor, test_mouse_and_keys)
 TWO = (test_first_answer_lost, test_banner_install_alone,

@@ -797,6 +797,8 @@ def disk_limit_ok(text: str) -> bool:
                               else 50 <= float(m[1]) <= 1000000)
 
 
+# The longest "Prints over … minutes" of Progress: about a week
+PROGRESS_OVER_MAX = 9999
 # The printer's own settings ([pushraker])
 STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "camera", "name", "timezone", "browser_timezone",
@@ -812,7 +814,7 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
               "mmu_humidity",
               "reconnect_minutes", "maintenance_repeat_days",
-              "maintenance_repeat_times", "countdown")
+              "maintenance_repeat_times", "progress_over", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
                "picture_light", "macros_update", "progress_update",
                "history_enabled")
@@ -1701,6 +1703,8 @@ def _defaults(name: str) -> Dict[str, Any]:
         # The Progress row's three percentages, one per mark slot (the
         # slots keep their names 25, 50, 75: progress_marks ticks them)
         "progress_values": "25,50,75",
+        # Only for prints longer than this many minutes (0: for every print)
+        "progress_over": 30,
         # The Progress row on Discord and Telegram: one message that is
         # updated (component.LIVE_ROW), in place of one at each mark
         "progress_update": False,
@@ -4407,6 +4411,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.progress_values"),
                           "progress_values")
     s["progress_values"] = ",".join(str(int(v)) for v in vals)
+    if "progress_over" in data:
+        try:
+            s["progress_over"] = int(data["progress_over"])
+        except (TypeError, ValueError, OverflowError):
+            raise ConfigError(i18n.t("srv.set.progress_over"), "progress_over")
+    if not 0 <= s["progress_over"] <= PROGRESS_OVER_MAX:
+        raise ConfigError(i18n.t("srv.set.progress_over"), "progress_over")
 
     for key in STRING_FIELDS:
         if RX_CONTROL.search(s[key]):
@@ -6881,7 +6892,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_change_events", "complete_objects",
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "progress_values",
-               "progress_update", "driver_temp", "bed_cool_temp", "reconnect_minutes",
+               "progress_over", "progress_update", "driver_temp", "bed_cool_temp", "reconnect_minutes",
                "upcoming_pause_layers", "maintenance_repeat_days",
                "maintenance_repeat_times",
                "report_interval", "dryer_humidity", "mmu_humidity",
@@ -7791,7 +7802,8 @@ NOTIFICATION_FORMAT = 1
 ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "first_layer": ("layers_complete", "first_layer_objects"),
     "complete": ("complete_objects",),
-    "progress": ("progress_marks", "progress_values", "progress_update"),
+    "progress": ("progress_marks", "progress_values", "progress_over",
+                 "progress_update"),
     "status_report": ("report_interval",),
     "bed_cooled": ("bed_cool_temp",),
     "reconnected": ("reconnect_minutes",),
@@ -8424,6 +8436,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["reconnect_minutes"] = str(s["reconnect_minutes"])
     if "upcoming_pause" in rows:
         out["upcoming_pause_layers"] = str(s["upcoming_pause_layers"])
+    out["progress_over"] = str(s["progress_over"])
     if "status_report" in rows:
         out["report_interval"] = str(s["report_interval"])
     if "dryer_humid" in rows:

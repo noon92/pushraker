@@ -981,6 +981,20 @@ msgctxt "stock.js1.progress.percent"
 msgid "Percent"
 msgstr "vatlhvI'"
 
+#. Stock notifications, Progress: which prints it is sent for, before the percentages. {minutes}: a box with a number.
+# Machine translated.
+#, fuzzy
+msgctxt "stock.js1.progress.over"
+msgid "Prints over {minutes} minutes"
+msgstr "{minutes} tup law' poH ghaj chenmoHghach"
+
+#. Stock notifications, Progress: the ? beside "Prints over … minutes".
+# Machine translated.
+#, fuzzy
+msgctxt "stock.js1.progress.over_tip"
+msgid "Progress is sent only for prints that take longer than this. With 0, it is sent for every print."
+msgstr "chenmoHghach nI' neH Ser ngeH. 0: Hoch."
+
 #. Stock notifications, Progress: a checkbox: on Discord and Telegram, one message for the whole print whose text and picture change, in place of a new one at each percentage.
 # Machine translated.
 #, fuzzy
@@ -18611,6 +18625,13 @@ msgstr "Ser: 25, 50, 75 % joq"
 msgctxt "srv.set.progress_values"
 msgid "Progress: three percentages, 1 to 99"
 msgstr "Ser: wej vatlhvI', rav 1, 'aqroS 99"
+
+#. Shown when settings can't be saved (settings pages): the notification "Progress".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.progress_over"
+msgid "Progress: prints over 0 to 9999 minutes"
+msgstr "Ser: rav 0, 'aqroS 9999 tup"
 
 #. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.
 # Machine translated.

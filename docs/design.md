@@ -549,6 +549,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   never on a tab the user doesn't see. A notification can be imported
   with unsaved changes on the page; restoring a backup needs them saved
   or discarded.
+- **Progress is for longer prints** (decided 31 Dec): **Prints over [30]
+  minutes**, with its **?**, stands above the percentages. 0: for every
+  print. It goes by the slicer's print time, so that all of a print's
+  percentages are sent or none; a print that takes longer than the slicer
+  said counts from the moment it is over the number.
 - **Progress as one message that updates itself is out** (decided 25 Dec):
   what is updated has scrolled away by then, in every app. The code stays
   (settings.ONE_MESSAGE), nothing shows it.
