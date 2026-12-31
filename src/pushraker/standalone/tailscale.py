@@ -9,7 +9,7 @@ the printer and no proxy.
 The computer is a Tailscale subnet router for each printer's address
 alone, as a 4via6 route (https://tailscale.com/kb/1201/4via6-subnets): a
 site number of the user's choosing gives every printer an IPv6 address
-of its own, and MagicDNS a name, `192-0-2-215-via-7`. Another network
+of its own, and MagicDNS a name, `192-0-2-51-via-7`. Another network
 with the same addresses (a friend's Wi-Fi) never collides with it.
 
 Pushraker works out the routes and names itself (via6, via_name), and,

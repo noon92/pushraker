@@ -1112,7 +1112,7 @@ def test_removed_with_destination(pg, url):
           and servers() == ["https://two.example.org"]
           and printers() == ["beta"], (before, servers(), printers(), said))
     check("...and Pushraker's own settings were saved, with no error",
-          got == 33 and "history" in own.lower()
+          got == 33 and "Settings saved and applied" in own
           and "HTTP" not in own + said, (got, own, said))
 
 

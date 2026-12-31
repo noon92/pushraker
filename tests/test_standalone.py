@@ -1654,7 +1654,7 @@ async def run_tests():
             finally:
                 scanmod.MOONRAKER_PORTS = real_ports
             check("the network to scan: the browser's own",
-                  scanmod.network_guess("192.0.2.199:4665")
+                  scanmod.network_guess("192.0.2.31:4665")
                   == "192.0.2.0/24"
                   and scanmod.network_guess("pushraker.local:4665") in (
                       "", scanmod.network_guess("")))
@@ -2664,7 +2664,7 @@ async def test_tailscale():
     from pushraker import extensions as exmod
     check("4via6: Tailscale's own example (site 7, 10.1.1.0)",
           ts.via6(7, "10.1.1.0") == "fd7a:115c:a1e0:b1a:0:7:a01:100/128"
-          and ts.via_name(7, "192.0.2.215") == "192-0-2-215-via-7")
+          and ts.via_name(7, "192.0.2.51") == "192-0-2-51-via-7")
     check("...versions before 1.102.3 not used",
           ts.version_ok("1.102.3-tabc") and not ts.version_ok("1.98.1"))
     # The command shown without the socket, run by sh against a fake
@@ -2680,7 +2680,7 @@ async def test_tailscale():
         prefs_f = os.path.join(tdir, "prefs.json")
         old = ts.via6(72, "192.0.2.1")
         other = ts.via6(7, "192.0.2.1")
-        new = [ts.via6(72, "192.0.2.215"), ts.via6(72, "10.6.9.107")]
+        new = [ts.via6(72, "192.0.2.51"), ts.via6(72, "10.0.0.7")]
 
         def run(advertised):
             with open(prefs_f, "w") as f:

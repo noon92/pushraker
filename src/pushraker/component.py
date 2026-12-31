@@ -1756,6 +1756,10 @@ def short_cause(messages: List[str]) -> str:
     return "failed"
 
 
+# (destination, the chat or user found for it) -> whose it is. Every printer's
+# here: standalone, another one takes the same over without a look of its own
+DEST_FOUND: Dict[Tuple[str, str], str] = {}
+
 # short_cause()'s words in Pushraker's language, for what is read (its
 # English is what is compared, logged and kept in the history)
 CAUSE_KEYS = {
@@ -4242,7 +4246,9 @@ class PushNotifications:
             was = {d["id"]: state(d) for d in s["destinations"]}
             for d in s["destinations"]:
                 d["lookup_failed"] = d.get("lookup_failed") or "?"
-            await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
+            for i, (value, line) in (await self.eventloop.run_in_thread(
+                    cfgmod.dest_lookups, s) or {}).items():
+                DEST_FOUND[(i, value)] = line
             # Only what the lookup found, into the settings as they are
             # NOW: a Save & Apply made while it waited (up to 15 s) stays
             # (it was overwritten before, 21 Dec review)
@@ -4469,6 +4475,12 @@ class PushNotifications:
                                  __version__)
         cfgmod.mail_untrusted(self.settings or {}, out["destinations"],
                               sending.UNTRUSTED.has)
+        # Whose the chat or user is that was found for a destination: said on
+        # its page while it's the one in use (until a restart)
+        theirs = (self.settings or {}).get("dest_channels") or {}
+        out["meta"]["found"] = {
+            i: line for (i, value), line in list(DEST_FOUND.items())
+            if value and theirs.get(i) == value}
         # Each maintenance reminder's count, and whether a notification's
         # button can open them
         out["meta"]["maintenance"] = self._maint_view()
@@ -4909,8 +4921,9 @@ class PushNotifications:
             # files as they are then
             asked = {d["id"]: json.dumps(d, sort_keys=True, default=str)
                      for d in s.get("destinations") or []}
-            notes += await self.eventloop.run_in_thread(
-                cfgmod.dest_lookups, s)
+            for i, (value, line) in (await self.eventloop.run_in_thread(
+                    cfgmod.dest_lookups, s) or {}).items():
+                DEST_FOUND[(i, value)] = line
             looked = {d["id"]: d for d in s.get("destinations") or []}
             theirs = dict(s.get("dest_channels") or {})
             s = self._checked(data, then)
@@ -4994,10 +5007,6 @@ class PushNotifications:
         self._spawn(self._push_hooks())
         await self._mainsail_link()
         await self._history_own()
-        for v in cfgmod.push_views(s):
-            if v["provider"] == "gotify":
-                notes.append(i18n.t("srv.cmp.save.gotify",
-                                    destination=v['dest_name']))
         if cfgmod.configured(s) and s["camera"] and \
                 not cfgmod.camera(s, self.env):
             notes.append(i18n.t("srv.cmp.save.no_webcam", camera=s['camera']))
@@ -7612,7 +7621,9 @@ class PushNotifications:
         cam = cfgmod.camera(s, env)
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
-        if cam and cam.get("snapshot"):
+        if not any(self._takes_picture(kind) for _name, kind in who):
+            pass            # (none can have one: nothing said about it)
+        elif cam and cam.get("snapshot"):
             if s.get("picture_light") and self.printer.light() and \
                     self._dark(s):
                 lines.append(i18n.t("srv.cmp.test.dark"))
@@ -13734,11 +13745,11 @@ class PushNotifications:
                 # (each may have arrived: no more copies)
                 final = True
                 result.update(attempts=attempt + 1)
-                log.append([time.time(), "Sent whole %d times, and never "
-                            "answered: it may be there, so not tried again"
+                log.append([time.time(), "Sent whole %d times without a "
+                            "clear answer: it may be there, so not tried again"
                             % unsure])
                 logging.error("[pushraker] %s: sent whole %d times without "
-                              "an answer, not retried", what, unsure,
+                              "a clear answer, not retried", what, unsure,
                               extra=REPORTED)
                 break
             # Whether the picture may be why
@@ -13842,7 +13853,7 @@ class PushNotifications:
         """How many a destination's messages go to, one after the other."""
         if dest.email or dest.channel == "telegram":
             return max([1] + [getattr(srv, "people", 1) for srv in dest.ap])
-        if dest.channel == "signal":
+        if dest.channel in ("signal", "sms"):
             to = parse_qs(urlparse(dest.url).query).get("to") or [""]
             return max(1, len(services.people(to[0])))
         return 1

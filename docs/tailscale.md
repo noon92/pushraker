@@ -85,8 +85,8 @@ This is for Pushraker running standalone.
 ## Open your printers away from home
 
 Each printer gets a Tailscale name made from its address on your
-network and a site number, for example `192-0-2-215-via-72`. In this
-example the printer's address is 192.0.2.215 and the
+network and a site number, for example `192-0-2-51-via-72`. In this
+example the printer's address is 192.0.2.51 and the
 [site number](#the-site-number) is 72.
 
 Open **Pushraker › Tailscale**. The tab lists your printers and the

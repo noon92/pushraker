@@ -61,7 +61,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, Iterator, List, Set, Tuple
+from typing import Any, Dict, Iterator, List, Sequence, Set, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -85,7 +85,7 @@ RX_LUA = re.compile(r'\bT\("([a-z0-9_.-]+)",\s*"([^"\\]*)"')
 
 
 # How each language counts (i18n.PLURALS), as Poedit has it. (Which are
-# written right to left: i18n.RIGHT_TO_LEFT.) A file says both in its
+# written right to left: i18n.right_to_left().) A file says both in its
 # header; these are for `new`, and for a file made without it (settled())
 COUNTS = {
     "other": "bo dz id ig ja jv km ko lo ms my sah su th tlh to vi wo yo "
@@ -102,6 +102,7 @@ COUNTS = {
     "romanian": "mo ro",
     "lithuanian": "lt",
     "latvian": "lv",
+    "one-two-other": "iu naq sat se sma smi smj smn sms",
     "slovenian": "dsb hsb sl",
     "arabic": "ar",
 }
@@ -209,7 +210,8 @@ def language_files(folder: str = i18n.LOCALES_DIR) -> List[str]:
 
 
 def settled(header: Dict[str, str], code: str,
-            names: Dict[str, str]) -> Tuple[Dict[str, str], List[int]]:
+            names: Dict[str, str], entries: Sequence[i18n.Entry] = ()
+            ) -> Tuple[Dict[str, str], List[int]]:
     """A language file's header with what a translator needn't write: the
     two names first, the code (its file's name), the direction and how it
     counts. names: the header of Pushraker's own file for the language, for
@@ -233,8 +235,9 @@ def settled(header: Dict[str, str], code: str,
             out["Plural-Forms"] = plural_forms(rule)
         out["X-Plural-Rule"] = rule
     if not out.get("X-Text-Direction"):
-        out["X-Text-Direction"] = "rtl" if code.split("-")[
-            0] in i18n.RIGHT_TO_LEFT else "ltr"
+        out["X-Text-Direction"] = "rtl" if i18n.right_to_left(
+            [out.get(NAMES[0], "")]) or i18n.right_to_left(
+                x for e in entries if e.key for x in e.text) else "ltr"
     return out, order
 
 
@@ -299,7 +302,8 @@ def _check_languages(folder: str, by_key: Dict[str, i18n.Entry],
         if not i18n.RX_CODE.fullmatch(code):
             wrong.append(f"{name}: a file is named for its language's code, "
                          "such as pl.po or pt-BR.po")
-        header, _order = settled(header, code, names_of(code, folder))
+        header, _order = settled(header, code, names_of(code, folder),
+                                 entries)
         for want in NAMES:
             if not header.get(want):
                 wrong.append(f"{name}: its header has no {want}")
@@ -538,7 +542,8 @@ def sync(folder: str = i18n.LOCALES_DIR,
             header, entries = read(path)
         except ValueError:      # (check says what is wrong with it)
             continue
-        header, order = settled(header, code, names_of(code, folder))
+        header, order = settled(header, code, names_of(code, folder),
+                                 entries)
         for e in entries:
             if e.source_plural and len(e.text) == len(order):
                 e.text = [e.text[at] for at in order]
@@ -649,7 +654,7 @@ def new_language(args: List[str]) -> int:
     if not rule:
         asks.error(f"how {code} counts isn't known here. Add --plural and "
                    f"one of: {', '.join(i18n.PLURALS)}")
-    rtl = got.rtl or code.split("-")[0] in i18n.RIGHT_TO_LEFT
+    rtl = got.rtl or i18n.right_to_left([got.name])
     for line in new(code, name, english, rule, rtl):
         print(line)
     forms = i18n.PLURAL_FORMS[rule][0]

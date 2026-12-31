@@ -77,7 +77,7 @@ For both:
     priority is Max.
   - **Dark mode** disables
     [Turn on light for pictures](printer-settings.md#turn-on-light-for-pictures),
-    for example at night in a bedroom. A picture taken in the dark is then
+    for example at night. A picture taken in the dark is then
     black. A light that is already on stays on. The box is greyed out while
     no printer has **Turn on light for pictures** set to **Yes**; with
     several printers, one is enough. After a power cut, the light stays off

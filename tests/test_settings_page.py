@@ -625,8 +625,8 @@ def test_buttons_hardware(pg, errors):
                 "plugin": "happy_hare", "name": "MMU", "typed": "",
                 "default": "http://" + (res.get("remote_host")
                                         or "127.0.0.1") + ":8291/"},
-            spoolman=True, spoolman_default="http://192.0.2.199:7912/",
-            spoolman_link="http://192.0.2.199:7912/")
+            spoolman=True, spoolman_default="http://10.0.0.9:7912/",
+            spoolman_link="http://10.0.0.9:7912/")
         res["plugin_links"] = {"other": "http://10.0.0.9/x"}
         route.fulfill(response=r, json=d)
     def config(u):
@@ -662,7 +662,7 @@ def test_buttons_hardware(pg, errors):
           and pg.get_attribute("#bu-row-mmu .bu-name", "href")
           .endswith(":8291/")
           and pg.get_attribute("#bu-row-spoolman .bu-name", "href")
-          == "http://192.0.2.199:7912/"
+          == "http://10.0.0.9:7912/"
           and cam_choice() == "Live Camera (bridge)"
           and "MMU" in pg.eval_on_selector_all(
               "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
@@ -681,7 +681,7 @@ def test_buttons_hardware(pg, errors):
         " i.dispatchEvent(new Event('input', {bubbles: true}));"
         " return document.getElementById('bu-row-camera').innerText; })()"
     ).count("Enter the address") == 1)
-    pg.fill("#bu-cam-url", "http://192.0.2.60:8080/stream")
+    pg.fill("#bu-cam-url", "http://10.0.0.60:8080/stream")
     check("...a local address: said in one line under it",
           "Local address: may not work away from printer's network."
           in pg.inner_text("#bu-row-camera")
@@ -692,12 +692,12 @@ def test_buttons_hardware(pg, errors):
           pg.locator("#bu-cam-mode").count() == 1
           and cam_choice() == "Live Camera (bridge)")
     pg.select_option("#bu-cam-mode", "custom")
-    pg.fill("#bu-cam-url", "http://192.0.2.60:8080/stream")
+    pg.fill("#bu-cam-url", "http://10.0.0.60:8080/stream")
     check("the MMU's panel: the printer's address fixed, its port typed; "
           "Spoolman's whole address, local, said so",
           pg.locator("#bu-row-mmu .bu-fix").inner_text().startswith("http://")
           and pg.input_value("#bu-mmu") == ":8291/"
-          and pg.input_value("#bu-spoolman") == "http://192.0.2.199:7912/"
+          and pg.input_value("#bu-spoolman") == "http://10.0.0.9:7912/"
           and "Local address" in pg.inner_text("#bu-row-spoolman")
           and pg.locator("#bu-row-mmu .bu-reset").is_disabled()
           and pg.locator("#bu-row-spoolman .bu-reset").is_disabled())
@@ -716,10 +716,10 @@ def test_buttons_hardware(pg, errors):
     check("Save & Apply sends them: the Live Camera's address, Spoolman's, "
           "and the MMU's panel with the other plugins' links kept",
           (d.get("buttons") or {}).get("urls", {}).get("camera")
-          == "http://192.0.2.60:8080/stream"
+          == "http://10.0.0.60:8080/stream"
           and d["buttons"]["urls"].get("spoolman")
           == "http://100.64.0.7:7912/"
-          and d.get("live_camera") == "http://192.0.2.60:8080/stream"
+          and d.get("live_camera") == "http://10.0.0.60:8080/stream"
           and d.get("plugin_links") == {
               "other": "http://10.0.0.9/x",
               "happy_hare": f"http://{host}:8292/"},
@@ -900,8 +900,8 @@ def test_buttons_review(pg, errors):
     load(dict(off, mmu_ui="MMU", mmu_link={
         "plugin": "happy_hare", "name": "MMU", "typed": "",
         "default": f"http://{host()}:8291/"}, spoolman=True,
-        spoolman_default="http://192.0.2.199:7912/",
-        spoolman_link="http://192.0.2.199:7912/"),
+        spoolman_default="http://10.0.0.9:7912/",
+        spoolman_link="http://10.0.0.9:7912/"),
         dict(plain, urls={"ui": ":4408/"},
              slots=plain["slots"][:2] + [{"kind": "spoolman"}]),
         {"happy_hare": f"http://{host()}:8292/x", "other": "http://10.0.0.9/x"})
@@ -1389,6 +1389,28 @@ def test_small_fixes(pg, errors):
     check("a destination added, its topic typed, then removed: nothing "
           "unsaved", clean and asked and not pg.is_visible("#pr-unsaved"),
           (clean, asked))
+    # A Telegram chat that wasn't found is looked up again, with nothing changed
+    posts = []
+    pg.on("request", lambda r: posts.append(1) if r.method == "POST"
+          and r.url.split("?")[0].endswith("/pushraker/config") else None)
+    pg.evaluate("document.getElementById('ds-add-first').click()")
+    pg.select_option("#ds-type", "telegram")
+    pg.fill("#nt-tg-token", "123456789:" + "a" * 35)
+    pg.evaluate("(() => { const e = document.getElementById('nt-enabled');"
+                " if (!e.checked) e.click(); })()")
+    for want in (1, 2):
+        pg.evaluate("document.getElementById('pr-save').click()")
+        pg.wait_for_function("n => n && !document.getElementById("
+                             "'pr-run-close').disabled", arg=want, timeout=40000)
+        settle(pg, 1500)
+        got = pg.inner_text("#pr-console")
+        pg.evaluate("document.getElementById('pr-run-close').click()")
+        settle(pg, 500)
+        check(f"a Telegram chat not found, saved for the {want}. time: "
+              "looked for", len(posts) == want, (len(posts), got))
+        if pg.locator("#en-no").is_visible():
+            pg.click("#en-no")
+    pg.evaluate("document.getElementById('ds-remove').click()")
     check("the small fixes: no script error", len(errors) == before,
           errors[before:])
 
@@ -1955,7 +1977,7 @@ def test_two_printers(p):
                  "route": f"fd7a:115c:a1e0:b1a:0:ffff:c0a8:{h}/128",
                  "via": ip.replace(".", "-") + "-via-65535"}
                 for i, n, ip, h in (
-                    ("alpha", "Snapmaker U1", "192.168.100.215", "64d7"),
+                    ("alpha", "Snapmaker U1", "192.168.1.50", "64d7"),
                     ("beta", "Creality Hi", "192.0.2.20", "14"))]
         pg.route("**/api/tailscale*", lambda r: r.fulfill(json={
             "site": 65535, "socket": False, "printers": rows,
@@ -2066,7 +2088,7 @@ def test_mac_findings(p):
               "line green, and one red line says it isn't finished",
               [t for c, t in got if t and c != "ok"]
               == ["ntfy: not finished, nothing is sent there."]
-              and sum(c == "ok" for c, _t in got) >= 3, got)
+              and sum(c == "ok" for c, _t in got) == 2, got)
         check("...and said above the buttons, with the link to it",
               "check configuration" in pg.inner_text("#pr-dest-bad"),
               pg.inner_text("#pr-dest-bad"))

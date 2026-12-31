@@ -59,7 +59,9 @@ def run_settings_scrub_tests():
         "email_host": "mail.myhome.net", "email_username": "johnny",
         "email_from": "john@example.net", "email_to": "jane@example.net",
         "secret": "s3cr3t!pw", "email_password": "hunter2 pw",
-        "webhook_url": "https://hooks.myhome.net/in?key=wk1234"}
+        "webhook_url": "https://hooks.myhome.net/in?key=wk1234",
+        "service_balance": "https://left.myhome.net/of?acct=johnsacct",
+        "service_extra": "password=johnsword; pin=77j1; say=Blue johncat; test=false"}
     for i, kind in enumerate(st.DEST_TYPES):
         s["destinations"].append(dict(st.new_destination(kind, f"d{i}",
                                                          f"N{i}"), **private))
@@ -75,7 +77,7 @@ def run_settings_scrub_tests():
         "topic": "johnother", "contents": "At u1.tail12ab.ts.net now"}}
     words = ("john", "jane", "tail12ab", "myhome", "1001234567",
              "3456789012", "hunter2", "abc123", "zz9", "pw9x", "s3cr3t",
-             "uQiRzpo", "hkhk", "10.0.0.")
+             "uQiRzpo", "hkhk", "10.0.0.", "77j1", "Blue")
     conf = "".join(st.section_lines(s))
     as_json = json.dumps({"settings": st.backup(s, "1", "")["settings"]},
                          indent=1)
@@ -355,7 +357,7 @@ def run_forms_tests():
              "Example", "Family"),
             ("a Wi-Fi name with spaces", "wlan0: SSID=Example Family 5G freq=24",
              "Example", "Family"),
-            ("...and wherever else it is", "SSID 'Example 5G'\nSmith 5G is up",
+            ("...and wherever else it is", "SSID 'Example 5G'\nExample 5G is up",
              "Example"),
             ("a board's id", "can't open usb-Klipper_rp2040_E6617C93E3-if00",
              "E6617C93E3"),
@@ -374,6 +376,9 @@ def run_forms_tests():
             ("a phone: tel:", "tel:+15551234567", "1234567"),
             ("a phone: wa.me", "https://wa.me/15550104567", "5550104567"),
             ("a phone: a slash", "030/1234567", "1234567"),
+            ("a country's ending, Polish", "steve.pl/abc", "steve"),
+            ("a country's ending", "nas.steve.hu:8080/y nas.example.sg/snap?u=abc",
+             "steve", "abc"),
             ("a phone: long dashes", "555\u2013010\u20134567", "4567"),
             ("a phone: a direction mark", "+1\u200f555-0104567", "0104567"),
             ("a phone: other digits", "\u0660\u0665\u0664\u0661\u0662"
@@ -386,6 +391,8 @@ def run_forms_tests():
             ("a printer's error", "error 0300 0100 0001 0001"),
             ("a board with no id", "usb-1a86_USB_Serial-if00"),
             ("a stick", "/media/usb0/x.gcode"),
+            ("units and objects", "5.mm/s heater.kp/ki printer.toolhead.ab/cd"
+             " gcode_macro.py/12"),
             ("a command's program and options",
              "command: python3 /home/pi/scripts/led.py --on --quiet"),
             ("a word about curl", "curl failed, ssh is off"),
@@ -469,8 +476,8 @@ def run_python_prints_tests():
 
 def run_scrub_tests():
     # ---- removed: what it looks like, whatever it's called ----
-    gone("IPv4 anywhere", "connected to 192.0.2.199:4665 from 10.6.9.107",
-         "192.0.2.199", "10.6.9.107")
+    gone("IPv4 anywhere", "connected to 192.0.2.31:4665 from 10.0.0.7",
+         "192.0.2.31", "10.0.0.7")
     gone("IPv6", "addr fe80::1c2b:3ff:fe4a:b2c1 up", "fe80::1c2b")
     gone("MAC", "ether 2c:cf:67:12:ab:9e", "2c:cf:67:12:ab:9e")
     gone("NFC tag id", 'last_uid: "04:A3:5B:22:7F:61:80"', "04:A3:5B")
@@ -659,8 +666,8 @@ def run_scrub_tests():
     kept("Bambu firmware versions", '"sw_ver": "00.00.06.40", "01.02.00.00"')
     gone("a module's serial number", '{"name": "ams/0", "sn": "19C06A4B1200214"}',
          "19C06A4B1200214")
-    gone("an address with a 0 in it", "10.0.0.5 and 192.0.2.199",
-         "10.0.0.5", "192.0.2.199")
+    gone("an address with a 0 in it", "10.0.0.5 and 192.0.2.31",
+         "10.0.0.5", "192.0.2.31")
     kept("loopback", "http://127.0.0.1:7125/printer/info")
     kept("generic printer user folders", "/home/pi/x /home/lava/y /home/mks/z")
     kept("a long id that isn't a card (fails the network prefix)",

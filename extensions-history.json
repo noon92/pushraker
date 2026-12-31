@@ -8146,7 +8146,7 @@
    "version": "1.0.32"
   },
   {
-   "commit": "80dcfeaf94f21c7ca8a8ac546f89aa092e4a7b16",
+   "commit": "",
    "connector": "moonraker",
    "description": "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery.",
    "files": {
@@ -8263,6 +8263,49 @@
     }
    },
    "version": "1.0.14"
+  },
+  {
+   "commit": "",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "55e3611c0f0307a0b9610c5f8e92f5514f9413b4499c859a17a7f0416b8cabe7",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "6acfa5669a6fa3a880c4592b85cc5b5eb56a19465753f88f682921a429ae68e8",
+    "locales/tlh.po": "4f7e516d82a0e2f0d4e59d2a4491588a802726bbf0c1598d7e402e221fb8d271"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b4",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 102458,
+   "translations": {
+    "tlh": {
+     "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
+    }
+   },
+   "version": "1.0.16"
   }
  ]
 }

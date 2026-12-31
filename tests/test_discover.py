@@ -154,10 +154,10 @@ def run_discover_tests():
         "snapshot": "http://127.0.0.1:8080/?action=snapshot",
         "stream": ":8080/?action=stream"}})
     s1 = dict(s0, camera="Camera (port 8080)",
-              printer_url="http://192.0.2.220:4408")
+              printer_url="http://192.0.2.41:4408")
     check("Live Camera: that port on the UI link's host",
           st.camera_live_url(s1, env)
-          == "http://192.0.2.220:8080/?action=stream",
+          == "http://192.0.2.41:8080/?action=stream",
           st.camera_live_url(s1, env))
     s2 = dict(s1, printer_url="https://printer.example.com")
     check("...also behind a name and https",

@@ -2007,40 +2007,12 @@ msgctxt "save.js2.failed"
 msgid "{printer}: {error}"
 msgstr "{printer}: {error}"
 
-#. Save & Apply's window: a setting was turned on.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.updates.on"
-msgid "Check for updates automatically on."
-msgstr "«nIteb chu'moHghach yInej» chu'lu'ta'."
-
-#. Save & Apply's window: a setting was turned off.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.updates.off"
-msgid "Check for updates automatically off."
-msgstr "«nIteb chu'moHghach yInej» chu'Ha'lu'ta'."
-
 #. Save & Apply's window, a red line: a setting couldn't be saved. {error} is why.
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.updates.failed"
 msgid "Check for updates automatically: {error}"
 msgstr "nIteb chu'moHghach yInej: {error}"
-
-#. Save & Apply's window. System notifications are Pushraker's own (its errors and updates).
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.system.saved"
-msgid "System notifications: saved."
-msgstr "pat ghuHmoHwI'mey: pollu'ta'."
-
-#. Save & Apply, a line in the window.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.dnd.saved"
-msgid "Do not disturb: saved"
-msgstr "yInuQQo': pollu'"
 
 #. Save & Apply, a line in the window.
 # Machine translated.
@@ -2070,13 +2042,6 @@ msgctxt "save.js2.system.failed"
 msgid "System notifications: {error}"
 msgstr "pat ghuHmoHwI'mey: {error}"
 
-#. Save & Apply's window.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.dest.saved"
-msgid "Destinations: saved."
-msgstr "ghochmey: pollu'ta'."
-
 #. Save & Apply's window, a red line. {error} is why.
 # Machine translated.
 #, fuzzy
@@ -2084,40 +2049,12 @@ msgctxt "save.js2.dest.failed"
 msgid "Destinations: {error}"
 msgstr "ghochmey: {error}"
 
-#. Save & Apply's window: how many notifications the history keeps ({number}), or how many MB ({size}).
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.history.keep"
-msgid "Notification history: the newest {number} are kept, up to {size} MB."
-msgstr "ghuHmoHwI' qun: {number} ghuHmoHwI' chu' pollu', {size} MB 'aqroS."
-
-#. Save & Apply's window: no notifications are kept.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.history.off"
-msgid "Notification history: off."
-msgstr "ghuHmoHwI' qun: chu'Ha'lu'ta'."
-
 #. Save & Apply's window, a red line. {error} is why.
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.history.failed"
 msgid "Notification history: {error}"
 msgstr "ghuHmoHwI' qun: {error}"
-
-#. Save & Apply's window: debug logging (a detailed log) is on; {size} is its largest size.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.debug.on"
-msgid "Debug logging on, at most {size} MB."
-msgstr "Qagh nejmeH QonoS chu'lu'ta', 'aqroS {size} MB."
-
-#. Save & Apply's window: debug logging (a detailed log) is off; {size} is its largest size.
-# Machine translated.
-#, fuzzy
-msgctxt "save.js2.debug.off"
-msgid "Debug logging off, at most {size} MB."
-msgstr "Qagh nejmeH QonoS chu'Ha'lu'ta', 'aqroS {size} MB."
 
 #. Save & Apply's window, a red line. {error} is why.
 # Machine translated.
@@ -3307,19 +3244,19 @@ msgctxt "dest.pushover.user"
 msgid "User key"
 msgstr "lo'wI' ngaQHa'moHwI'"
 
-#. A Pushover destination, under "User key": the start of the sentence "Shown on your Pushover dashboard." The link "Pushover" follows.
+#. A Pushover destination, under "User key": the sentence ends with the link "pushover.net" and a full stop. Settings is a screen of the Pushover app.
 # Machine translated.
 #, fuzzy
 msgctxt "dest.pushover.user_hint.before"
-msgid "Shown on your"
-msgstr "'ang"
+msgid "In the Pushover app, under Settings. Or sign in on"
+msgstr "Pushover ngoqDe'Daq: DuHmey. pagh naDev yI'el:"
 
-#. A Pushover destination, under "User key": the end of the sentence "Shown on your Pushover dashboard.", after the link "Pushover".
+#. A Pushover destination, under "User key": what follows the link "pushover.net".
 # Machine translated.
 #, fuzzy
 msgctxt "dest.pushover.user_hint.after"
-msgid "dashboard."
-msgstr "SeHlawlIj."
+msgid "."
+msgstr "."
 
 #. A Pushover destination: label. "Application API token" is Pushover's own name for it.
 # Machine translated.
@@ -3335,12 +3272,19 @@ msgctxt "dest.pushover.show"
 msgid "Show"
 msgstr "yI'ang"
 
-#. A Pushover destination, under the token.
+#. A Pushover destination, under the token: the start of the sentence. The link "pushover.net/apps/build" follows.
 # Machine translated.
 #, fuzzy
-msgctxt "dest.pushover.token_hint"
-msgid "Create an application for the printer on pushover.net."
-msgstr "pushover.netDaq chenmoHwI'vaD ngoqDe' yIchenmoH."
+msgctxt "dest.pushover.token_hint.before"
+msgid "Create one on"
+msgstr "naDev yIchenmoH:"
+
+#. A Pushover destination, under the token: what follows the link "pushover.net/apps/build". Application is Pushover's own word.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.pushover.token_hint.after"
+msgid ". Pushover calls anything that sends notifications an application. Enter any name, for example Printer."
+msgstr ". QInmey ngeHbogh Hoch 'oH ngoqDe''e' 'e' jatlh Pushover. pong yIwIv."
 
 #. A Pushover destination: label of the box for a device's name.
 # Machine translated.
@@ -4156,6 +4100,13 @@ msgstr "Hurgh lo'"
 msgctxt "dnd.js.dark.tip"
 msgid "Disables Turn on light for pictures."
 msgstr "mIllogh qonlu'taHvIS wovmoHwI' yIchu' QotlhmoH."
+
+#. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There is one printer, without a light for pictures.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.dark.tip.no_light"
+msgid "This printer has no light that Pushraker can turn on."
+msgstr "wovmoHwI' lanlaHbogh Pushraker Hutlh chenmoHwI'vam."
 
 #. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There is one printer.
 # Machine translated.
@@ -12105,8 +12056,8 @@ msgstr "MB"
 # Machine translated.
 #, fuzzy
 msgctxt "home.ts.tip"
-msgid "Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-0-2-215-via-7."
-msgstr "tailnetlIjDaq, Datvo' Hoch chenmoHwI' web nav mIllogh qonwI' je DapoSmoHlaH; De'wI'vam lo'lu'. chenmoHwI'Daq Tailscale poQlu'be'; router SeHlaw choHnISlu'be'. Tailscale pong Hev Hoch chenmoHwI', 192-0-2-215-via-7 rur."
+msgid "Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-0-2-51-via-7."
+msgstr "tailnetlIjDaq, Datvo' Hoch chenmoHwI' web nav mIllogh qonwI' je DapoSmoHlaH; De'wI'vam lo'lu'. chenmoHwI'Daq Tailscale poQlu'be'; router SeHlaw choHnISlu'be'. Tailscale pong Hev Hoch chenmoHwI', 192-0-2-51-via-7 rur."
 
 #. Standalone, Pushraker › Tailscale tab: the large link to the guide: its title.
 # Machine translated.
@@ -19501,13 +19452,6 @@ msgctxt "srv.cmp.save.nothing"
 msgid "Could not write the settings: {why}. Nothing was saved."
 msgstr "SeHlaw ghItlhlaHbe': {why}. pagh pollu'ta'."
 
-#. An error on the settings pages: a note after saving; Gotify is a service's name.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.save.gotify"
-msgid "{destination}: text only (Gotify doesn't take pictures)."
-msgstr "{destination}: mu'mey neH (mIllogh lajbe' Gotify)."
-
 #. An error on the settings pages: a note after saving. Moonraker is the printer's software.
 # Machine translated.
 #, fuzzy
@@ -22925,8 +22869,8 @@ msgstr "Telegram SIchlaHbe' ({why})"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.lookup.telegram_start"
-msgid "Open your bot in Telegram and press Start (or send it any message), then try again. To use a group, add the bot to it and send a message there."
-msgstr "TelegramDaq qoqlIj yIpoSmoH 'ej Start yI'uy (pagh QIn yIngeH), ghIq yInIDqa'. ghom Dalo'meH, ghomDaq qoq yIchel 'ej pa' QIn yIngeH."
+msgid "Open your bot in Telegram and press Start (or send it any message), then try again. It can take Telegram a few minutes to pass that on. To use a group, add the bot to it and send a message there."
+msgstr "TelegramDaq qoqlIj yIpoSmoH 'ej Start yI'uy (pagh QIn yIngeH), ghIq yInIDqa'. rut tupmey poQ Telegram. ghom Dalo'meH, ghomDaq qoq yIchel 'ej pa' QIn yIngeH."
 
 #. When a Telegram chat or a Discord user is looked up while saving: @BotFather is a Telegram account.
 # Machine translated.
@@ -24633,6 +24577,13 @@ msgstr "ghuHmoHmeH Qu' lajQo' Home Assistant, pong yI'ol"
 msgctxt "srv.svc.why.device"
 msgid "device key not known"
 msgstr "jan ngoq Sovlu'be'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.sms_refused"
+msgid "refused by the SMS provider"
+msgstr "lajQo' SMS turwI'"
 
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
 # Machine translated.
@@ -29401,7 +29352,7 @@ msgctxt "srv.svc.tip.sms"
 msgid "SMS: a text message on any phone, without an app. Needs an account with an SMS provider that has an API; each message is paid for."
 msgstr "SMS: Hoch ghogh HablI'vaD mu'mey. Huch poQ Hoch QIn."
 
-#. A destination's tab: in red under Type.
+#. A destination's tab: a note in grey under Type.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.warn.sms"
@@ -29527,6 +29478,13 @@ msgctxt "srv.svc.bad.sms.address"
 msgid "API address must look like {example}"
 msgstr "{example} rurnIS API Daq"
 
+#. A destination's problem. {example}: an address.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.sms.balance"
+msgid "Balance address must look like {example}"
+msgstr "{example} rurnIS Huch chuv Daq"
+
 #. A destination's problem.
 # Machine translated.
 #, fuzzy
@@ -29540,6 +29498,13 @@ msgstr "API ngoq yIghItlh"
 msgctxt "srv.svc.bad.sms.name"
 msgid "Enter the field name from your SMS provider's instructions"
 msgstr "SMS turwI' pong yIghItlh"
+
+#. A destination's problem, under the box for one of an SMS provider's field names.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.sms.letters"
+msgid "A field name has only letters A to Z, digits, _, - and dots, and no spaces"
+msgstr "A Z je ngutlh, mI'mey, _, - , . je neH ghaj yotlh pong; logh Hutlh"
 
 #. A destination's problem, under the box for one of an SMS provider's field names.
 # Machine translated.

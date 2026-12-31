@@ -30,7 +30,7 @@ A language file's header says what the language is called in itself
 reads (X-Text-Direction: ltr or rtl) and how it counts (X-Plural-Rule, one
 of PLURALS below; Plural-Forms is there too, for the tools). A file as a
 translator makes it, in Poedit from the source file, has no direction and
-no rule: they are worked out (RIGHT_TO_LEFT, counting()) until
+no rule: they are worked out (right_to_left(), counting()) until
 tools/locales.py sync writes them.
 
 A language whose header has X-Url-Argument (Klingon's: klingon) isn't in
@@ -64,6 +64,7 @@ import logging
 import os
 import re
 import threading
+import unicodedata
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Tuple)
 
@@ -102,6 +103,8 @@ PLURALS: Dict[str, Callable[[int], int]] = {
         0 if n % 10 == 1 else 1),
     "latvian": lambda n: 0 if n % 10 == 0 or 11 <= n % 100 <= 19 else (
         1 if n % 10 == 1 else 2),
+    # (one, two, then the rest: Inuktitut, the Sami languages)
+    "one-two-other": lambda n: {1: 0, 2: 1}.get(n, 2),
     "slovenian": lambda n: {1: 0, 2: 1, 3: 2, 4: 2}.get(n % 100, 3),
     "arabic": lambda n: n if n <= 2 else (
         3 if 3 <= n % 100 <= 10 else 4 if n % 100 >= 11 else 5),
@@ -125,14 +128,24 @@ PLURAL_FORMS: Dict[str, Tuple[int, str]] = {
                       "n%10<=9 && (n%100<11 || n%100>19) ? 1 : 2"),
     "latvian": (3, "n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && "
                    "n%100!=11 ? 1 : 2"),
+    "one-two-other": (3, "n==1 ? 0 : n==2 ? 1 : 2"),
     "slovenian": (4, "n%100==1 ? 0 : n%100==2 ? 1 : n%100>=3 && n%100<=4 "
                      "? 2 : 3"),
     "arabic": (6, "n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 "
                   "? 3 : n%100>=11 && n%100<=99 ? 4 : 5"),
 }
 
-# The languages written right to left, for a file that doesn't say
-RIGHT_TO_LEFT = "ar arc ckb dv fa he ps sd ug ur yi".split()
+
+def right_to_left(texts: Iterable[str]) -> bool:
+    """Whether a language is written right to left, by the letters of its
+    own texts: for a file that doesn't say. Its name in itself is enough."""
+    right = left = 0
+    for text in texts:
+        for c in text:
+            way = unicodedata.bidirectional(c)
+            right += way in ("R", "AL")
+            left += way == "L"
+    return right > left
 
 # More forms than any language has
 FORMS_MAX = 10
@@ -314,9 +327,6 @@ class Language:
         self.name = header.get("X-Language-Name") or code
         # (nothing shows this one yet)
         self.english_name = header.get("X-Language-Name-English") or self.name
-        self.direction = "rtl" if (header.get("X-Text-Direction") or (
-            "rtl" if code.split("-")[0] in RIGHT_TO_LEFT else "ltr")
-            ).lower() == "rtl" else "ltr"
         rule, order = counting(header)
         self.plural_rule = rule or "one-other"
         # Not listed: only for a page asked for with ?<this> in its address
@@ -339,6 +349,11 @@ class Language:
                     e.source if code == ENGLISH else "")
                 if text:
                     self.texts[e.key] = text
+        said = (header.get("X-Text-Direction") or "").lower()
+        self.direction = "rtl" if said == "rtl" or not said \
+            and (right_to_left([self.name]) or right_to_left(
+                x for x in itertools.islice(self.texts.values(), 200)
+                if isinstance(x, str))) else "ltr"
 
 
 # code -> (its file's time, the language; None: a file that can't be read,

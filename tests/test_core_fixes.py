@@ -384,7 +384,7 @@ async def test_lookup_found():
     def found(s):
         for d in s["destinations"]:
             d.update(telegram_chat="42", lookup_failed="")
-        return []
+        return {}
     with patched(st, dest_lookups=found):
         await c._retry_lookups()
     got = c.store.shared.load()
@@ -971,7 +971,7 @@ async def test_saves_at_once():
         for d in s["destinations"]:
             if d["type"] == "telegram":
                 d.update(telegram_chat="42", lookup_failed="")
-        return ["Found the chat."]
+        return {"tg": ("42", "Found the chat.")}
 
     def slow(into):
         """The first lookup waits on the network; meanwhile `into`."""
@@ -1013,7 +1013,8 @@ async def test_saves_at_once():
               and [h["name"] for h in a.settings["hooks"]] == ["door"],
               (got["hooks"], got["driver_temp"]))
         check("...with what was being saved, and what the lookup found",
-              got["report_interval"] == 45 and "Found the chat." in notes
+              got["report_interval"] == 45 and not notes and pn.DEST_FOUND[("tg", "42")]
+              == "Found the chat."
               and got["destinations"][0]["telegram_chat"] == "42",
               (got["report_interval"], notes, got["destinations"]))
         if shares:

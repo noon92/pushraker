@@ -153,12 +153,12 @@ _LOCAL: Dict[str, bool] = {}
 def local_url(url: str, printer: str = "127.0.0.1") -> str:
     """A camera address on this machine, by its loopback address (as
     Moonraker's own convert_local does, without the `ss` command it needs,
-    missing on the Creality Hi): http://192.0.2.220/x -> http://127.0.0.1/x.
+    missing on the Creality Hi): http://192.0.2.41/x -> http://127.0.0.1/x.
     Any other address as it is.
 
     `printer`: the printer's address when pushraker runs elsewhere
     (standalone): then it's the other way round, a loopback address
-    becomes the printer's (http://127.0.0.1/x -> http://192.0.2.220/x)."""
+    becomes the printer's (http://127.0.0.1/x -> http://192.0.2.41/x)."""
     try:
         p = urllib.parse.urlsplit(url)
         host = p.hostname or ""

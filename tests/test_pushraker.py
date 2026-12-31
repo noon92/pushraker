@@ -3975,6 +3975,19 @@ async def test_file_mode():
                   any("sent without the picture" in ln
                       for ln in res["lines"]) is not pictured
                   and "Attaching a camera snapshot" in res["lines"], res)
+        kept = c._test_out, c._fetch_snapshot_sync, pn.cfgmod.camera
+        c._test_out = out
+        pn.cfgmod.camera = lambda *_a: {"snapshot": "http://10.0.0.9/s"}
+        try:
+            res = await server.endpoints["/server/pushraker/test"](
+                WebRequest("POST", dict(
+                    provider="gotify", gotify_server="https://g.example.com",
+                    secret="AbCdEf123456789", camera="case")))
+        finally:
+            c._test_out, c._fetch_snapshot_sync, pn.cfgmod.camera = kept
+        check("only a destination that can't have a picture: none is taken",
+              not any("snapshot" in ln or "picture." in ln
+                      for ln in res["lines"]), res)
         # Backup: the saved settings, no secrets; downloaded or sent
         nd = pn.cfgmod.new_destination
         saved_s = dict(c.settings, destinations=[
@@ -5189,6 +5202,9 @@ async def test_lookup_keeps_saves():
         check("lookup: the chat found is saved",
               tg.get("telegram_chat") == "42" and not tg.get("lookup_failed"),
               tg)
+        seen = (await c._view())["meta"]["found"]
+        check("lookup: whose chat it is, for the destination's page",
+              list(seen) == ["tg"] and seen["tg"], seen)
         check("lookup: the save made while it waited stays, in memory and "
               "on disk", c.settings["name"] == "Renamed"
               and c.settings["countdown"] == 7 and disk["name"] == "Renamed"
@@ -5803,7 +5819,7 @@ async def test_unusable_webcams():
     server = Server()
     server.extra_components = {"webcam": Webcams([
         # The Hi, after one was added in Fluidd: the live page as an iframe
-        Webcam("Camera", "/webcam/?action=snapshot", "http://192.0.2.220:8000",
+        Webcam("Camera", "/webcam/?action=snapshot", "http://192.0.2.41:8000",
                service="iframe"),
         Webcam("Broken", "/webcam/?action=snapshot", "/webcam/?action=stream"),
         Webcam("Good", "http://127.0.0.1:8081/snap.jpg", "/s")])}
@@ -6301,7 +6317,7 @@ async def test_camera_error_line():
         # UI link: another model's backup leaves it out, the same
         # model's restores it
         await server.endpoints["/server/pushraker/config"](
-            WebRequest("POST", {"printer_url": "http://192.0.2.220"}))
+            WebRequest("POST", {"printer_url": "http://192.0.2.41"}))
         u1 = json.loads(json.dumps(bk["backup"]))
         u1["from"]["printer"] = "Snapmaker U1"
         u1["settings"]["printer_url"] = "http://snapmaker-u1"
@@ -6309,14 +6325,14 @@ async def test_camera_error_line():
             WebRequest("POST", {"how": "restore", "backup": u1}))
         check("restore: another model's UI link is left out, this "
               "printer's stays",
-              res["view"]["printer_url"] == "http://192.0.2.220",
+              res["view"]["printer_url"] == "http://192.0.2.41",
               res["view"]["printer_url"])
         old_u1 = json.loads(json.dumps(u1))
         del old_u1["from"]
         res = await server.endpoints["/server/pushraker/backup"](
             WebRequest("POST", {"how": "restore", "backup": old_u1}))
         check("...also from a backup older than \"from\" (only U1s made "
-              "those)", res["view"]["printer_url"] == "http://192.0.2.220",
+              "those)", res["view"]["printer_url"] == "http://192.0.2.41",
               res["view"]["printer_url"])
         same = json.loads(json.dumps(bk["backup"]))
         same["settings"]["printer_url"] = "http://creality-hi.lan"
@@ -9182,7 +9198,7 @@ async def test_dave_printers():
     class R:
         stdout = json.dumps([
             {"ifname": "lo", "addr_info": [{"local": "127.0.0.1"}]},
-            {"ifname": "eth0", "addr_info": [{"local": "192.0.2.215"}]},
+            {"ifname": "eth0", "addr_info": [{"local": "192.0.2.51"}]},
             {"ifname": "wlan0", "addr_info": [{"local": "192.0.2.214"}]},
             {"ifname": "tailscale0", "addr_info": [{"local": "100.64.1.2"}]},
         ]).encode()
@@ -9192,7 +9208,7 @@ async def test_dave_printers():
     finally:
         sp.run = real_run
     check("U1 on the printer: its own addresses, Tailscale's included",
-          got == [{"name": "eth0", "address": "192.0.2.215"},
+          got == [{"name": "eth0", "address": "192.0.2.51"},
                   {"name": "wlan0", "address": "192.0.2.214"},
                   {"name": "tailscale0", "address": "100.64.1.2"}], got)
     c5 = pn.printers.detect(fx("flashforge-creator5-zmod"))

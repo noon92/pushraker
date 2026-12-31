@@ -131,7 +131,8 @@ msgstr "evaS"
 # code, symbols. Every other text has a key
 NOT_TEXT = {
     "Pushraker", "GitHub", "Gotify", "ntfy", "Pushover", "Telegram",
-    "Gmail", "Brevo", "@BotFather", "codemirror.net", "192.168.1.50",
+    "Gmail", "Brevo", "@BotFather", "pushover.net",
+    "pushover.net/apps/build", "codemirror.net", "192.168.1.50",
     "http://u1.home", "https://gotify.example.com", "123456789:ABC...",
     "https://discord.com/api/webhooks/...", "https://ntfy.example.com",
     "https://example.com/hook", "smtp.example.com", "printer@example.com",
@@ -461,7 +462,7 @@ def by_hand_tests():
         # (n==0 || n==1 is 1 for one: the second form)
         poedit = (
             'msgid ""\nmsgstr ""\n"Language: fa\\n"\n"Plural-Forms: '
-            'nplurals=2; plural=(n==0 || n==1);\\n"\n"X-Language-Name: Q'
+            'nplurals=2; plural=(n==0 || n==1);\\n"\n"X-Language-Name: فارسی'
             '\\n"\n"X-Language-Name-English: Q\\n"\n"X-Generator: Poedit'
             '\\n"\n' + SOURCE[SOURCE.index("\n#. A button."):]).replace(
                 'msgstr[0] ""\nmsgstr[1] ""',

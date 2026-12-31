@@ -1427,29 +1427,9 @@ msgctxt "save.js2.failed"
 msgid "{printer}: {error}"
 msgstr ""
 
-#. Save & Apply's window: a setting was turned on.
-msgctxt "save.js2.updates.on"
-msgid "Check for updates automatically on."
-msgstr ""
-
-#. Save & Apply's window: a setting was turned off.
-msgctxt "save.js2.updates.off"
-msgid "Check for updates automatically off."
-msgstr ""
-
 #. Save & Apply's window, a red line: a setting couldn't be saved. {error} is why.
 msgctxt "save.js2.updates.failed"
 msgid "Check for updates automatically: {error}"
-msgstr ""
-
-#. Save & Apply's window. System notifications are Pushraker's own (its errors and updates).
-msgctxt "save.js2.system.saved"
-msgid "System notifications: saved."
-msgstr ""
-
-#. Save & Apply, a line in the window.
-msgctxt "save.js2.dnd.saved"
-msgid "Do not disturb: saved"
 msgstr ""
 
 #. Save & Apply, a line in the window.
@@ -1472,39 +1452,14 @@ msgctxt "save.js2.system.failed"
 msgid "System notifications: {error}"
 msgstr ""
 
-#. Save & Apply's window.
-msgctxt "save.js2.dest.saved"
-msgid "Destinations: saved."
-msgstr ""
-
 #. Save & Apply's window, a red line. {error} is why.
 msgctxt "save.js2.dest.failed"
 msgid "Destinations: {error}"
 msgstr ""
 
-#. Save & Apply's window: how many notifications the history keeps ({number}), or how many MB ({size}).
-msgctxt "save.js2.history.keep"
-msgid "Notification history: the newest {number} are kept, up to {size} MB."
-msgstr ""
-
-#. Save & Apply's window: no notifications are kept.
-msgctxt "save.js2.history.off"
-msgid "Notification history: off."
-msgstr ""
-
 #. Save & Apply's window, a red line. {error} is why.
 msgctxt "save.js2.history.failed"
 msgid "Notification history: {error}"
-msgstr ""
-
-#. Save & Apply's window: debug logging (a detailed log) is on; {size} is its largest size.
-msgctxt "save.js2.debug.on"
-msgid "Debug logging on, at most {size} MB."
-msgstr ""
-
-#. Save & Apply's window: debug logging (a detailed log) is off; {size} is its largest size.
-msgctxt "save.js2.debug.off"
-msgid "Debug logging off, at most {size} MB."
 msgstr ""
 
 #. Save & Apply's window, a red line. {error} is why.
@@ -2367,14 +2322,14 @@ msgctxt "dest.pushover.user"
 msgid "User key"
 msgstr ""
 
-#. A Pushover destination, under "User key": the start of the sentence "Shown on your Pushover dashboard." The link "Pushover" follows.
+#. A Pushover destination, under "User key": the sentence ends with the link "pushover.net" and a full stop. Settings is a screen of the Pushover app.
 msgctxt "dest.pushover.user_hint.before"
-msgid "Shown on your"
+msgid "In the Pushover app, under Settings. Or sign in on"
 msgstr ""
 
-#. A Pushover destination, under "User key": the end of the sentence "Shown on your Pushover dashboard.", after the link "Pushover".
+#. A Pushover destination, under "User key": what follows the link "pushover.net".
 msgctxt "dest.pushover.user_hint.after"
-msgid "dashboard."
+msgid "."
 msgstr ""
 
 #. A Pushover destination: label. "Application API token" is Pushover's own name for it.
@@ -2387,9 +2342,14 @@ msgctxt "dest.pushover.show"
 msgid "Show"
 msgstr ""
 
-#. A Pushover destination, under the token.
-msgctxt "dest.pushover.token_hint"
-msgid "Create an application for the printer on pushover.net."
+#. A Pushover destination, under the token: the start of the sentence. The link "pushover.net/apps/build" follows.
+msgctxt "dest.pushover.token_hint.before"
+msgid "Create one on"
+msgstr ""
+
+#. A Pushover destination, under the token: what follows the link "pushover.net/apps/build". Application is Pushover's own word.
+msgctxt "dest.pushover.token_hint.after"
+msgid ". Pushover calls anything that sends notifications an application. Enter any name, for example Printer."
 msgstr ""
 
 #. A Pushover destination: label of the box for a device's name.
@@ -2972,6 +2932,11 @@ msgstr ""
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside Dark mode. "Turn on light for pictures" is a setting on a printer's General tab.
 msgctxt "dnd.js.dark.tip"
 msgid "Disables Turn on light for pictures."
+msgstr ""
+
+#. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There is one printer, without a light for pictures.
+msgctxt "dnd.js.dark.tip.no_light"
+msgid "This printer has no light that Pushraker can turn on."
 msgstr ""
 
 #. Pushraker's Do not disturb tab: after dnd.js.dark.tip, while the checkbox is greyed. There is one printer.
@@ -8658,7 +8623,7 @@ msgstr ""
 
 #. Standalone, Pushraker › Tailscale tab: the explanation behind the ? beside the heading. Tailscale is a private network service; a tailnet is one user's private network in it.
 msgctxt "home.ts.tip"
-msgid "Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-0-2-215-via-7."
+msgid "Open each printer's web page and camera from anywhere on your tailnet, through this computer: no Tailscale on the printer, no router settings. Each printer gets a Tailscale name, like 192-0-2-51-via-7."
 msgstr ""
 
 #. Standalone, Pushraker › Tailscale tab: the large link to the guide: its title.
@@ -13974,11 +13939,6 @@ msgctxt "srv.cmp.save.nothing"
 msgid "Could not write the settings: {why}. Nothing was saved."
 msgstr ""
 
-#. An error on the settings pages: a note after saving; Gotify is a service's name.
-msgctxt "srv.cmp.save.gotify"
-msgid "{destination}: text only (Gotify doesn't take pictures)."
-msgstr ""
-
 #. An error on the settings pages: a note after saving. Moonraker is the printer's software.
 msgctxt "srv.cmp.save.no_webcam"
 msgid "No webcam named \"{camera}\" in Moonraker; notifications are sent without camera images."
@@ -16418,7 +16378,7 @@ msgstr ""
 
 #. When a Telegram chat or a Discord user is looked up while saving: Start is Telegram's own button.
 msgctxt "srv.set.lookup.telegram_start"
-msgid "Open your bot in Telegram and press Start (or send it any message), then try again. To use a group, add the bot to it and send a message there."
+msgid "Open your bot in Telegram and press Start (or send it any message), then try again. It can take Telegram a few minutes to pass that on. To use a group, add the bot to it and send a message there."
 msgstr ""
 
 #. When a Telegram chat or a Discord user is looked up while saving: @BotFather is a Telegram account.
@@ -17644,6 +17604,11 @@ msgstr ""
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Bark's app shows a device key.
 msgctxt "srv.svc.why.device"
 msgid "device key not known"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.sms_refused"
+msgid "refused by the SMS provider"
 msgstr ""
 
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
@@ -21046,7 +21011,7 @@ msgctxt "srv.svc.tip.sms"
 msgid "SMS: a text message on any phone, without an app. Needs an account with an SMS provider that has an API; each message is paid for."
 msgstr ""
 
-#. A destination's tab: in red under Type.
+#. A destination's tab: a note in grey under Type.
 msgctxt "srv.svc.warn.sms"
 msgid "Text only: an SMS can't have a picture or buttons. Your SMS provider charges for each message."
 msgstr ""
@@ -21136,6 +21101,11 @@ msgctxt "srv.svc.bad.sms.address"
 msgid "API address must look like {example}"
 msgstr ""
 
+#. A destination's problem. {example}: an address.
+msgctxt "srv.svc.bad.sms.balance"
+msgid "Balance address must look like {example}"
+msgstr ""
+
 #. A destination's problem.
 msgctxt "srv.svc.bad.sms.key"
 msgid "Enter the API key"
@@ -21144,6 +21114,11 @@ msgstr ""
 #. A destination's problem, under the box for one of an SMS provider's field names.
 msgctxt "srv.svc.bad.sms.name"
 msgid "Enter the field name from your SMS provider's instructions"
+msgstr ""
+
+#. A destination's problem, under the box for one of an SMS provider's field names.
+msgctxt "srv.svc.bad.sms.letters"
+msgid "A field name has only letters A to Z, digits, _, - and dots, and no spaces"
 msgstr ""
 
 #. A destination's problem, under the box for one of an SMS provider's field names.

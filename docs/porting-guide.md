@@ -426,8 +426,8 @@ longer". Enough data is:
   method can differ.
 
 Without that, leave `time_note` empty: no line is better than a guess.
-Write the number of prints, the dates and the average misses in a comment
-next to it.
+Write the average misses in a comment next to it. Leave out how many prints
+there were and when: that tells about the person whose printer it is.
 
 ### 4.5 Calibrations and hardware rows
 

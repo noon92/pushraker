@@ -303,7 +303,7 @@ def test_tab(url, p):
         want = [f"sat 00:00-24:00 off to={ids['Tablet']} on=printer",
                 f"{ALWAYS} 22:00-07:00 lower,by2,faults to=* on=*"]
         check("Save & Apply: only that", times(pg) == want
-              and "Do not disturb: saved" in said
+              and "Settings saved and applied." in said
               and not pg.locator("#pr-unsaved").is_visible(),
               (times(pg), said))
         pg.reload()

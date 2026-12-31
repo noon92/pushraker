@@ -146,8 +146,9 @@ async def test_numbers():
           (cost.typed(p, "pla"), cost.typed(p, "PLA-CF")) == (.02, .04))
     check("...or not at all", cost.typed({"PLA": 20.}, "PLA-CF") is None)
     check("the currency", [cost.shown(4.2, c) for c in (
-        "", "€", "$", "US$", "$", "USD")] == [
-            "4.20", "4.20 €", "$4.20", "US$4.20", "$4.20", "4.20 USD"])
+        "", "€", "$", "US$", "USD", "₽", "£", "₱", "₡", "kr")] == [
+            "4.20", "4.20 €", "$4.20", "US$4.20", "4.20 USD", "4.20 ₽",
+            "£4.20", "₱4.20", "₡4.20", "4.20 kr"])
     check("...one with nothing smaller", cost.shown(4.2, "JPY") == "4 JPY")
     check("...¥ is the yuan's too: 0.48 isn't ¥0",
           cost.shown(.48, "¥") == "¥0.48")

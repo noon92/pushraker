@@ -77,7 +77,7 @@ def run_hostlog_tests():
         check("scrub: webhook key, IP, MAC, URL login, JSON secret, Bearer",
               hostlog.scrub(
                   'GET /p/x/server/pushraker/hook?key=abc123 from '
-                  '10.6.9.107 aa:bb:cc:dd:ee:ff http://u:pw@h/ '
+                  '10.0.0.7 aa:bb:cc:dd:ee:ff http://u:pw@h/ '
                   '{"access_code": "73404123"} Bearer tk_secret') ==
               'GET /p/x/server/pushraker/hook?key=<removed> from '
               '<ip> <mac> http://<removed>@<host>/ '

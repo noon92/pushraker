@@ -2112,9 +2112,10 @@ class Host:
 
     @staticmethod
     def _login_line(p: Printer, said: str) -> web.Response:
-        return web.json_response({"line": i18n.t(
-            "srv.host.printer.login.connected")
-            if p.client.connected.is_set() else i18n.t(
+        # (waits: the page says only that, not that all is well)
+        there = p.client.connected.is_set()
+        return web.json_response({"waits": not there, "line": i18n.t(
+            "srv.host.printer.login.connected") if there else i18n.t(
                 "srv.host.printer.login.waiting", error=said or i18n.t(
                     "srv.host.printer.login.trying"))})
 

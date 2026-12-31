@@ -128,7 +128,7 @@ async def test_no_answer():
                     ok, e = await attempts(kind, url % port)
                 check(f"{kind}, {name}: three times, not sixteen",
                       not ok and len(got) == 3
-                      and "never answered" in str(e["log"]), (len(got), e))
+                      and "without a clear answer" in str(e["log"]), (len(got), e))
 
         def refuse(k, f, got):
             f.readline()
@@ -167,6 +167,47 @@ async def test_no_answer():
         with serving(second) as (port, got):
             ok, _ = await attempts("webhook", f"json://127.0.0.1:{port}/x")
         check("the third is answered: sent", ok and len(got) == 3, len(got))
+
+
+async def test_sms():
+    print("An SMS is paid for each time")
+    for what, head, body, most in (
+            ("200, HTML that isn't a page", "200 OK", b"OK ID:12<br>", 1),
+            ("200, XML called HTML", "200 OK", b"<?xml version='1.0'?><r>"
+             b"<status>success</status></r>", 1),
+            ("200, a login page", "200 OK",
+             b"<!DOCTYPE html><html><body>Sign in</body></html>", 3),
+            ("500", "500 No", b"x", 3), ("504", "504 No", b"x", 3),
+            ("524", "524 No", b"x", 3)):
+        def serve(k, f, got):
+            got.append(whole(f))
+            k.sendall(f"HTTP/1.1 {head}\r\nContent-Type: text/html\r\n"
+                      f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
+        for to in ("+15550100001", "+15550100001, +15550100002"):
+            d = dict(st.new_destination("sms", "s"), secret="key123456",
+                     service_key_name="api_key", service_to_name="to",
+                     service_text_name="message", service_channel=to)
+            with serving(serve) as (port, got):
+                d["service_server"] = f"http://127.0.0.1:{port}/send"
+                url = st.row_url(st.view(dict(
+                    st.defaults("U1"), enabled=True, destinations=[d]), d),
+                    "complete", "default", st.Env())
+                ok, e = await attempts("sms", url)
+            each = [sum(n in b for _h, b in got)
+                    for n in (b"0100001", b"0100002")]
+            check(f"{what}, {to.count('+')} recipient(s): {most} at most",
+                  ok is (most == 1) and max(each) == most, (ok, each, e))
+
+
+def test_page_begins():
+    begins = pn.servicesend._begins_as_page
+    check("what begins as a page", begins(b"\xef\xbb\xbf <?xml version='1.0'?>"
+          b"<!-- a --> <!-- b --><HTML>") and begins(b"<!doctype html>")
+          and not begins(b"OK<br>") and not begins(b"") and not begins(
+              b"<!-- a"))
+    t0 = time.monotonic()
+    begins(b"<!-- a -->" * 5000 + b"<div>")
+    check("many comments take no time", time.monotonic() - t0 < .5)
 
 
 async def test_several():
@@ -442,11 +483,12 @@ def test_byte_by_byte():
 
 
 def main():
-    for t in (test_slow_answer, test_no_answer, test_several, test_given_up,
-              test_moved):
+    for t in (test_slow_answer, test_no_answer, test_sms, test_several,
+              test_given_up, test_moved):
         asyncio.run(t())
     test_stopping()
     test_byte_by_byte()
+    test_page_begins()
 
 
 if __name__ == "__main__":

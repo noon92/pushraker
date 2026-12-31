@@ -1371,10 +1371,10 @@ def run_routing_tests():
     check("none: not sent", "complete" not in st.render_options(s2, ENV))
     # The UI link's address changed: the other links using it follow
     us = st.defaults("U1")
-    us["printer_url"] = "http://192.0.2.215"
-    us["live_camera"] = "http://192.0.2.215:8080/webcam/?action=stream"
+    us["printer_url"] = "http://192.0.2.51"
+    us["live_camera"] = "http://192.0.2.51:8080/webcam/?action=stream"
     us["buttons"] = {"slots": [{"kind": "ui"}, {"kind": "custom", "name":
-                     "Fluidd", "url": "http://192.0.2.215:4408/"},
+                     "Fluidd", "url": "http://192.0.2.51:4408/"},
                      {"kind": "custom", "name": "Other",
                       "url": "http://192.0.2.9/"}], "fault": {"kind": "error"}}
     out = st.validate({"printer_url": "http://snapmaker-u1"}, us, ENV)
@@ -1544,10 +1544,10 @@ def run_remote_access_tests():
               ("Live Camera", "http://u1.home:8080/stream")]
           and v["printer_url"] == "http://u1.home:4408/", st.links(
               v, "complete", env))
-    w = st.validate({"remote_host": "192-0-2-215-via-72"}, v, env)
+    w = st.validate({"remote_host": "192-0-2-51-via-72"}, v, env)
     check("...another IP or hostname: the same ports and paths",
-          w["printer_url"] == "http://192-0-2-215-via-72:4408/"
-          and w["live_camera"] == "http://192-0-2-215-via-72:8080/stream",
+          w["printer_url"] == "http://192-0-2-51-via-72:4408/"
+          and w["live_camera"] == "http://192-0-2-51-via-72:8080/stream",
           w["printer_url"])
     for bad in ("u1.home:8080", "http://u1.home", "u1 home", "a..b", "-u1.home",
                 "192.0.2.999", "u1/x"):
@@ -1567,11 +1567,11 @@ def run_remote_access_tests():
     check("...a button's port and path checked", ok)
     # From before: the UI link and a typed Live Camera link
     old = fresh()
-    old.update(printer_url="http://192.0.2.215:4408/",
-               live_camera="http://192.0.2.215:8080/stream")
+    old.update(printer_url="http://192.0.2.51:4408/",
+               live_camera="http://192.0.2.51:8080/stream")
     st.migrate_remote(old)
     check("old settings: the IP from the UI link, the ports and paths on "
-          "the buttons", old["remote_host"] == "192.0.2.215"
+          "the buttons", old["remote_host"] == "192.0.2.51"
           # (the first the Web UI, the second the Live Camera; their
           # ports and paths kept once for each kind: Button/link URLs)
           and old["buttons"]["slots"][0] == {"kind": "ui"}
@@ -3338,16 +3338,17 @@ def run_shared_lookup_tests():
             shared.save([bot])
             stores = [st.Store(os.path.join(d, n), os.path.join(d, n), n,
                                shared=shared) for n in ("One", "Two")]
-            for store in stores:
-                s = dict(st.defaults(store.name), enabled=True,
+            for name, store in zip(("One", "Two"), stores):
+                s = dict(st.defaults(name), enabled=True,
                          destinations=[dict(bot)], dest_channels={
-                             "tg": "" if store.name == "One" else "77"})
+                             "tg": "" if name == "One" else "77"})
                 said = st.dest_lookups(s)
                 store.save(s)
-                check(f"{store.name}: looked up only where it is empty",
-                      bool(said) == (store.name == "One"), said)
+                check(f"{name}: looked up only where it is empty", said == (
+                    {"tg": ("42", "Telegram chat found")}
+                    if name == "One" else {}), said)
             got = [st.view(s, s["destinations"][0])["telegram_chat"]
-                   for s in (store.load() for store in stores)]
+                   for s in [store.load() for store in stores]]
             check("each has its own after both were saved",
                   got == ["42", "77"], got)
     finally:

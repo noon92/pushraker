@@ -148,7 +148,7 @@ def test_new_key(pg, url):
     shot(pg, "key-typed", "#nt-login-field")
     said = S.save(pg)
     check("the right one: connected and saved",
-          "Connected" in said and where(pg, url)["ender"]["name"]
+          said.strip() == "Settings saved and applied." and where(pg, url)["ender"]["name"]
           == "Ender 3", said)
     check("...the box is empty again, nothing unsaved",
           pg.input_value("#nt-login") == ""

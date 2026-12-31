@@ -482,11 +482,24 @@ _GSM_AS = {"…": "...", "–": "-", "—": "-", "‘": "'", "’": "'", "“": 
            "\u00a0": " ", "\u202f": " "}
 
 
-def _sms_room(text: str) -> Tuple[int, int, int]:
-    """(what a text takes, what one SMS holds, what each of several does)."""
-    if all(c in _GSM or c in _GSM_TWO for c in text):
-        return sum(2 if c in _GSM_TWO else 1 for c in text), 160, 153
-    return len(text.encode("utf-16-le", "replace")) // 2, 70, 67
+def _latin(text: str) -> bool:
+    return all(c in _GSM or c in _GSM_TWO for c in text)
+
+
+def _sms_count(text: str) -> int:
+    """How many SMSs a text takes: 160 Latin characters fit in one, or 153 in
+    each of several; 70 and 67 of any others. A character that takes the room
+    of two isn't split between two of them."""
+    latin = _latin(text)
+    wide = [2 if (c in _GSM_TWO if latin else c > "\uffff") else 1 for c in text]
+    if sum(wide) <= (160 if latin else 70):
+        return 1
+    each, count, used = 153 if latin else 67, 1, 0
+    for w in wide:
+        if used + w > each:
+            count, used = count + 1, 0
+        used += w
+    return count
 
 
 def _sms_fit(text: str, parts: int) -> str:
@@ -496,12 +509,11 @@ def _sms_fit(text: str, parts: int) -> str:
                             in ("So", "Sk")))
     text = re.sub(r"[ \t]+", " ", re.sub(r"(?m)^[ \t]+", "", text)).strip()
     plain = "".join(_GSM_AS.get(c, c) for c in text)
-    if _sms_room(plain)[1] == 160:
+    if _latin(plain):
         text = plain
 
     def fits(x: str) -> bool:
-        took, one, each = _sms_room(x)
-        return took <= (one if parts == 1 else each * parts)
+        return _sms_count(x) <= parts
     if fits(text):
         return text
     # (the start of a Russian text can be all Latin: each length is measured)
@@ -526,11 +538,57 @@ def _sms_login(name: Dict[str, str], key: str
     return {}, dict(data, **{name["key"]: key})
 
 
-def _sms_said(r: web.Response, *private: str) -> str:
-    said = r.content[:2000].decode("utf-8", "replace")
-    for x in private:
-        said = said.replace(x, "***") if x else said
+def _sms_said(r: web.Response, name: Dict[str, str], key: str,
+              *who: str) -> str:
+    """What the provider answered, without what is private in it: the key (its
+    last word too, without "Bearer"), the provider's own fields (a password
+    can be one), and the numbers, with + or without. Longest first."""
+    said = r.content[:2000].decode("utf-8", "replace").replace("\\/", "/")
+    extra = services.sms_extra(name.get("extra") or "", False) or {}
+    private = {key, key.split(" ")[-1]} | {
+        str(x) for x in extra.values() if len(str(x)) >= 5
+        and str(x).lower() != "false"}
+    for x in who:
+        private |= {x, x.lstrip("+")}
+    for x in sorted((x for x in private if x), key=len, reverse=True):
+        said = said.replace(x, "***")
     return said
+
+
+_SMS_PAGE = re.compile(rb"<(?:!doctype\s+html|html|head|body)\b", re.I)
+
+
+def _begins_as_page(text: bytes) -> bool:
+    """Whether an answer begins as a web page does, after an XML line and
+    comments (taken off one by one: a pattern for all of them can take
+    forever)."""
+    text = text[:2000].lstrip(b"\xef\xbb\xbf \t\r\n")
+    for start, end in [(b"<?xml", b">")] + [(b"<!--", b"-->")] * 20:
+        if text.startswith(start):
+            text = text.partition(end)[2].lstrip()
+    return bool(_SMS_PAGE.match(text))
+
+
+def _sms_refused(r: web.Response) -> bool:
+    """A 2xx whose own words say that nothing was sent: "success": false
+    ("ok" with some), or a list of messages with an error in each. Only what
+    can't mean anything else: a message sent and taken for a failure would be
+    sent, and paid for, again."""
+    try:
+        got = json.loads(r.content[:20000].decode("utf-8-sig"))
+    except (ValueError, RecursionError):
+        return False
+    if isinstance(got, list) and len(got) == 1:
+        got = got[0]
+    if not isinstance(got, dict):
+        return False
+    said = {str(k).lower(): v for k, v in got.items()}
+    if any(said.get(k) is False or str(said.get(k)).lower() == "false"
+           for k in ("success", "ok")):
+        return True
+    each = said.get("messages")
+    return isinstance(each, list) and bool(each) and all(
+        isinstance(m, dict) and bool(m.get("error-text")) for m in each)
 
 
 def _sms_body(name: Dict[str, str], data: Dict[str, Any]) -> Dict[str, Any]:
@@ -539,8 +597,9 @@ def _sms_body(name: Dict[str, str], data: Dict[str, Any]) -> Dict[str, Any]:
 
 def _sms(job: Job) -> None:
     """The key, the sender, the recipient and the text, under the names its
-    provider has for them. There is no standard for what one answers, so any
-    2xx is a message sent, and what it answered is logged as it is."""
+    provider has for them. There is no standard for what one answers: a 2xx
+    is a message sent unless it says that it isn't (_sms_refused), and what
+    it answered is logged as it is."""
     name = job.names
     headers, data = _sms_login(name, job.key)
     data[name["to"]] = job.to
@@ -549,9 +608,22 @@ def _sms(job: Job) -> None:
     if job.who:
         data[name["who"]] = job.who
     r = _call("POST", job.at, headers, **_sms_body(name, data))
-    said = _sms_said(r, job.key, job.to, job.who)
+    said = _sms_said(r, name, job.key, job.to, job.who)
+    if r.status_code in (500, 502, 504) or r.status_code >= 520:
+        # (a server that failed at it, or a gateway that lost its server:
+        # the message may have gone out. Like one without an answer, it isn't
+        # sent, and paid for, again and again for ten minutes)
+        arrived.no_answer()
+        raise Fail(code=r.status_code, said=said)
     if not _good(r):
         raise Fail(code=r.status_code, said=said)
+    if _begins_as_page(r.content):
+        # (a login page or a wrong address. Only what begins as a page does:
+        # many a simple provider answers "OK<br>" and calls it HTML)
+        arrived.no_answer()
+        raise Fail("page", said=said)
+    if _sms_refused(r):
+        raise Fail("sms_refused", code=r.status_code, said=said, again=True)
     log.info("%s%d %s", services.SMS_SAID, r.status_code, _tidy(said))
 
 
@@ -576,7 +648,7 @@ def sms_balance(d: Dict[str, Any]) -> str:
         return str(e.code) if e.code else i18n.t(CAUSES[e.cause])
     finally:
         _unchecked.tls = {}
-    return f"{r.status_code} {_tidy(_sms_said(r, d['secret']))}".strip()
+    return f"{r.status_code} {_tidy(_sms_said(r, name, d['secret']))}".strip()
 
 
 SENDERS: Dict[str, Callable[[Job], None]] = {
@@ -639,6 +711,14 @@ def _apart(job: Job) -> None:
                 deliver(job._replace(to=who))
         except Fail as e:
             fails.append(e)
+            if record.unsure:
+                # (an SMS that may have gone out all the same)
+                if not arrived.unsure_too_often(sent, who):
+                    break
+                record.missed[who] = i18n.t(
+                    CAUSES[e.cause], i18n.ENGLISH) if e.cause else str(e.code)
+                given_up = True
+                continue
             if e.cause in SAME_FOR_ALL or not e.cause and e.code >= 500:
                 break
             if not e.again:

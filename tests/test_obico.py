@@ -959,11 +959,11 @@ async def test_connect():
     ob.in_docker = lambda: True
     ob.gateway = lambda: "172.17.0.1"
     check("the order: the page's address, Pushraker's own, then Docker's "
-          "ways", ob.own_addresses("192.0.2.199", "192.168.7.7") == [
+          "ways", ob.own_addresses("192.0.2.31", "192.168.7.7") == [
               f"http://{h}:{s.port}" for h in (
-                  "192.0.2.199", "192.168.7.7", "host.docker.internal",
+                  "192.0.2.31", "192.168.7.7", "host.docker.internal",
                   "172.17.0.1", "localhost")],
-          ob.own_addresses("192.0.2.199", "192.168.7.7"))
+          ob.own_addresses("192.0.2.31", "192.168.7.7"))
     ob.LINK.same, ob.LINK.own = "", lambda: ""
     check("nothing that a phone could open: no address, not a wrong one",
           ob.LINK.outside("http://host.docker.internal:3334/x") == ""
@@ -972,7 +972,7 @@ async def test_connect():
           == "http://10.0.0.4:3334/x")
     ob.PORT, ob.on_network, ob.in_docker, ob.gateway, ob.DOCKER_HOST = keep
     check("the token goes by itself to the local network only",
-          ob.on_network("192.0.2.199") and ob.on_network("100.90.1.2")
+          ob.on_network("192.0.2.31") and ob.on_network("100.90.1.2")
           and ob.on_network("127.0.0.1") and not ob.on_network("8.8.8.8")
           and not ob.on_network("no.such.host.invalid"))
     await over(c)

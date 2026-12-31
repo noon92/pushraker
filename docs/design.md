@@ -457,8 +457,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   save", with a **blue Undo** button. Nothing looks gone before it is.
 - With anything unsaved, red **Unsaved changes** text sits above the
   buttons, like "Notifications are disabled".
-- Save & Apply runs in one console window and ends with a short report of
-  what worked and what didn't, per item.
+- Save & Apply runs in one console window. For settings it says what is wrong,
+  and "Settings saved and applied." once for each printer, nothing else (decided
+  31 Dec): what is good to know about one destination (whose chat was found, a
+  type's limit) is on that destination's own tab, the former until a restart. Things that are added or
+  removed (printers, plugins) have a line each.
 - **One Save & Apply for everything** (decided 12 Dec): on standalone,
   the Pushraker tabs (printers, plugins, port, password) are on every
   printer's page, and another printer opens without leaving the page.

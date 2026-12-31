@@ -72,7 +72,7 @@ def run_ntfy_tests():
     host = f"127.0.0.1:{srv.server_address[1]}"
     s = dict(st.defaults("Hi"), provider="ntfy", server=f"http://{host}",
              topic="hi_x9", auth="token", secret=TOKEN,
-             printer_url="http://192.0.2.220")
+             printer_url="http://192.0.2.41")
     env = st.Env()
     url = st.row_url(s, "complete", "high", env)
     check("its address", url.startswith("pntfy://") and "token=" in url, url)
@@ -92,7 +92,7 @@ def run_ntfy_tests():
           and g["body"].decode() == "Benchy: 50 % · ½", g)
     check("...with the buttons as ntfy actions",
           g["q"].get("actions", "").startswith("view, Web UI, "
-                                               "http://192.0.2.220/"), g)
+                                               "http://192.0.2.41/"), g)
     pic = os.path.join(tempfile.mkdtemp(), "snapshot.jpg")
     with open(pic, "wb") as f:
         f.write(b"\xff\xd8\xff\xe0" + b"\0" * 500)

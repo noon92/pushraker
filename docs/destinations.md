@@ -194,7 +194,7 @@ Direct messages come from a Discord bot that you create.
    server, press **Authorize**, then press **Save & Apply** again.
 4. Notifications now arrive as direct messages to the account that made
    the bot. To send a printer's notifications to another user, enter
-   that user's ID in the printer's **Channel** for the destination.
+   that user's ID as the printer's **User ID** on the destination's tab.
 
 If Pushraker reports that the bot can't message this user, they must be in
 a server that the bot is in too, and must allow direct messages there. In
@@ -381,7 +381,9 @@ many servers and many apps; Element is the best known app. You can use a
 public server such as matrix.org or a self-hosted one, and both are free.
 
 1. Create a second Matrix account for Pushraker, so that notifications
-   come from an account of their own and alert you.
+   come from an account of their own and alert you. Sign up with a user name,
+   an email address and a password, not with Google, Apple or another company:
+   such an account has no password, and Pushraker's token needs one.
 2. With your own account, create a room for the notifications. **Turn
    encryption off when you create the room.** Pushraker can't encrypt, and
    encryption can't be turned off later. Element turns it on for private
@@ -417,8 +419,10 @@ there is replaced every few minutes, so notifications sent with it soon
 fail with "the access token has expired or was signed out". A program that
 signs in by itself gets a token that lasts:
 
-1. Give Pushraker's Matrix account a password, if you made the account by
-   signing in with Google, Apple or another company.
+1. The account needs a password. One that was made by signing in with
+   Google, Apple or another company has none, and that company's password
+   doesn't work here ("Invalid username or password"). Create another account
+   with an email address and a password.
 2. On a computer, open a terminal (on Windows, Command Prompt). Enter this
    command on one line, with the account's user name and password in place
    of `printerbot` and `password`. For a server other than matrix.org,
@@ -655,11 +659,24 @@ Tunnel).
 service with apps for iPhone and Android, and for a computer's browser.
 After a 30-day trial, it is a one-time purchase for each of the three.
 
-In Pushraker, add a destination and set its **Type** to **Pushover**.
-Enter your **User key**, which is shown on your Pushover dashboard, and
-an **Application API token**, which you get by creating an application
-on pushover.net. To send to some of your devices only, enter their names
-in **Device (optional)**, separated by commas. Press **Send Test**, then **Save & Apply**.
+Pushover needs two codes: a **user key**, which says who gets the
+notifications, and an **API token**, which says what sends them.
+
+1. Install the Pushover app on your phone and create an account in it.
+2. Find your **user key**: it is in the app's **Settings**. It is also on
+   [pushover.net ↗](https://pushover.net) once you have signed in there.
+3. Create an **API token**: open
+   [Pushover's Create New Application page ↗](https://pushover.net/apps/build)
+   and sign in. Enter a name, for example "Printer", accept the terms, and
+   press **Create Application**. The next page shows the **API Token/Key**.
+   Pushover calls anything that sends notifications an application; there is
+   nothing to install.
+4. In Pushraker, add a destination and set its **Type** to **Pushover**. Paste
+   the two codes into **User key** and **Application API token**.
+5. Press **Send Test**, then **Save & Apply**.
+
+To send to some of your devices only, enter their names in
+**Device (optional)**, separated by commas.
 
 ## Signal
 
@@ -682,7 +699,7 @@ port to the internet.
      signal:
        image: bbernhard/signal-cli-rest-api
        environment:
-         - MODE=native
+         - MODE=normal
        volumes:
          - ./signal:/home/.local/share/signal-cli
        ports:
@@ -690,24 +707,36 @@ port to the internet.
        restart: unless-stopped
    ```
 
-2. Open `http://<computer>:8080/v1/qrcodelink?device_name=pushraker` in a
-   browser. It shows a QR code. In Signal on your phone, open **Settings >
-   Linked devices**, add a device and scan the code.
-3. In Pushraker, add a destination and set its **Type** to **Signal**.
+   If the computer already runs something on port 8080 (ntfy's container, for
+   example), write another number before the colon, such as `8081:8080`, and use
+   that number in the addresses below.
+
+2. On a computer's screen, not on your phone, open
+   `http://<computer>:8080/v1/qrcodelink?device_name=pushraker` in a browser.
+   It shows a QR code, which your phone has to scan. If it shows an error, wait
+   a few seconds for the program to start, then reload the page.
+3. In Signal on your phone, open **Settings > Linked devices**, add a device,
+   and scan the code. If Signal says that the code isn't valid, reload the page
+   for a new one.
+4. Check that the program has your account: open
+   `http://<computer>:8080/v1/accounts`. It shows your number. If it shows
+   `[]`, the link was lost, even when your phone lists the new device: remove
+   that device in Signal and repeat steps 2 and 3.
+5. In Pushraker, add a destination and set its **Type** to **Signal**.
    Enter the computer's address in **Server URL** (for example,
    `http://192.168.1.10:8080`) and the number of the linked account in
    **Sender's number**, with the country code.
-4. Enter who receives a printer's notifications in the printer's
+6. Enter who receives a printer's notifications in the printer's
    **Recipients** in the **Destinations** table: up to 5 numbers,
    usernames or group IDs, separated by commas. The address
    `http://<computer>:8080/v1/groups/<your number>` lists your groups with
    their IDs, which start with `group.`. If it shows `[]`, open
    `http://<computer>:8080/v1/receive/<your number>` once, then try again.
-   Press **Send Test**, then
-   **Save & Apply**.
+7. Press **Send Test**, then **Save & Apply**.
 
-Signal doesn't alert you about messages from your own account. If the
-linked account is your own, send to a group, or link a second account.
+Signal doesn't alert you about messages from your own account. If you send to
+your own number, they arrive in **Note to Self** without a sound. To be
+alerted, send to a group, or link a second account.
 
 ## Slack
 
@@ -717,23 +746,40 @@ companies. Slack's free plan is enough: it shows the messages of the last
 an automated account that you create and that belongs to your workspace
 (Slack's word for a group with its own channels).
 
-1. Open [Slack's list of your apps ↗](https://api.slack.com/apps), press
-   **Create New App**, choose **From scratch**, enter a name (for
-   example, "Printer") and pick your workspace.
-2. Open **OAuth & Permissions**. Under **Bot Token Scopes**, add
-   `chat:write`, which lets the app post, and `files:write`, which lets it
-   add pictures. Without `files:write`, notifications arrive as text only.
-3. On the same page, press **Install to Workspace** and allow it. Slack
-   then shows the **Bot User OAuth Token**, which starts with `xoxb-`.
-4. In Pushraker, add a destination, set its **Type** to **Slack** and
-   paste the token into **Bot User OAuth Token**.
-5. In Slack, open the channel that will receive the notifications and send
-   the message `/invite @Printer`, with your app's name. An app can only
-   post in channels it was added to.
-6. Click the channel's name. The channel's ID is at the bottom of the
-   window that opens, and starts with C. Enter the ID in the printer's
-   **Channel ID** in the **Destinations** table.
-7. Press **Send Test**, then **Save & Apply**.
+**Create the Slack app:**
+
+1. Open [Slack's list of your apps ↗](https://api.slack.com/apps) and press
+   **Create New App**. Under **From scratch**, choose **Pick features**, then
+   press **Continue**.
+2. Enter a name, for example "Printer", and choose your workspace. Press
+   **Continue** until Slack shows the app for review, then press **Create**. If
+   Slack asks again, press **Create Anyway**.
+3. In the menu on the left, open **OAuth & Permissions**. Scroll down to
+   **Bot Token Scopes** and press **Add an OAuth Scope**. Add `chat:write`,
+   which lets the app post, and then `files:write`, which lets it add
+   pictures. Without `files:write`, notifications arrive as text only.
+4. At the top of the same page, press **Install to** followed by your
+   workspace's name, and allow it. Slack then shows the **Bot User OAuth
+   Token**, which starts with `xoxb-`. Copy it.
+
+**Add the app to a channel:**
+
+5. In Slack, open the channel that will receive the notifications, and send
+   the message `/invite @appname`, with your Slack app's name in place of
+   `appname`. For an app called Printer, send `/invite @Printer`. A Slack app
+   can only post in channels it was added to.
+6. Open the channel's details: right-click the channel in the list on the left
+   and choose **View channel details**, or use the menu at the top of the
+   channel. The channel's ID is at the bottom of the **About** tab. It starts
+   with C. Copy it.
+
+**Set up Pushraker:**
+
+7. In Pushraker, add a destination, set its **Type** to **Slack**, and paste
+   the token into **Bot User OAuth Token**.
+8. Paste the channel's ID into the printer's **Channel ID** in the
+   **Destinations** table.
+9. Press **Send Test**, then **Save & Apply**.
 
 Unless you changed it, Slack only alerts your phone when a message
 mentions you. To be alerted, do one of these:
@@ -764,6 +810,13 @@ Every provider needs the same four things, but each has its own names for
 them. Your provider's instructions for sending an SMS through its API have
 the address and the names.
 
+**Before you pay for an account,** look at the example in the provider's
+instructions. Pushraker can use a provider that takes the key in the message
+or in a header called `Authorization`, and the message as a form or as one
+simple list of names and values in JSON. It can't use a provider that needs the
+key in a header with another name, such as `X-API-Key`, or one whose message
+has lists or groups inside it (more `[` or `{` after the first `{`).
+
 1. In your account with the SMS provider, create an API key.
 2. In Pushraker, add a destination and set its **Type** to **SMS**.
 3. Find the example for **curl** in the provider's instructions, which may call
@@ -773,18 +826,20 @@ the address and the names.
    is between `{` and `}`, else **Form**.
 4. Enter your **API key**, and as the **Sender** a number or a name that the
    provider allows.
-5. Enter the provider's names for the four fields. For example, the
-   instructions of one provider show this message:
+5. Enter the provider's names for the four fields. For example, if the
+   instructions show this message:
 
    ```
-   {"api_key": "...", "from": "...", "destinations": "...", "message": "..."}
+   {"api_key": "...", "from": "...", "to": "...", "message": "..."}
    ```
+
+   the names to enter are:
 
    | Box | Its name |
    |---|---|
    | **Field name: API key** | `api_key` |
    | **Field name: sender** | `from` |
-   | **Field name: recipient** | `destinations` |
+   | **Field name: recipient** | `to` |
    | **Field name: message** | `message` |
 
 6. Enter the number that will receive the messages in the printer's
@@ -798,11 +853,17 @@ the address and the names.
 **Field name: API key**, and enter the key as the instructions write the
 header, for example `Bearer`, a space and the key.
 
-**If a message doesn't arrive:** Pushraker counts a message as sent when the
-provider's server accepts it. Providers have no common way to say that a
-message wasn't delivered, and some accept a message that they then refuse.
-Read the answer in the Send Test window, and look in your account with the
-provider.
+**If the example has `-u name:password`:** that is a header, too. Enter
+`Authorization` in **Field name: API key**. As the key, enter `Basic`, a space,
+and the name, a colon and the password together in base64 (a way to write text
+that many programs and websites can convert to).
+
+**If a message doesn't arrive:** read the provider's answer in the Send Test
+window. When it says that the message was refused, usual reasons are no credit
+in the account, a sender's number or name that the provider hasn't approved, or
+a wrong field name. Providers have no common way to answer, and some accept a
+message that they don't deliver. When a test is reported as sent and doesn't
+arrive, look in your account with the provider.
 
 An SMS has no picture, no buttons and no emoji.
 
@@ -838,7 +899,9 @@ messages at your expense. Untick the box once the certificate is renewed.
 
 **To see how much is left in your account:** some providers have a web address
 for this. Enter it in **Balance address** and press **Check balance**.
-Pushraker shows what the provider answers, as it is. It doesn't check the
+Pushraker sends the API key along, so don't write the key into the address: a
+backup includes the address. Pushraker shows what the provider answers, as it is.
+It doesn't check the
 balance by itself, and doesn't tell you when it is low.
 
 ## Telegram
@@ -854,9 +917,10 @@ belongs only to you.
    its **Type** to **Telegram**, and paste the token into **Bot token**.
 3. In Telegram, open your new bot and press **Start**. A bot can only
    write to someone who has started it.
-4. Press **Send Test**. Pushraker finds your chat from your Start
-   message.
-5. Press **Save & Apply**.
+4. Press **Send Test**, then **Save & Apply**. Pushraker finds your chat
+   from your Start message. Telegram can take a few minutes to pass that
+   message on: if Pushraker asks you to press Start again, wait a little,
+   then press **Send Test** again.
 
 To send a printer's notifications to a different chat, enter that chat's
 ID in the printer's **Channel** for the destination (the
@@ -921,7 +985,7 @@ for example two ntfy servers and an email account.
 
 A destination that you add starts with the stock notifications that are
 on by default, for every printer, and with Pushraker's own system
-notifications. An email account starts with fewer: what still matters hours
+notifications. An email account and an SMS destination start with fewer: what still matters hours
 later, such as faults and **Print complete**. A webhook and an MQTT broker
 start with every notification.
 [Notifications](notifications.md) says which are on by default. The table on the destination's tab shows how many

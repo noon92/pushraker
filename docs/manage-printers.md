@@ -105,8 +105,8 @@ To connect again:
 1. Open the printer's **General** tab in Pushraker.
 2. Type the new access code, key or password in its box. The box is
    empty even though one is saved, because Pushraker never shows it.
-3. Press **Save & Apply**. The window says **Connected**, or why the
-   printer refused what you typed. A refused one isn't saved.
+3. Press **Save & Apply**. If the printer refuses what you typed, or can't
+   be reached, the window says so in red and why. A refused one isn't saved.
 
 The printer keeps all its settings.
 

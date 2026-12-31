@@ -77,7 +77,7 @@ SMS_PARTS_DEFAULT = "2"
 SMS_FIELDS = tuple(f for f, _ in SMS_NAMES) + (
     "service_format", "service_parts", "service_extra", "service_balance",
     "service_check_certificate")
-RX_SMS_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
+RX_SMS_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 
 RX_SECRET = {
     "slack": re.compile(r"xox[bp]-[A-Za-z0-9-]{10,250}"),
@@ -140,6 +140,7 @@ CAUSES = {
     "action": "srv.svc.why.action",
     "device": "srv.svc.why.device",
     "busy": "srv.svc.why.busy",
+    "sms_refused": "srv.svc.why.sms_refused",
     "large": "srv.svc.why.large",
     "moved": "srv.svc.why.moved",
     "odd": "srv.svc.why.odd",
@@ -523,8 +524,10 @@ def _sms_problems(v: Dict[str, Any]) -> List[Tuple[str, str]]:
     missing, had = sms_missing(v), set()
     for f, _ in SMS_NAMES:
         name = v[f]
-        if f in missing or name and not RX_SMS_NAME.fullmatch(name):
+        if f in missing:
             out.append((i18n.t("srv.svc.bad.sms.name"), f))
+        elif name and not RX_SMS_NAME.fullmatch(name):
+            out.append((i18n.t("srv.svc.bad.sms.letters"), f))
         elif name and name in had:
             out.append((i18n.t("srv.svc.bad.sms.twice"), f))
         had.add(name)
@@ -538,7 +541,7 @@ def _sms_problems(v: Dict[str, Any]) -> List[Tuple[str, str]]:
         if at and "#" not in at:
             v["service_balance"] = at
         else:
-            out.append((i18n.t("srv.svc.bad.sms.address", example=EXAMPLES[
+            out.append((i18n.t("srv.svc.bad.sms.balance", example=EXAMPLES[
                 "balance"]), "service_balance"))
     if v["service_format"] not in SMS_FORMATS:
         v["service_format"] = SMS_FORMATS[0]

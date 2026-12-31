@@ -837,8 +837,8 @@ DEST_STRING_FIELDS = DEST_PUSH_FIELDS + DEST_EMAIL_FIELDS
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
 # What one of them is entered for (merge_page)
 SECRET_BESIDE = ("type", "server", "auth", "username", "gotify_server",
-                 "service_server", "service_user", "email_host",
-                 "email_port", "email_security", "email_username")
+                 "service_server", "service_user", "service_balance",
+                 "email_host", "email_port", "email_security", "email_username")
 SECRET_SCOPES = ("secret_for", "email_password_for")
 DEST_FIELDS = DEST_STRING_FIELDS + ("email_port",) + SECRET_FIELDS \
     + SECRET_SCOPES
@@ -5626,7 +5626,12 @@ def secret_scope(s: Dict[str, Any]) -> str:
     if s["provider"] == "gotify":
         return f"gotify|{_hostname(s.get('gotify_server'))}"
     if s["provider"] in services.SERVERS:
-        return f"{s['provider']}|{_hostname(services.server_of(s))}"
+        host = _hostname(services.server_of(s))
+        # (SMS: the balance is asked for with the key, too)
+        left = _hostname(s.get("service_balance")) \
+            if s["provider"] == "sms" else ""
+        return f"{s['provider']}|{host}" + (
+            f"|{left}" if left and left != host else "")
     return s["provider"]
 
 
@@ -8700,10 +8705,11 @@ def discord_find_user(s: Dict[str, Any]) -> str:
     return line
 
 
-def dest_lookups(s: Dict[str, Any]) -> List[str]:
+def dest_lookups(s: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
     """What the page can't fill in, for each destination that's on: the
-    Telegram chat, the Discord bot's owner. Lines for the user."""
-    lines = []
+    Telegram chat, the Discord bot's owner. {destination's id: (what was
+    found, a line for its page that says whose it is)}."""
+    lines: Dict[str, Tuple[str, str]] = {}
     for d in s.get("destinations") or []:
         # (one whose lookup failed before: tried again)
         if not d["enabled"] or d["type"] not in LOOKED_UP or (
@@ -8740,7 +8746,7 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
                 s["dest_channels"] = dict(s.get("dest_channels") or {},
                                           **{d["id"]: v[field]})
         if line:
-            lines.append(line)
+            lines[d["id"]] = (str(v[field] or ""), line)
     return lines
 
 

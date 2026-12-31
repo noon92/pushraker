@@ -16,6 +16,7 @@ Prices are kept per gram here. Nothing here reads a file or the network."""
 
 from __future__ import annotations
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 # The typed prices' name for any material that isn't in the list
@@ -26,8 +27,17 @@ RX_MATERIAL = re.compile(r"[^\s,;=#<>\"][^,;=#<>\"\x00-\x1f]{0,23}")
 RX_CURRENCY = re.compile(r"[^\s\d,;=#<>\"\x00-\x1f]{1,8}")
 # (a kWh can have a price like 0.28765)
 RX_AMOUNT = re.compile(r"\d{1,7}(?:[.,]\d{1,6})?")
-# Written before the amount; any other currency after it
-BEFORE = ("$", "£", "¥", "₹", "₩", "₱", "₺", "₦")
+# The signs written after the amount, as every word and code is; any other
+# currency's sign goes before it
+AFTER = "€₽₴₫₸₾֏৳₮₭¢"
+
+
+def goes_before(cur: str) -> bool:
+    """"$4.20", "US$4.20", but "4.20 €", "4.20 USD"."""
+    return bool(cur) and unicodedata.category(cur[-1]) == "Sc" \
+        and cur[-1] not in AFTER
+
+
 # No smaller unit in use (¥ isn't one: it is the yuan's sign too, and a
 # print of 0.48 would be "¥0")
 WHOLE = ("₩", "JPY", "KRW", "HUF", "FT", "VND", "₫", "IDR", "RP", "CLP")
@@ -131,7 +141,7 @@ def shown(value: float, currency: str = "") -> str:
     number = f"{value:.0f}" if cur.upper() in WHOLE else f"{value:.2f}"
     if not cur:
         return number
-    return f"{cur}{number}" if cur.endswith(BEFORE) else f"{number} {cur}"
+    return f"{cur}{number}" if goes_before(cur) else f"{number} {cur}"
 
 
 def currency_of(answer: Any) -> str:

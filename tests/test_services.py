@@ -152,9 +152,18 @@ class Fake(BaseHTTPRequestHandler):
         # header, at the other address)
         if p == "/sms/send/":
             if g["json"].get("api_key") != KEYS["sms"]:
-                return 401, {"success": False, "error": "bad key " + str(
+                return 401, {"success": False, "reason": "bad key " + str(
                     g["json"].get("api_key"))}
-            return 200, {"success": True, "to": g["json"]["destinations"]}
+            return 200, {"success": True, "to": g["json"]["to"]}
+        if p.startswith("/sms-said/"):
+            return 200, SMS_SAYS[p[10:]]
+        if p == "/sms-page":
+            return 200, b"<!DOCTYPE html><html><body>Sign in</body></html>"
+        if p == "/sms-gone":
+            return 504, b"no server"
+        if p == "/sms-echo":
+            return 401, ("no: " + KEYS["sms"] + " false 15550100004 hidden7 "
+                         "5550100003").encode()
         if p == "/balance":
             return (405, b"no") if self.command == "POST" else (
                 200, b"left: 17 for " + self.path.encode())
@@ -162,6 +171,23 @@ class Fake(BaseHTTPRequestHandler):
             return (201, b"OK 1") if self.headers.get("Authorization") \
                 == "Bearer " + KEYS["sms"] else (403, b"no")
         return 404, b"<html>nothing</html>"
+
+
+# What SMS providers answer with a 200: (sent or not, the words)
+SMS_SAYS = {
+    "no": {"success": False, "result": None, "reason": "no credit"},
+    "no-text": {"Success": "false", "message": "blocked"},
+    "no-ok": {"ok": False},
+    "no-list": {"message-count": "1", "messages": [
+        {"status": "4", "error-text": "Bad Credentials"}]},
+    "yes": {"success": True, "reason": "", "error": None},
+    "yes-list": {"messages": [{"status": "0", "message-id": "0A"}]},
+    "yes-half": {"messages": [{"status": "0"}, {
+        "status": "4", "error-text": "x"}]},
+    "yes-plain": b"OK 1", "yes-other": {"error_code": None, "status": "queued"},
+    "yes-odd": [1, 2], "yes-html": b"OK ID:12345<br>\n",
+    "yes-xml": b"<?xml version='1.0'?><response><status>success</status>"
+               b"</response>"}
 
 
 SRV = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
@@ -199,7 +225,7 @@ GOOD = {
                 service_user="5550100003", service_channel="+15550100004",
                 service_key_name="api_key",
                 service_sender_name="from",
-                service_to_name="destinations",
+                service_to_name="to",
                 service_text_name="message", service_format="json",
                 service_parts="2",
                 service_extra="", service_balance="",
@@ -604,7 +630,7 @@ def t_sms():
     g = GOT[-1]
     check("exactly the four fields, as JSON", ok is True and g["json"] == {
         "api_key": KEYS["sms"], "from": "5550100003",
-        "destinations": "+15550100004",
+        "to": "+15550100004",
         "message": "U1 complete\n\u043a\u0443\u0431\u0438\u043a.gcode"
                          "\n60 \u00b0C"}, g["json"])
     check("no button and no link in it", WEB not in str(g["json"])
@@ -623,6 +649,9 @@ def t_sms():
           len(fit(ru + "a" * 200, 1)) == 70)
     check("one past where it is cut doesn't", len(fit("a" * 200 + ru, 1))
           == 160)
+    check("a character of two isn't split between two SMSs",
+          servicesend._sms_count("a" * 152 + "{" + "a" * 152) == 3
+          and servicesend._sms_count(fit("a" * 152 + "{" + "a" * 200, 2)) == 2)
     check("{ takes the room of two", fit("{" * 81, 1) == "{" * 78 + "...")
     check("60 \u00b0C \u2026 doesn't cost an English text its room",
           fit("60 \u00b0C\u2026", 1) == "60 C...")
@@ -634,27 +663,69 @@ def t_sms():
     check("refused: its status and its words, without the key", ok is False
           and why == "401 Unauthorized" and said[0].startswith("401 ")
           and "bad key ***" in said[0], (why, said))
+    for says in SMS_SAYS:
+        ok, why = go("sms", service_server=BASE + "/sms-said/" + says)
+        check(f"a 200 that says {says}", ok is says.startswith("yes")
+              and (ok or why == "refused by the SMS provider"), (ok, why))
+    ok, why = go("sms", service_server=BASE + "/sms-said/no")
+    said = services.sms_answers(SAID)
+    said_no = said
+    ok, why = go("sms", service_server=BASE + "/sms-page")
+    check("a web page isn't an SMS that was sent", ok is False
+          and "web page" in why, (ok, why))
+    ok, why = go("sms", service_server=BASE + "/sms-gone")
+    check("a gateway without its server: said", ok is False
+          and why == "504 Gateway Timeout", (ok, why))
+    go("sms", service_server=BASE + "/sms-echo", secret="Bearer "
+       + KEYS["sms"], service_key_name="Authorization",
+       service_extra="password=hidden7; test=false")
+    said = services.sms_answers(SAID)
+    check("nothing private in what is logged", len(said) == 1
+          and said[0] == "401 no: *** false *** *** ***", said)
+    said = said_no
+    check("...its words are told", len(said) == 1 and said[0].startswith(
+        "200 ") and "no credit" in said[0], said)
     ok, _ = go("sms", service_server=BASE + "/sms-form",
                service_key_name="Authorization",
                secret="Bearer " + KEYS["sms"], service_format="form",
                service_user="", service_sender_name="")
     check("as a form, the key in the Authorization header, no sender",
           ok is True and set(GOT[-1]["form"]) == {
-              "destinations", "message"}, GOT[-1])
+              "to", "message"}, GOT[-1])
     ok, _ = go("sms", service_channel="+15550100004, +15550100005")
+    people = pn.PushNotifications._people
+    check("...and the time that takes is counted", people(types.SimpleNamespace(
+        email=False, channel="sms", ap=[], url=made(dest(
+            "sms", service_channel="+15550100004, +15550100005"),
+            "default"))) == 2)
     check("two recipients: a message each", ok is True and [
-        x["json"]["destinations"] for x in GOT] == [
+        x["json"]["to"] for x in GOT] == [
             "+15550100004", "+15550100005"], GOT)
     check("numbers as people write them", st.tidy_field(
         "sms", "service_channel", "001-555-010 0004; +1 (555) 010.0005")
         == "+15550100004, +15550100005")
+    for left, kept in (("https://api.example.com/left", True),
+                       ("https://other.example.org/left", False)):
+        was = st.defaults("U1")
+        d = dict(st.new_destination("sms", "s"), secret="k" * 12, name="S",
+                 service_server="https://api.example.com/send")
+        d["secret_for"] = st.secret_stamp(st.view(dict(
+            was, destinations=[d]), d))
+        was["destinations"] = [d]
+        got = st.validate({"destinations": [dict(
+            {k: v for k, v in d.items() if not k.startswith("secret")},
+            service_balance=left)]}, was, ENV)["destinations"][0]
+        check(f"a balance address at {left[8:]}: the key is "
+              + ("kept" if kept else "asked for again"),
+              bool(got["secret"]) is kept, got["secret"])
     check("an address keeps the / at its end", GOT[-1]["path"]
           == "/sms/send/", GOT[-1]["path"])
     check("by default, only what email gets", st.dest_group("sms") == "email")
 
     go("sms", service_extra='type=text; test=true; n=5; id="007"; z=05')
     check("a provider's own fields go too", {
-        k: v for k, v in GOT[-1]["json"].items() if len(k) < 5} == {
+        k: v for k, v in GOT[-1]["json"].items()
+        if k not in ("api_key", "from", "to", "message")} == {
             "type": "text", "test": True, "n": 5, "id": "007", "z": "05"},
         GOT[-1]["json"])
     check("a number without its country code is refused", not any(

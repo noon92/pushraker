@@ -312,7 +312,7 @@ def test_page(b, url, name):
 
 def test_printer(b, url):
     pg = test_page(b, url, "a printer")
-    for host in ("192.168.100.215", "snapmaker-u1.tail12ab34.ts.net"):
+    for host in ("192.168.1.50", "snapmaker-u1.tail12ab34.ts.net"):
         tab(pg, "general")
         pg.fill("#nt-remote-host", host)
         settle(pg, 300)

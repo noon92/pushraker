@@ -209,7 +209,7 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"device_id|deviceid|dev_id|printer_id|user_name|mqtt_user|"
                  r"http_user|printhost_user|latitude|longitude|"
                  r"bind_dn|base_dn|ldap_host|allowed_users|notify_groups|"
-                 r"service_channel)")
+                 r"service_channel|service_extra|service_user)")
 _WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
 # "email", but nothing private: how it is sent (support needs them)
 _EMAIL_OPEN = ("email_port", "email_security", "email_check_certificate")
@@ -443,9 +443,16 @@ _PAGES_PATH = re.compile(r"/(?:docs|developers|kb|wiki|en|static)(?:/|$)")
 # Endings of names that are addresses on the internet or at home, where
 # no "://" says so
 _ENDS = (r"(?:com|net|org|io|sh|dev|app|me|ai|co|cloud|link|info|biz|xyz|"
-         r"site|online|space|tech|house|home|lan|local|direct|page|run|eu|"
-         r"uk|de|fr|nl|it|es|pl|cz|at|ch|be|se|dk|fi|ie|pt|gr|ru|ua|us|"
-         r"ca|mx|br|ar|au|nz|jp|cn|kr|tr|za|example)")
+         r"site|online|space|tech|house|home|lan|local|direct|page|run|"
+         # (every country's, but for md, mm, mo, ps, py, rs and so: the end
+         # of a file's name or a unit, "gcode_macro.py/12", "5.mm/s")
+         r"example|a[cdefgilmoqrstuwxz]|b[abdefghijmnorstwyz]|"
+         r"c[acdfghiklmnoruvwxyz]|d[ejkmoz]|e[ceghrstu]|f[ijkmor]|"
+         r"g[abdefghilmnpqrstuwy]|h[kmnrtu]|i[delmnoqrst]|j[emop]|"
+         r"k[eghmnrwyz]|l[abcikrstuvy]|m[aceghklnpqrstuvwxyz]|"
+         r"n[acefgilopruz]|om|p[aefghklmnrtw]|qa|r[eouw]|"
+         r"s[abcdegijklmnrstuvxyz]|t[cdfghjklmnortvwz]|u[agksyz]|"
+         r"v[aceginu]|w[fs]|y[et]|z[amw])")
 _END = re.compile(_ENDS)
 # (a quick look for one, then all of it. Its host may be out already)
 _BARE_HINT = re.compile(r"(?i)(?:\." + _ENDS + r"|\.\d{1,3}|localhost|"
@@ -2435,7 +2442,7 @@ def channel_pieces(channel: str) -> List[str]:
         if "://" in x:
             out += address_pieces(x)
             continue
-        bare = x.lstrip("#@!")
+        bare = x.lstrip("#@!+")
         if bare.lower().startswith("notify."):
             bare = bare[7:]
         name, _, server = bare.partition(":")
@@ -2530,7 +2537,12 @@ def settings_literals(settings: object) -> List[str]:
         pieces(channel_pieces(str(d.get("service_channel") or "")))
         # (SMS: a second key can be among a provider's own fields)
         for x in str(d.get("service_extra") or "").split(";"):
-            add(x.partition("=")[2].strip().strip('"'), 5)
+            whole = x.partition("=")[2].strip().strip('"')
+            if whole.lower() == "false":
+                continue        # (every "false" would go)
+            add(whole, 5)
+            if len(whole) >= 5 and " " in whole:
+                found.add(whole)
         host(d.get("service_balance"))
         pieces(address_pieces(str(d.get("service_balance") or "")))
         if "." in str(d.get("email_host") or ""):
