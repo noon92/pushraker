@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0b4
+
+The fourth beta of 0.5.0.
+
+New: notifications by SMS, through a provider of your choice, and Dark mode
+in Do not disturb, which keeps the printer's light off when Pushraker takes
+pictures. A mail server of your own can be used with a certificate you made
+yourself.
+
+Pushraker uses less of the printer's memory. A service that answers slowly
+no longer gets the same notification several times, and a flood of
+notifications or incoming webhooks can't fill the memory.
+
+⚠️ **Other (Apprise address):** this type of destination, new in beta 3, is
+gone. If you used it, add a destination of another type.
+
 ## 0.5.0b3 (security)
 
 The third beta of 0.5.0, and a security update.
