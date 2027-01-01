@@ -570,6 +570,8 @@ UPDATE_BUSY_RETRY = 900.
 # The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg).
 # It keeps its name: older Pushrakers on the same printer set it too
 HOOKS_MACRO = "_NTFY_HOOKS"
+# What sets it in one line, newest name first
+HOOKS_SET = ("_PUSHRAKER_HOOKS_SET", "_NTFY_HOOKS_SET")
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
@@ -4408,7 +4410,7 @@ class PushNotifications:
                         "print-end and cancel snapshots", HOOKS_MACRO)
                 return
             # Only what Klipper doesn't have already, in one line when the
-            # macro file has _NTFY_HOOKS_SET (each command shows in the
+            # macro file has one of HOOKS_SET (each command shows in the
             # console, after every Klipper restart)
             res = await kapis.query_objects(
                 {f"gcode_macro {HOOKS_MACRO}": None}, default={})
@@ -4439,9 +4441,11 @@ class PushNotifications:
                         pass
             todo = {k: v for k, v in values.items()
                     if not same(have.get(k), v)}
-            if todo and f"gcode_macro {HOOKS_MACRO}_SET" in objs:
+            setter = next((n for n in HOOKS_SET
+                           if f"gcode_macro {n}" in objs), None)
+            if todo and setter:
                 args = " ".join(f"{k.upper()}={v}" for k, v in todo.items())
-                await kapis.run_gcode(f"{HOOKS_MACRO}_SET {args}")
+                await kapis.run_gcode(f"{setter} {args}")
             else:
                 for key, value in todo.items():
                     await kapis.run_gcode(

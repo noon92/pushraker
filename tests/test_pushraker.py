@@ -3778,6 +3778,16 @@ async def test_file_mode():
     await c._push_hooks()
     check("...in one _NTFY_HOOKS_SET line, only what Klipper doesn't have",
           GCODE == ["_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
+
+    async def with_both(self, default=None):
+        return await with_set(self) + ["gcode_macro _PUSHRAKER_HOOKS_SET"]
+    Klippy.get_object_list = with_both
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...by its new name where the macros have it",
+          GCODE == ["_PUSHRAKER_HOOKS_SET COMPLETE=2"], GCODE)
+    Klippy.get_object_list = with_set
     STATE["gcode_macro _NTFY_HOOKS"] = have
     GCODE.clear()
     c.hook_values = {}

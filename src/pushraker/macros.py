@@ -110,6 +110,7 @@ STUB_NONE = f"""{STUB_HEAD} from here: the ones that came with the printer
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "13b44e913cca0b83246408c0edf6eb92a77d749aef6b8fdd5d60a9983f0ac59f",
     "af5e3df2a25c06174c8812248ac92ea601db872241ca4fc2a08502f42138121f",
     "420c2320a0e3f03d44a071d71d6b338339561a3c07c4a23a0f2be7ed2966ca92",
     "36535370a6d9676ecee95aa7b011bd3eb3877fc6b572ac359c23825eedf274ec",

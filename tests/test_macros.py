@@ -353,11 +353,20 @@ def run_cancel_ends():
 def run_mixes():
     check("the version Klipper is asked for is the file's",
           Klipper(NEW).vars["_NTFY_HOOKS"]["version"]
-          == macros.macro_version(NEW) == 7)
+          == macros.macro_version(NEW) == 8)
     old_end = macro("PRINT_END", OLD_END, "PARK", "HEATERS_OFF")
     old_cancel = macro("CANCEL_PRINT", OLD_CANCEL, "PARK", "HEATERS_OFF")
     done = (["pushraker_hook complete"], 1, True)
     stopped = (["pushraker_hook cancelled"], 1, True)
+    got = []
+    for name in ("_PUSHRAKER_HOOKS_SET", "_NTFY_HOOKS_SET"):
+        k = Klipper(NEW)
+        k.run(name + " COMPLETE=2 FAULT=1 LIFT_CEILING=265")
+        v = k.vars["_NTFY_HOOKS"]
+        got.append([float(v[x]) for x in ("complete", "cancelled", "fault",
+                                          "lift_ceiling")])
+    check("the hooks are set by either name", got == [[2, 0, 1, 265]] * 2,
+          got)
     check("macros of earlier releases to try", len(RELEASES) == 4, RELEASES)
     for release, text in RELEASES.items():
         check(f"{release}'s macros are known (kept up to date)",
