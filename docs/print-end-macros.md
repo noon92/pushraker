@@ -95,9 +95,14 @@ Version 8 of the macros dropped the older names `_PRINT_END_NTFY`,
 your own macros or to your slicer's G-code, use `_PUSHRAKER_PRINT_END`,
 `_PUSHRAKER_CANCEL_PRINT` or `_PUSHRAKER_PAUSE_REASON` instead. A line with
 an older name does nothing anymore: Klipper shows "Unknown command" and
-carries on. If the **General** tab says that the
-printer has older macros, press **Replace macros**: the window says what
-changes.
+carries on.
+
+Pushraker 0.5 beta 4 and older don't know version 8 of the macros. If more
+than one Pushraker is connected to a printer, update all of them. If you
+went back to an older Pushraker, press **Replace macros** there.
+
+If the **General** tab says that the printer has older macros, press
+**Replace macros**: the window says what changes.
 
 ## Remove the macros
 

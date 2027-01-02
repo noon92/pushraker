@@ -40,7 +40,8 @@ sys.path.insert(0, HERE)
 import parts  # noqa: E402
 
 import test_macros as tm  # noqa: E402
-from test_macros import MACRO, NEW, RELEASES, check, macro  # noqa: E402
+from test_macros import (  # noqa: E402
+    FIRMWARE, MACRO, NEW, RELEASES, check, macro)
 
 OLD = RELEASES["v0.5.0b4"]
 from pushraker import extensions, macros  # noqa: E402
@@ -161,7 +162,9 @@ class Klippy(tm.Klipper):
                 text = self.bodies[name].render(
                     params=args, rawparams=rest.strip(),
                     printer=self.printer(),
-                    action_respond_info=self.info, **self.vars[name])
+                    action_respond_info=self.info,
+                    action_call_remote_method=self.remote,
+                    **self.vars[name])
                 self.running.add(name)
                 try:
                     self.run(text)
@@ -646,6 +649,22 @@ async def run_renamed():
         check("...a second copy is never added beside one that came with "
               "the printer", (await macros.status(Printer(**{
                   "printer.cfg": text + own})))["elsewhere"])
+        # (these beside them, a firmware's: whichever Klipper read last,
+        # one picture, and they count as the older ones)
+        for texts in ((NEW, text), (text, NEW)):
+            two = Printer(**{"printer.cfg": "".join(texts) + FIRMWARE.split(
+                "\n[gcode_macro CANCEL_PRINT]")[0]})
+            k = two.klipper
+            k.env.globals["config"] = [MACRO + n for n in k.bodies]
+            for o in macros.MACRO_OBJECTS:
+                for v in ("complete", "cancelled", "fault"):
+                    k.run("SET_GCODE_VARIABLE MACRO=" + o.split()[1]
+                          + f" VARIABLE={v} VALUE=2")
+            got = two.ends()
+            check("...beside these: the end is reported, older ones count",
+                  set(got) == {"pushraker_hook complete"}
+                  and "HEATERS_OFF" in k.ran
+                  and await macros.running(two) < 8, (got, k.ran))
         await macros.install(p)
         files = dict(p.files)
         check("...until Klipper restarts it goes on as before",

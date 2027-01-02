@@ -142,6 +142,9 @@ To go back to the older version:
 3. Delete `pushraker.conf`, and `pushraker.secrets` if it has a copy.
 4. Rename the copies to `pushraker.conf` and `pushraker.secrets`.
 5. Restart Moonraker, or start Pushraker again.
+6. If the older version's **General** tab offers **Replace macros**, press
+   it: an older Pushraker can't use the
+   [macros](print-end-macros.md#keep-them-up-to-date) of a newer one.
 
 Changes you made after the upgrade aren't in the copies.
 

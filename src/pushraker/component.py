@@ -567,8 +567,6 @@ UPDATE_WAKE = 300.
 # ...and a check that comes due while printing waits this long and tries
 # again (Moonraker doesn't look for updates during a print job)
 UPDATE_BUSY_RETRY = 900.
-# The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg).
-# It keeps its name: older Pushrakers on the same printer set it too
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
@@ -4398,9 +4396,8 @@ class PushNotifications:
         kapis: APIComp = self.server.lookup_component("klippy_apis")
         try:
             objs = await kapis.get_object_list(default=[])
-            obj = macros.hooks_in(objs)
-            hooks = obj.split(" ")[-1]
-            if not obj:
+            loaded = [o for o in macros.MACRO_OBJECTS if o in objs]
+            if not loaded:
                 if not self._hooks_warned:
                     self._hooks_warned = True
                     logging.warning(
@@ -4408,50 +4405,57 @@ class PushNotifications:
                         "include pushraker.cfg in printer.cfg for the "
                         "print-end and cancel snapshots")
                 return
-            # Only what Klipper doesn't have already, in one line when the
-            # macro file has the macro for it (each command shows in the
-            # console, after every Klipper restart)
-            res = await kapis.query_objects(
-                {obj: None}, default={})
-            have = res.get(obj) or {}
-            if "via_console" not in have:
-                # A macro file from before 0.5: no such variable, and its
-                # hooks only reach the printer's own pushraker (the remote
-                # method, still registered for it)
-                if getattr(self.server, "console_hooks", False):
-                    logging.warning(
-                        "[pushraker] pushraker.cfg is from an older "
-                        "pushraker: add the macros again for the "
-                        "print-end and cancel snapshots")
-                values = {k: v for k, v in values.items()
-                          if k != "via_console"}
-
-            def same(a: Any, b: Any) -> bool:
-                try:
-                    return float(a) == float(b)
-                except (TypeError, ValueError):
-                    return False
-            if others:
-                for k in ("complete", "cancelled", "fault", "lift_mm"):
-                    try:
-                        values[k] = max(int(values.get(k) or 0),
-                                        int(float(have.get(k) or 0)))
-                    except (TypeError, ValueError):
-                        pass
-            todo = {k: v for k, v in values.items()
-                    if not same(have.get(k), v)}
-            if todo and f"{obj}_SET" in objs:
-                args = " ".join(f"{k.upper()}={v}" for k, v in todo.items())
-                await kapis.run_gcode(f"{hooks}_SET {args}")
-            else:
-                for key, value in todo.items():
-                    await kapis.run_gcode(
-                        f"SET_GCODE_VARIABLE MACRO={hooks} "
-                        f"VARIABLE={key} VALUE={value}")
+            # (both: an older copy beside the firmware's; which one's
+            # macros run depends on the one Klipper read last)
+            for obj in loaded:
+                await self._set_hooks(kapis, objs, obj, dict(values),
+                                      bool(others))
             self.hook_values = values
         except Exception as e:
             logging.warning("[pushraker] print hooks not set: %s",
                             i18n.in_english(e))
+
+    async def _set_hooks(self, kapis: APIComp, objs: List[str], obj: str,
+                         values: Dict[str, Any], others: bool) -> None:
+        """One copy of the macros (obj, one of macros.MACRO_OBJECTS) told
+        what Klipper doesn't have already: in one line when it has the macro
+        for it (each command shows in the console, after every Klipper
+        restart). others: only raised (_push_hooks)."""
+        res = await kapis.query_objects({obj: None}, default={})
+        have = res.get(obj) or {}
+        if "via_console" not in have:
+            # A macro file from before 0.5: no such variable, and its
+            # hooks only reach the printer's own pushraker (the remote
+            # method, still registered for it)
+            if getattr(self.server, "console_hooks", False):
+                logging.warning(
+                    "[pushraker] pushraker.cfg is from an older "
+                    "pushraker: add the macros again for the "
+                    "print-end and cancel snapshots")
+            values.pop("via_console", None)
+
+        def same(a: Any, b: Any) -> bool:
+            try:
+                return float(a) == float(b)
+            except (TypeError, ValueError):
+                return False
+        if others:
+            for k in ("complete", "cancelled", "fault", "lift_mm"):
+                try:
+                    values[k] = max(int(values.get(k) or 0),
+                                    int(float(have.get(k) or 0)))
+                except (TypeError, ValueError):
+                    pass
+        todo = {k: v for k, v in values.items() if not same(have.get(k), v)}
+        name = obj.split(" ")[-1]
+        if todo and f"{obj}_SET" in objs:
+            args = " ".join(f"{k.upper()}={v}" for k, v in todo.items())
+            await kapis.run_gcode(f"{name}_SET {args}")
+        else:
+            for key, value in todo.items():
+                await kapis.run_gcode(
+                    f"SET_GCODE_VARIABLE MACRO={name} "
+                    f"VARIABLE={key} VALUE={value}")
 
     async def _other_pushrakers(self) -> List[str]:
         """Other pushrakers connected to this printer's Moonraker (its own,

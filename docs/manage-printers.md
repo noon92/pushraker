@@ -191,8 +191,8 @@ Mainsail and Fluidd, the printer's web pages, show the files in steps 1 to
 2. In your own macros and in your slicer's G-code, delete every line that
    starts with `_PUSHRAKER_`. Lines that you added with an older version
    of Pushraker are named `_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY` and
-   `_NTFY_PAUSE_REASON`. Do this before the next steps: a macro that calls
-   a command that no longer exists may stop there.
+   `_NTFY_PAUSE_REASON`. Do this before the next steps: otherwise
+   Klipper shows "Unknown command" for each of them.
 3. In `printer.cfg`, delete the line `[include pushraker.cf?]` (or
    `[include pushraker.cfg]`), the line `[include pushraker_wrap.con?]` (or
    `[include pushraker_wrap.conf]`), and the comments right above them.

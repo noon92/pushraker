@@ -130,8 +130,8 @@ can't be turned on at the same time.
   in place of `<printer>`.
 - To update Pushraker, use **Software Updates** in Mainsail or Fluidd.
   Afterwards, on Zmod, enter `REBOOT` in the console: `RESTART` doesn't
-  load the new version there. On Kiln OS, enter `RESTART`, then restart
-  Moonraker or the printer.
+  load the new version there. On Kiln OS, restart the printer, for the same
+  reason.
 - You can also install Pushraker [with one command](#with-one-command)
   instead of as a plugin. On Zmod, pip works too, with the pip and Python
   of the Python environment that Moonraker runs in. Kiln OS has no pip.

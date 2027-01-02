@@ -3791,6 +3791,17 @@ async def test_file_mode():
     await c._push_hooks()
     check("...older macros by their older name",
           GCODE == ["_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
+
+    async def two(self, default=None):
+        return await with_set(self) + await older(self)
+    Klippy.get_object_list = two
+    STATE["gcode_macro _PUSHRAKER_HOOKS"] = dict(have, fault=1)
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...and both, where a printer has two copies",
+          GCODE == ["_PUSHRAKER_HOOKS_SET FAULT=2",
+                    "_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
     del STATE["gcode_macro _NTFY_HOOKS"]
     Klippy.get_object_list = with_set
     STATE["gcode_macro _PUSHRAKER_HOOKS"] = have
