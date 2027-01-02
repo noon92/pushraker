@@ -284,7 +284,7 @@ async def run_copies():
 
     real = wholefile.time
     wholefile.time = type("T", (), {
-        "strftime": staticmethod(lambda _form: f"20270101-0000{n[0]:02}"),
+        "strftime": staticmethod(lambda _form: f"20990101-0000{n[0]:02}"),
         "monotonic": staticmethod(lambda: 1e9 + n[0] * 1000.)})
     try:
         for i in range(6):
@@ -295,7 +295,7 @@ async def run_copies():
         wholefile.time = real
     names = copies(p.files)
     check("never more than three, the newest ones", names == [
-        f"printer.cfg.pushraker-20270101-0000{i:02}" for i in (4, 5, 6)],
+        f"printer.cfg.pushraker-20990101-0000{i:02}" for i in (4, 5, 6)],
         names)
     check("Klipper reads none of them ([include *.cfg])",
           not [x for x in names if x.endswith(".cfg")])

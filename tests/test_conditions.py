@@ -441,7 +441,7 @@ async def test_isolation():
     await parts.pause(1.)
     del Ntfy.got[:]
     given = {"job.layer": "5000", "job.file": "other", "job.state": "error",
-             "event.time": "2027-01-02T03:00",
+             "event.time": "2099-01-02T03:00",
              "job.filaments[].material": "ASA",
              "printer.heater_bed.temperature": "300"}
     contents = "{{ job.layer }}{{ job.file }}{{ job.state }}" \
@@ -475,7 +475,7 @@ async def test_isolation():
     ctx = await c._template_context(["{{ job.file }}{{ job.layer }}"])
     text = await c._render("{{ job.file }} {{ event.time.year }}", ctx)
     check("a real one is rendered with the print's own values",
-          "other" not in text and "2027" not in text, text)
+          "other" not in text and "2099" not in text, text)
     # The limit of "at most one every" isn't used up by the test
     await c._send("custom_mine", "x", "", event={"name": "mine",
                                                  "trigger": "gcode"})
