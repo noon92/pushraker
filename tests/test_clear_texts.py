@@ -438,7 +438,12 @@ def test_printer_page(p):
                     "missing": []},
                  "The printer's own macros have changed. A picture is then "
                  "taken at the start of PRINT_END and CANCEL_PRINT, before "
-                 "the print head parks. Printer may restart.")):
+                 "the print head parks. Printer may restart."),
+                ("Replace, the wrappers' include isn't there", {
+                    "wrap_included": False, "missing": []},
+                 "The printer's own macros have changed. A picture is then "
+                 "taken at the start of CANCEL_PRINT, before the print head "
+                 "parks. Printer may restart.")):
             was = dict(mx)
             mx.update(change)
             opened(pg, url)

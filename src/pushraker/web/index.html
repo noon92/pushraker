@@ -4656,12 +4656,14 @@ window.Restore = {
         // CANCEL_PRINT): as the file has them, and as the printer's
         // configuration asks for now. Not the same: Replace writes them
         const mxSet = a => (a || []).slice().sort().join(',');
-        const rewrap = !!(on && m.loaded !== false && m.current && !m.old_include && m.wraps && m.wrap_wanted && mxSet(m.wraps) !== mxSet(m.wrap_wanted));
+        // (or their include isn't there: the connection went half way)
+        const wrapNow = !!(m.wrap_wanted && (mxSet(m.wraps) !== mxSet(m.wrap_wanted) || (m.wrap_wanted.length && m.wrap_included === false)));
+        const rewrap = !!(on && m.loaded !== false && m.current && !m.old_include && m.wraps && wrapNow);
         const replace = m.file && (!m.current || m.old_include || rewrap);
         const vers = { theirs: m.printer_version, ours: m.version };
         const wrapNames = a => a.length > 1 ? T('gen.js1.macros.and', { names: a.slice(0, -1).join(', '), last: a[a.length - 1] }) : a.join('');
         // What Add or Replace changes for them, where it does
-        const wrapNew = m.wrap_wanted && m.wrap_wanted.length && mxSet(m.wraps) !== mxSet(m.wrap_wanted) ? wrapNames(m.wrap_wanted) : '';
+        const wrapNew = wrapNow && m.wrap_wanted.length ? wrapNames(m.wrap_wanted) : '';
         // (only where Pushraker can't run before the print head parks by
         // itself: a printer with no macro for the end of a print)
         el('mx-call').hidden = !on || replace || !(m.missing && m.missing.includes('end'));
