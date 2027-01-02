@@ -104,23 +104,23 @@ def stock_printer(macros, sections=None):
 
 def test_only_pushrakers_hooks_run_before_the_stock_macros():
     log, gcode, hooks = stock_printer(
-        ["_NTFY_HOOKS", "_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY",
+        ["_PUSHRAKER_HOOKS", "_PRINT_END_PUSHRAKER", "_CANCEL_PRINT_PUSHRAKER",
          "_PRINT_END_OTHER", "PRINT_START"])
     gcode.run("PRINT_END")
-    assert log == [SAVE, "_PRINT_END_NTFY", "stock end"]
+    assert log == [SAVE, "_PRINT_END_PUSHRAKER", "stock end"]
     log.clear()
     gcode.run("CANCEL_PRINT")
-    assert log == [SAVE, "_CANCEL_PRINT_NTFY", "stock cancel"]
+    assert log == [SAVE, "_CANCEL_PRINT_PUSHRAKER", "stock cancel"]
     assert hooks.taken_over == ["PRINT_END", "CANCEL_PRINT"]
     assert gcode.gcode_help["PRINT_END"] == "stock print end"
 
 
 def test_a_failing_hook_never_stops_the_stock_macro():
-    log, gcode, _ = stock_printer(["_PRINT_END_NTFY", "_PRINT_END_OTHER"])
-    gcode.failing.add("_PRINT_END_NTFY")
+    log, gcode, _ = stock_printer(["_PRINT_END_PUSHRAKER", "_PRINT_END_OTHER"])
+    gcode.failing.add("_PRINT_END_PUSHRAKER")
     gcode.run("PRINT_END")
-    assert log[:2] == [SAVE, "_PRINT_END_NTFY"]
-    assert log[2].startswith("info: pushraker print hooks: _PRINT_END_NTFY "
+    assert log[:2] == [SAVE, "_PRINT_END_PUSHRAKER"]
+    assert log[2].startswith("info: pushraker print hooks: _PRINT_END_PUSHRAKER "
                              "failed")
     # The state from before the failed hook is put back (it may have
     # left G91 on), before anything else runs
@@ -128,19 +128,19 @@ def test_a_failing_hook_never_stops_the_stock_macro():
 
 
 def test_lowercase_macro_names_count():
-    log, gcode, _ = stock_printer(["_print_end_ntfy"])
+    log, gcode, _ = stock_printer(["_print_end_pushraker"])
     gcode.run("PRINT_END")
-    assert log == [SAVE, "_print_end_ntfy", "stock end"]
+    assert log == [SAVE, "_print_end_pushraker", "stock end"]
 
 
 def test_an_owners_macro_with_such_a_name_is_never_run():
     # Its own PRINT_END reaches it through another macro: run first here
     # it would park before the picture and the retract
-    log, gcode, _ = stock_printer(["_PRINT_END_PARK", "_PRINT_END_NTFY",
+    log, gcode, _ = stock_printer(["_PRINT_END_PARK", "_PRINT_END_PUSHRAKER",
                                    "_CANCEL_PRINT_PARK"])
     gcode.run("PRINT_END")
     gcode.run("CANCEL_PRINT")
-    assert log == [SAVE, "_PRINT_END_NTFY", "stock end", "stock cancel"]
+    assert log == [SAVE, "_PRINT_END_PUSHRAKER", "stock end", "stock cancel"]
 
 
 def test_left_alone_when_the_firmware_already_calls_the_hooks():
@@ -148,26 +148,34 @@ def test_left_alone_when_the_firmware_already_calls_the_hooks():
     extended = {"gcode_macro PRINT_END": {"gcode": (
         '{% for section in printer.configfile.config if '
         'section.startswith("gcode_macro _PRINT_END_") %}')}}
-    log, gcode, hooks = stock_printer(["_PRINT_END_NTFY"], extended)
+    log, gcode, hooks = stock_printer(["_PRINT_END_PUSHRAKER"], extended)
     gcode.run("PRINT_END")
     assert log == ["stock end"]
     assert hooks.taken_over == ["CANCEL_PRINT"]
 
 
 def test_a_hook_its_own_print_end_calls_by_name_runs_once():
-    # A PRINT_END that calls _PRINT_END_NTFY itself (added by hand)
-    own = {"gcode_macro PRINT_END": {"gcode": "_print_end_ntfy\nM104 S0"}}
-    log, gcode, hooks = stock_printer(["_PRINT_END_NTFY", "_PRINT_END_OTHER"],
+    # A PRINT_END that calls _PRINT_END_PUSHRAKER itself (added by hand)
+    own = {"gcode_macro PRINT_END": {"gcode": "_print_end_pushraker\nM104 S0"}}
+    log, gcode, hooks = stock_printer(["_PRINT_END_PUSHRAKER", "_PRINT_END_OTHER"],
                                       own)
     gcode.run("PRINT_END")
     assert log == ["stock end"]
     assert "PRINT_END" in hooks.taken_over
 
 
+def test_macros_from_before_version_8_run_by_their_names():
+    log, gcode, _ = stock_printer(["_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY"])
+    gcode.run("PRINT_END")
+    gcode.run("CANCEL_PRINT")
+    assert log == [SAVE, "_PRINT_END_NTFY", "stock end",
+                   SAVE, "_CANCEL_PRINT_NTFY", "stock cancel"]
+
+
 def test_a_printer_without_the_command_is_left_as_it_is():
     log = []
     gcode = GCode(log)
-    printer = Printer(gcode, ["_PRINT_END_NTFY"], {})
+    printer = Printer(gcode, ["_PRINT_END_PUSHRAKER"], {})
     hooks = load_extra().load_config(Config(printer))
     printer.handlers["klippy:ready"]()
     assert hooks.taken_over == []

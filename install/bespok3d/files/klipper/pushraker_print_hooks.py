@@ -5,12 +5,13 @@
 """Print hooks for printers on their stock firmware.
 
 When Klipper is ready, this takes over PRINT_END and CANCEL_PRINT: each
-first runs Pushraker's hook (_PRINT_END_NTFY, _CANCEL_PRINT_NTFY), then the
-printer's own PRINT_END (CANCEL_PRINT), unchanged. Only those two: another
+first runs Pushraker's hook (_PRINT_END_PUSHRAKER, _CANCEL_PRINT_PUSHRAKER;
+_PRINT_END_NTFY and _CANCEL_PRINT_NTFY with macros from before version 8),
+then the printer's own PRINT_END (CANCEL_PRINT), unchanged. Only those two: another
 macro whose name starts the same (a _PRINT_END_PARK) is its owner's, and
 running it here would move the printer at the wrong moment.
-Those two are the old names, which stay for good, of pushraker's
-_PUSHRAKER_PRINT_END and _PUSHRAKER_CANCEL_PRINT: they lift the toolhead
+Those two run pushraker's _PUSHRAKER_PRINT_END and
+_PUSHRAKER_CANCEL_PRINT: they lift the toolhead
 and report the event there, so the snapshot is taken before the printer
 parks.
 
@@ -28,10 +29,13 @@ Klipper config:
 import logging
 import re
 
-# Command, the macro run before it, and the prefix by which a firmware that
-# runs such hooks itself finds them
-HOOKED = (("PRINT_END", "_PRINT_END_NTFY", "_PRINT_END_"),
-          ("CANCEL_PRINT", "_CANCEL_PRINT_NTFY", "_CANCEL_PRINT_"))
+# Command, the macro run before it (the first of these that is there), and
+# the prefix by which a firmware that runs such hooks itself finds them
+HOOKED = (
+    ("PRINT_END", ("_PRINT_END_PUSHRAKER", "_PRINT_END_NTFY"),
+     "_PRINT_END_"),
+    ("CANCEL_PRINT", ("_CANCEL_PRINT_PUSHRAKER", "_CANCEL_PRINT_NTFY"),
+     "_CANCEL_PRINT_"))
 MACRO = "gcode_macro "
 STATE = "pushraker_print_hooks"
 
@@ -69,7 +73,7 @@ class PushrakerPrintHooks:
         self.gcode.register_command(command, with_hooks, desc=help_text)
         self.taken_over.append(command)
         logging.info("pushraker_print_hooks: %s runs %s first",
-                     command, hook)
+                     command, " or ".join(hook))
 
     def gcode_help(self, command):
         return getattr(self.gcode, "gcode_help", {}).get(command)
@@ -86,7 +90,7 @@ class PushrakerPrintHooks:
 
     def called_hooks(self, command, prefix):
         """The prefix's macros the command's own macro calls by name
-        (upper case), e.g. a PRINT_END that runs _PRINT_END_NTFY. One
+        (upper case), e.g. a PRINT_END that runs _PRINT_END_PUSHRAKER. One
         that runs _PUSHRAKER_PRINT_END needs nothing here: pushraker's
         macros report an end once, whichever names are called."""
         configfile = self.printer.lookup_object("configfile", None)
@@ -101,7 +105,11 @@ class PushrakerPrintHooks:
         """The hook as the config spells it; none when it isn't there."""
         names = [section[len(MACRO):] for section, _macro
                  in self.printer.lookup_objects("gcode_macro")]
-        return [name for name in names if name.upper() == hook]
+        for wanted in hook:
+            found = [name for name in names if name.upper() == wanted]
+            if found:
+                return found
+        return []
 
     def run_hooks(self, hook, skip=()):
         for name in self.hook_names(hook):

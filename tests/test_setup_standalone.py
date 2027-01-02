@@ -165,19 +165,19 @@ class Klipper(rs.Printer):
         if method == "printer.objects.query":
             if "config" in (asked.get("configfile") or ()):
                 r["status"]["configfile"]["config"] = self.config
-            hooks = self.config.get("gcode_macro _NTFY_HOOKS")
-            if hooks and "gcode_macro _NTFY_HOOKS" in asked:
+            hooks = self.config.get("gcode_macro _PUSHRAKER_HOOKS")
+            if hooks and "gcode_macro _PUSHRAKER_HOOKS" in asked:
                 m = re.search(r"^variable_version: (\d+)", hooks["gcode"],
                               re.M)
-                r["status"]["gcode_macro _NTFY_HOOKS"] = {
+                r["status"]["gcode_macro _PUSHRAKER_HOOKS"] = {
                     "via_console": 1, "version": int(m[1]) if m else 0}
         return r
 
     def running(self):
-        return "gcode_macro _NTFY_HOOKS" in self.objects
+        return "gcode_macro _PUSHRAKER_HOOKS" in self.objects
 
     def has(self):
-        return "[gcode_macro _NTFY_HOOKS]" in self.files.get(
+        return "[gcode_macro _PUSHRAKER_HOOKS]" in self.files.get(
             "config/pushraker.cfg", b"").decode()
 
 
@@ -271,7 +271,7 @@ async def test_removed_then_restarts():
             check("...nor once Klipper runs the stand-ins",
                   not fake.running() and not st["elsewhere"], st)
             # A firmware with the macros put on it since
-            fake.FIRMWARE = "[gcode_macro _NTFY_HOOKS]\ngcode:\n    M117\n"
+            fake.FIRMWARE = "[gcode_macro _PUSHRAKER_HOOKS]\ngcode:\n    M117\n"
             fake.klipper_starts()
             r = await client.post(url)
             st = await told()

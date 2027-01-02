@@ -274,7 +274,7 @@ class FakeMoonraker:
         status["toolhead"]["homed_axes"] = self.homed
         status.update({h: {"target": t} for h, t in self.targets.items()})
         if self.runs is not None:
-            status["gcode_macro _NTFY_HOOKS"] = dict(
+            status["gcode_macro _PUSHRAKER_HOOKS"] = dict(
                 {"complete": 0, "via_console": 1},
                 **({"version": self.runs} if self.runs else {}))
         if method in ("printer.firmware_restart", "printer.restart"):
@@ -607,7 +607,7 @@ async def run_tests():
                 debuglog.set_mb(was_mb)
             check("...its macros aren't there: asked about",
                   d.get("macros_present") is False, d)
-            fake.objects.append("gcode_macro _NTFY_HOOKS")
+            fake.objects.append("gcode_macro _PUSHRAKER_HOOKS")
             d = await (await client.post("/api/probe",
                                          json={"address": maddr})).json()
             check("...already there (paxx's U1 firmware): not asked",
@@ -618,7 +618,7 @@ async def run_tests():
                                          json={"address": maddr})).json()
             check("...what removing them left (Klipper not restarted since):"
                   " asked again", d.get("macros_present") is False, d)
-            fake.objects.remove("gcode_macro _NTFY_HOOKS")
+            fake.objects.remove("gcode_macro _PUSHRAKER_HOOKS")
             del fake.files["config/pushraker.cfg"]
             fake.objects.append("print_task_config")
             r = await client.post("/api/probe", json={"address": maddr})
@@ -1031,7 +1031,7 @@ async def run_tests():
             check("the macros carry their own version", v >= 1, v)
             fake.files["config/pushraker.cfg"] = ours.replace(
                 f"macros version: {v}", f"macros version: {v + 1}").replace(
-                "[gcode_macro _NTFY_HOOKS]", "[gcode_macro _NTFY_HOOKS]\n# x"
+                "[gcode_macro _PUSHRAKER_HOOKS]", "[gcode_macro _PUSHRAKER_HOOKS]\n# x"
             ).encode()
             m = await (await client.get(
                 "/api/printers/u1-martha/macros")).json()
@@ -1165,10 +1165,10 @@ async def run_tests():
                     said.clear()
                     got = await looked(old)
                     waiting = kept()
-                    fake.objects.append("gcode_macro _NTFY_HOOKS")
+                    fake.objects.append("gcode_macro _PUSHRAKER_HOOKS")
                     m = await (await client.get(
                         "/api/printers/u1-martha/macros")).json()
-                    fake.objects.remove("gcode_macro _NTFY_HOOKS")
+                    fake.objects.remove("gcode_macro _PUSHRAKER_HOOKS")
                     check(f"{what}: the new file is written, Klipper is left "
                           "alone, and that is said",
                           got == (True, False, True) and waiting
@@ -1295,7 +1295,7 @@ async def run_tests():
             removed = m
             # Removed, Klipper not restarted yet: it still has them, and
             # they're Pushraker's, so adding them again is allowed
-            fake.objects.append("gcode_macro _NTFY_HOOKS")
+            fake.objects.append("gcode_macro _PUSHRAKER_HOOKS")
             m2 = await (await client.get(
                 "/api/printers/u1-martha/macros")).json()
             check("removed, then Klipper still has them (not restarted "
@@ -1316,7 +1316,7 @@ async def run_tests():
                   "adding refused", m2["elsewhere"] and r.status != 200
                   and _mac.is_stub(fake.files["config/pushraker.cfg"]
                                    .decode()), m2)
-            fake.objects.remove("gcode_macro _NTFY_HOOKS")
+            fake.objects.remove("gcode_macro _PUSHRAKER_HOOKS")
             fake.objects.remove("gcode_macro _PUSHRAKER_REMOVED")
             m = removed
             kept = [x for x in fake.files["config/printer.cfg"]
@@ -1327,7 +1327,7 @@ async def run_tests():
                   not m["file"] and not m["included"] and m["stub"]
                   and _mac.is_stub(fake.files["config/pushraker.cfg"]
                                    .decode())
-                  and "[gcode_macro _PRINT_END_NTFY]" in fake.files[
+                  and "_NTFY" not in fake.files[
                       "config/pushraker.cfg"].decode()
                   and "[gcode_macro _PUSHRAKER_PRINT_END]" in fake.files[
                       "config/pushraker.cfg"].decode()

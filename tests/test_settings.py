@@ -1129,7 +1129,7 @@ def run_installer_tests():
     # Macros added from the page: uninstall leaves do-nothing stand-ins,
     # still included, so a PRINT_END that calls them keeps working
     mfile = os.path.join(data, "config", "pushraker.cfg")
-    open(mfile, "w").write("[gcode_macro _NTFY_HOOKS]\ngcode:\n")
+    open(mfile, "w").write("[gcode_macro _PUSHRAKER_HOOKS]\ngcode:\n")
     open(pcfg, "w").write("[printer]\n[include pushraker.cfg]\n")
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["uninstall"] + args)

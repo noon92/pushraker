@@ -732,9 +732,8 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
             write(wraps, _macros.WRAP_NONE, owner=a.owner)
         print(f"Left do-nothing stand-ins in {p['klipper_include']}: "
               "take the _PUSHRAKER_PRINT_END, _PUSHRAKER_CANCEL_PRINT and "
-              "_PUSHRAKER_PAUSE_REASON lines (_PRINT_END_NTFY, "
-              "_CANCEL_PRINT_NTFY and _NTFY_PAUSE_REASON in older "
-              "versions) out of your macros, then delete it and its "
+              "_PUSHRAKER_PAUSE_REASON lines out of your macros, then "
+              "delete it and its "
               "[include].")
     if not p["moonraker_include"]:
         for section in (SECTION, OLD_SECTION):

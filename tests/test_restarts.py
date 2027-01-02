@@ -1542,16 +1542,16 @@ class BusyPrinter(Printer):
 
     def __init__(self):
         super().__init__()
-        self.objects = self.objects + ["gcode_macro _NTFY_HOOKS",
-                                       "gcode_macro _NTFY_HOOKS_SET"]
+        self.objects = self.objects + ["gcode_macro _PUSHRAKER_HOOKS",
+                                       "gcode_macro _PUSHRAKER_HOOKS_SET"]
         self.free, self.asked = asyncio.Event(), 0
         self.free.set()
 
     async def answer(self, method, params):
         r = await super().answer(method, params)
-        if "gcode_macro _NTFY_HOOKS" in params.get("objects", {}):
+        if "gcode_macro _PUSHRAKER_HOOKS" in params.get("objects", {}):
             # (at the file's defaults: Klipper was restarted)
-            r["status"]["gcode_macro _NTFY_HOOKS"] = {
+            r["status"]["gcode_macro _PUSHRAKER_HOOKS"] = {
                 "complete": 0, "cancelled": 0, "fault": 0, "lift_mm": 0,
                 "lift_ceiling": 0, "via_console": 0, "version": 4}
         return r

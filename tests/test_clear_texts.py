@@ -183,9 +183,9 @@ def test_macros():
     end, cancel = "_PUSHRAKER_PRINT_END\nPARK", "  _pushraker_cancel_print"
     check("the printer's macros run the hooks themselves: nothing",
           left(print_end=end, cancel_print=cancel) == [])
-    check("...by their older names", left(
-        end_print="_PRINT_END_NTFY", cancel_print="_CANCEL_PRINT_NTFY")
-        == [])
+    check("...by their older names, with older macros", left(
+        my_end="_PRINT_END_NTFY", _print_end_ntfy="x") == []
+        and left(my_end="_PRINT_END_NTFY") == ["end"])
     check("a PRINT_END that doesn't: nothing either, Pushraker runs "
           "before it", left(print_end="PARK", cancel_print="G28") == [])
     check("no macro for the end of a print (the hook in a comment, or "

@@ -388,7 +388,7 @@ async def macros_present(session: webclient.ClientSession, base: str,
                 return False
             objs = ((await _json(r, LONG_MAX)).get("result") or {}
                     ).get("objects") or []
-        if macros.MACRO_OBJECT not in objs:
+        if not macros.hooks_in(objs):
             return False
         async with session.get(
                 base + "/server/files/config/" + macros.MACRO_FILE,

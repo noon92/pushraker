@@ -33,8 +33,9 @@ _failures = 0
 
 END, CANCEL, PAUSE = ("_PUSHRAKER_PRINT_END", "_PUSHRAKER_CANCEL_PRINT",
                       "_PUSHRAKER_PAUSE_REASON")
-OLD_END, OLD_CANCEL, OLD_PAUSE = ("_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY",
-                                  "_NTFY_PAUSE_REASON")
+# ...for firmware that looks for them, and before version 8
+FW_END, FW_CANCEL = "_PRINT_END_PUSHRAKER", "_CANCEL_PRINT_PUSHRAKER"
+OLD_END, OLD_CANCEL = "_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY"
 MACRO = "gcode_macro "
 
 
@@ -207,17 +208,17 @@ def ended(k, command="PRINT_END"):
 
 
 def on(k, mode=2):
-    k.run(f"_NTFY_HOOKS_SET COMPLETE={mode} CANCELLED={mode} FAULT={mode}")
+    k.run(f"_PUSHRAKER_HOOKS_SET COMPLETE={mode} CANCELLED={mode} FAULT={mode}")
     return k
 
 
 def run_names():
     once = {"PRINT_END": (["pushraker_hook complete"], 1, True),
             "CANCEL_PRINT": (["pushraker_hook cancelled"], 1, True)}
-    for cmd, new, old in (("PRINT_END", END, OLD_END),
-                          ("CANCEL_PRINT", CANCEL, OLD_CANCEL)):
+    for cmd, new, old in (("PRINT_END", END, FW_END),
+                          ("CANCEL_PRINT", CANCEL, FW_CANCEL)):
         for what, calls in (
-                ("the new name", [new]), ("the old name", [old]),
+                ("its name", [new]), ("the one for firmware", [old]),
                 ("both", [old, new]), ("both, the other way round",
                                        [new, old]),
                 ("both, half an hour apart", [old, "WAIT S=1800", new])):
@@ -230,38 +231,35 @@ def run_names():
             check(f"{cmd} calls {what}: reported once, lifted once, and "
                   "again for the next print jobs", got == [once[cmd]] * 3,
                   got)
-    k = on(Klipper(NEW, macro("PRINT_END", OLD_END, END, "HEATERS_OFF")))
+    k = on(Klipper(NEW, macro("PRINT_END", FW_END, END, "HEATERS_OFF")))
     got = ended(k)
     k.position += 200000
     k.now += 600
     check("called in the middle of a print that goes on: its end is "
           "reported too", got == ended(k) == once["PRINT_END"], got)
-    k = on(Klipper(NEW, macro("PRINT_END", OLD_END, END, "HEATERS_OFF")), 0)
+    k = on(Klipper(NEW, macro("PRINT_END", FW_END, END, "HEATERS_OFF")), 0)
     check("nothing to report: nothing done", ended(k) == ([], 0, True))
-    k = on(Klipper(NEW, macro("PRINT_END", OLD_END, END, "HEATERS_OFF")), 1)
+    k = on(Klipper(NEW, macro("PRINT_END", FW_END, END, "HEATERS_OFF")), 1)
     check("reported without a lift: once",
           ended(k) == (["pushraker_hook complete"], 0, True))
     k.state = "complete"
     k.next_job()
     check("not printing: nothing", ended(k) == ([], 0, True))
-    k = on(Klipper(NEW, macro("PRINT_END", OLD_END, END, "HEATERS_OFF"),
+    k = on(Klipper(NEW, macro("PRINT_END", FW_END, END, "HEATERS_OFF"),
                    virtual_sdcard=None,
                    toolhead={"homed_axes": "", "axis_maximum": {"z": 1.}}))
     check("a Klipper that doesn't say where it is: reported, once",
           ended(k) == once["PRINT_END"])
-    k = on(Klipper(NEW, macro("CANCEL_PRINT", CANCEL, OLD_CANCEL,
+    k = on(Klipper(NEW, macro("CANCEL_PRINT", CANCEL, FW_CANCEL,
                               "HEATERS_OFF")))
     k.state = "paused"
     check("canceled while paused: once",
           ended(k, "CANCEL_PRINT") == once["CANCEL_PRINT"])
-    said = []
-    for name in (PAUSE, OLD_PAUSE):
-        k = Klipper(NEW)
-        k.run(name + " MSG=\"Lane #2 'A' ran out; reload\"")
-        k.run(name)
-        said.append(k.lines)
-    check("why a print pauses: the same by both names",
-          said == [["notify_pause Lane #2 'A' ran out; reload"]] * 2, said)
+    k = Klipper(NEW)
+    k.run(PAUSE + " MSG=\"Lane #2 'A' ran out; reload\"")
+    k.run(PAUSE)
+    check("why a print pauses",
+          k.lines == ["notify_pause Lane #2 'A' ran out; reload"], k.lines)
 
 
 def run_no_respond():
@@ -276,7 +274,7 @@ def run_no_respond():
               got == ([f"// pushraker_hook {event}"], 1, True), got)
     k.lines = []
     k.run('_PUSHRAKER_PAUSE_REASON MSG="Lane 2 ran out"')
-    k.run("_NTFY_HOOKS")
+    k.run("_PUSHRAKER_HOOKS")
     check("...and why it pauses",
           k.lines[0] == "// notify_pause Lane 2 ran out" and
           k.lines[1].startswith("// pushraker hooks: complete=2"), k.lines)
@@ -331,8 +329,8 @@ def run_cancel_ends():
     # A CANCEL_PRINT that runs PRINT_END
     for new in (True, False):
         k = on(Klipper(NEW, macro("CANCEL_PRINT", CANCEL if new else
-                                  OLD_CANCEL, "PRINT_END"),
-                       macro("PRINT_END", END if new else OLD_END, "PARK",
+                                  FW_CANCEL, "PRINT_END"),
+                       macro("PRINT_END", END if new else FW_END, "PARK",
                              "HEATERS_OFF")))
         got = ended(k, "CANCEL_PRINT")
         k.next_job()
@@ -345,73 +343,52 @@ def run_cancel_ends():
               (got, again))
     k = Klipper(NEW, macro("CANCEL_PRINT", CANCEL, "PRINT_END"),
                 macro("PRINT_END", END, "HEATERS_OFF"))
-    k.run("_NTFY_HOOKS_SET COMPLETE=2 CANCELLED=0 FAULT=0")
+    k.run("_PUSHRAKER_HOOKS_SET COMPLETE=2 CANCELLED=0 FAULT=0")
     check("...canceled turned off: not reported as complete either",
           ended(k, "CANCEL_PRINT") == ([], 0, True))
 
 
 def run_mixes():
     check("the version Klipper is asked for is the file's",
-          Klipper(NEW).vars["_NTFY_HOOKS"]["version"]
+          Klipper(NEW).vars["_PUSHRAKER_HOOKS"]["version"]
           == macros.macro_version(NEW) == 8)
     old_end = macro("PRINT_END", OLD_END, "PARK", "HEATERS_OFF")
     old_cancel = macro("CANCEL_PRINT", OLD_CANCEL, "PARK", "HEATERS_OFF")
     done = (["pushraker_hook complete"], 1, True)
     stopped = (["pushraker_hook cancelled"], 1, True)
-    got = []
-    for name in ("_PUSHRAKER_HOOKS_SET", "_NTFY_HOOKS_SET"):
-        k = Klipper(NEW)
-        k.run(name + " COMPLETE=2 FAULT=1 LIFT_CEILING=265")
-        v = k.vars["_NTFY_HOOKS"]
-        got.append([float(v[x]) for x in ("complete", "cancelled", "fault",
-                                          "lift_ceiling")])
-    check("the hooks are set by either name", got == [[2, 0, 1, 265]] * 2,
-          got)
-    check("macros of earlier releases to try", len(RELEASES) == 4, RELEASES)
+    check("no name of theirs has NTFY in it", not re.search(
+        r"^\[.*ntfy", NEW + macros.STUB, re.M | re.I)
+        and "gcode_macro _NTFY" not in NEW)
+    check("macros of earlier releases to try", len(RELEASES) == 5, RELEASES)
     for release, text in RELEASES.items():
         check(f"{release}'s macros are known (kept up to date)",
               hashlib.sha256(macros._body(text).encode()).hexdigest()
               in macros.KNOWN)
-        # The same PRINT_END on both sides of the update: the file is
-        # replaced, Klipper has the old macros until it restarts
-        got = []
-        for loaded in (text, NEW):
-            k = Klipper(loaded, old_end, old_cancel)
-            # What a Pushraker of any version sends: _NTFY_HOOKS_SET where
-            # there is one, else a line for each variable
-            if "_NTFY_HOOKS_SET" in k.bodies:
-                on(k)
-            else:
-                for v in ("complete", "cancelled", "fault"):
-                    k.run("SET_GCODE_VARIABLE MACRO=_NTFY_HOOKS "
-                          f"VARIABLE={v} VALUE=2")
-            got.append(ended(k))
-            k.next_job()
-            got.append(ended(k, "CANCEL_PRINT"))
-        check(f"{release} to these: a PRINT_END and CANCEL_PRINT with the "
-              "old names report once, before and after Klipper restarts",
-              got == [done, stopped] * 2, got)
-        # Everything an earlier Pushraker sets is still there
-        k = Klipper(NEW)
-        want = Klipper(text).vars["_NTFY_HOOKS"]
-        for v in want:
+        # A PRINT_END with the old names, while Klipper still has that
+        # release's macros (until it restarts, or for good)
+        k = Klipper(text, old_end, old_cancel)
+        for v in ("complete", "cancelled", "fault"):
             k.run(f"SET_GCODE_VARIABLE MACRO=_NTFY_HOOKS VARIABLE={v} "
-                  "VALUE=1")
-        check(f"...a Pushraker {release} finds and sets every variable",
-              set(want) <= set(k.vars["_NTFY_HOOKS"])
-              and MACRO + "_NTFY_HOOKS" == macros.MACRO_OBJECT)
-        # Its macros called by the new names: they aren't there. (The
-        # guide says to replace the macros first)
-        k = Klipper(text)
-        check("...which doesn't have the new names",
-              not {END, CANCEL, PAUSE} & set(k.bodies))
+                  "VALUE=2")
+        got = [ended(k)]
+        k.next_job()
+        got.append(ended(k, "CANCEL_PRINT"))
+        check(f"{release}'s macros: a PRINT_END and CANCEL_PRINT with the "
+              "old names report once", got == [done, stopped], got)
+        check("...are found on a printer by their name, with every "
+              "variable of theirs in these",
+              macros.hooks_in([MACRO + n for n in k.bodies])
+              == macros.OLD_MACRO_OBJECT
+              and set(k.vars["_NTFY_HOOKS"])
+              <= set(Klipper(NEW).vars["_PUSHRAKER_HOOKS"]))
     # Firmware that runs every _PRINT_END_* macro before its own
     for release, text in dict(RELEASES, these=NEW).items():
         k = Klipper(text, FIRMWARE)
         k.env.globals["config"] = [MACRO + n for n in k.bodies]
         for v in ("complete", "cancelled", "fault"):
-            k.run(f"SET_GCODE_VARIABLE MACRO=_NTFY_HOOKS VARIABLE={v} "
-                  "VALUE=2")
+            k.run("SET_GCODE_VARIABLE MACRO=" + macros.hooks_in(
+                [MACRO + n for n in k.bodies]).split()[1]
+                + f" VARIABLE={v} VALUE=2")
         got = [ended(k)]
         k.next_job()
         got.append(ended(k, "CANCEL_PRINT"))
@@ -419,16 +396,15 @@ def run_mixes():
               f"{release} macros: once", got == [done, stopped], got)
     # Removed: the stand-ins
     k = Klipper(macros.STUB, macro(
-        "PRINT_END", OLD_END, END, PAUSE + ' MSG="x"', OLD_PAUSE
-        + ' MSG="x"', "HEATERS_OFF"), macro(
-        "CANCEL_PRINT", OLD_CANCEL, CANCEL, "HEATERS_OFF"))
+        "PRINT_END", END, PAUSE + ' MSG="x"', "HEATERS_OFF"), macro(
+        "CANCEL_PRINT", CANCEL, "HEATERS_OFF"))
     got = [ended(k), ended(k, "CANCEL_PRINT")]
-    check("macros removed: both sets of names do nothing, PRINT_END and "
+    check("macros removed: the names do nothing, PRINT_END and "
           "CANCEL_PRINT run to their end", got == [([], 0, True)] * 2, got)
     called = set(re.findall(r"^\[gcode_macro (\S+)\]", NEW, re.M))
     check("...every macro meant for owners has one", set(k.bodies) - {"_PUSHRAKER_REMOVED"}
           - {"PRINT_END", "CANCEL_PRINT"} == {
-              END, CANCEL, PAUSE, OLD_END, OLD_CANCEL, OLD_PAUSE} <= called)
+              END, CANCEL, PAUSE} <= called)
 
 
 if __name__ == "__main__":

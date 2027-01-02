@@ -147,7 +147,6 @@ MACRO_FILE = macros.MACRO_FILE
 INCLUDE = macros.INCLUDE
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The macros themselves: pushraker.macros (the same on the printer)
-MACRO_OBJECT = macros.MACRO_OBJECT
 macro_version = macros.macro_version
 _body = macros._body
 # Open without the password: the incoming webhooks (they check their own

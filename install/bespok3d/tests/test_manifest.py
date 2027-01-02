@@ -86,8 +86,8 @@ def test_component_and_extra_names():
 def test_the_hook_macros_match_the_prefixes():
     macros = read(REPO, "harnesses", "moonraker", "pushraker.cfg")
     extra = read(PLUGIN, "files", "klipper", "pushraker_print_hooks.py")
-    for macro, prefix in (("_PRINT_END_NTFY", "_PRINT_END_"),
-                          ("_CANCEL_PRINT_NTFY", "_CANCEL_PRINT_")):
+    for macro, prefix in (("_PRINT_END_PUSHRAKER", "_PRINT_END_"),
+                          ("_CANCEL_PRINT_PUSHRAKER", "_CANCEL_PRINT_")):
         assert "[gcode_macro %s]" % macro in macros
         assert macro.startswith(prefix) and '"%s"' % prefix in extra
 
@@ -96,7 +96,7 @@ def test_the_hook_macros_run_the_ones_the_manifest_names():
     macros = read(REPO, "harnesses", "moonraker", "pushraker.cfg")
     names = [macro["name"] for macro in manifest()["macros"]]
     assert names == ["_PUSHRAKER_PRINT_END", "_PUSHRAKER_CANCEL_PRINT"]
-    for name, hook in zip(names, ("_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY")):
+    for name, hook in zip(names, ("_PRINT_END_PUSHRAKER", "_CANCEL_PRINT_PUSHRAKER")):
         assert "[gcode_macro %s]" % name in macros
         body = macros.split("[gcode_macro %s]" % hook)[1].split("\n[")[0]
         assert body.split("gcode:")[1].split() == [name]

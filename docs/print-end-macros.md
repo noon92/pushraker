@@ -90,8 +90,12 @@ you turn **Keep macros up to date** off, or edited the macros, it says
 that newer ones are available, and so does the banner at the top of the
 page.
 
-The older names of the macros, `_PRINT_END_NTFY` and
-`_CANCEL_PRINT_NTFY`, still work. If the **General** tab says that the
+Version 8 of the macros dropped the older names `_PRINT_END_NTFY`,
+`_CANCEL_PRINT_NTFY` and `_NTFY_PAUSE_REASON`. If you added one of them to
+your own macros or to your slicer's G-code, use `_PUSHRAKER_PRINT_END`,
+`_PUSHRAKER_CANCEL_PRINT` or `_PUSHRAKER_PAUSE_REASON` instead. A line with
+an older name does nothing anymore: Klipper shows "Unknown command" and
+carries on. If the **General** tab says that the
 printer has older macros, press **Replace macros**: the window says what
 changes.
 

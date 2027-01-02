@@ -569,9 +569,6 @@ UPDATE_WAKE = 300.
 UPDATE_BUSY_RETRY = 900.
 # The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg).
 # It keeps its name: older Pushrakers on the same printer set it too
-HOOKS_MACRO = "_NTFY_HOOKS"
-# What sets it in one line, newest name first
-HOOKS_SET = ("_PUSHRAKER_HOOKS_SET", "_NTFY_HOOKS_SET")
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
@@ -4380,7 +4377,7 @@ class PushNotifications:
 
     async def _push_hooks(self) -> None:
         """Tell the Klipper print hooks what to do (SET_GCODE_VARIABLE on
-        _NTFY_HOOKS, see harnesses/moonraker/pushraker.cfg): 0 nothing, 1 report, 2
+        _PUSHRAKER_HOOKS, see harnesses/moonraker/pushraker.cfg): 0 nothing, 1 report, 2
         lift for the snapshot and report. Nothing to do when the macro
         file isn't included."""
         if self.store is None or not self._ready_once:
@@ -4401,20 +4398,22 @@ class PushNotifications:
         kapis: APIComp = self.server.lookup_component("klippy_apis")
         try:
             objs = await kapis.get_object_list(default=[])
-            if f"gcode_macro {HOOKS_MACRO}" not in objs:
+            obj = macros.hooks_in(objs)
+            hooks = obj.split(" ")[-1]
+            if not obj:
                 if not self._hooks_warned:
                     self._hooks_warned = True
                     logging.warning(
-                        "[pushraker] Klipper has no %s macro: "
+                        "[pushraker] Klipper doesn't have Pushraker's macros: "
                         "include pushraker.cfg in printer.cfg for the "
-                        "print-end and cancel snapshots", HOOKS_MACRO)
+                        "print-end and cancel snapshots")
                 return
             # Only what Klipper doesn't have already, in one line when the
-            # macro file has one of HOOKS_SET (each command shows in the
+            # macro file has the macro for it (each command shows in the
             # console, after every Klipper restart)
             res = await kapis.query_objects(
-                {f"gcode_macro {HOOKS_MACRO}": None}, default={})
-            have = res.get(f"gcode_macro {HOOKS_MACRO}") or {}
+                {obj: None}, default={})
+            have = res.get(obj) or {}
             if "via_console" not in have:
                 # A macro file from before 0.5: no such variable, and its
                 # hooks only reach the printer's own pushraker (the remote
@@ -4441,15 +4440,13 @@ class PushNotifications:
                         pass
             todo = {k: v for k, v in values.items()
                     if not same(have.get(k), v)}
-            setter = next((n for n in HOOKS_SET
-                           if f"gcode_macro {n}" in objs), None)
-            if todo and setter:
+            if todo and f"{obj}_SET" in objs:
                 args = " ".join(f"{k.upper()}={v}" for k, v in todo.items())
-                await kapis.run_gcode(f"{setter} {args}")
+                await kapis.run_gcode(f"{hooks}_SET {args}")
             else:
                 for key, value in todo.items():
                     await kapis.run_gcode(
-                        f"SET_GCODE_VARIABLE MACRO={HOOKS_MACRO} "
+                        f"SET_GCODE_VARIABLE MACRO={hooks} "
                         f"VARIABLE={key} VALUE={value}")
             self.hook_values = values
         except Exception as e:
@@ -5420,7 +5417,8 @@ class PushNotifications:
             config = await macros.klipper_config(client)
             if config is None:
                 return
-            want = await macros.wrap_sync(client, config)
+            want = await macros.wrap_sync(client, config,
+                                          new=st["current"])
             if want is None:
                 return
             key = ",".join(sorted(c for _, c in want))

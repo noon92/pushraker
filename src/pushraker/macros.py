@@ -42,11 +42,14 @@ SAVE_CONFIG = "#*# <---------------------- SAVE_CONFIG"
 # The file's first line once added here (the rest is the package's)
 MACRO_HEAD = "# Added by pushraker"
 # A macro of pushraker's own: Klipper has it when the macros are in
-MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
+MACRO_OBJECT = "gcode_macro _PUSHRAKER_HOOKS"
+# ...and by its name before version 8 of them: a printer that still has
+# those goes on working with them
+OLD_MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
+MACRO_OBJECTS = (MACRO_OBJECT, OLD_MACRO_OBJECT)
 # What removing the macros leaves: the ones a user's own macros call,
-# doing nothing, by their names now and those before version 3. A
-# PRINT_END that still calls one would stop at an unknown command (the
-# rest of it not run) if they were gone
+# doing nothing (the names before version 8 are gone: Klipper says "Unknown
+# command" for a line that still calls one, and carries on)
 # (always main's: the file stays on the printer longer than this version)
 BY_HAND = extensions.DOCS_MAIN + "docs/guide.md#removing-by-hand"
 STUB_HEAD = "# Pushraker's macros, removed"
@@ -58,8 +61,7 @@ STUB = f"""{STUB_HEAD}: these do nothing, so your own macros that
 # still call them keep working. To remove these as well, while nothing is
 # printing, in this order:
 #   1. In your own macros and in your slicer's G-code, delete every line
-#      that starts with _PUSHRAKER_, and the older _PRINT_END_NTFY,
-#      _CANCEL_PRINT_NTFY and _NTFY_PAUSE_REASON.
+#      that starts with _PUSHRAKER_.
 #   2. In printer.cfg, delete the lines that include pushraker.cfg and
 #      pushraker_wrap.conf (their names there can end in "cf?" and "con?")
 #      and the comments right above them.
@@ -83,18 +85,6 @@ gcode:
 [gcode_macro _PUSHRAKER_PAUSE_REASON]
 gcode:
     {{% set nothing = 0 %}}
-
-[gcode_macro _PRINT_END_NTFY]
-gcode:
-    {{% set nothing = 0 %}}
-
-[gcode_macro _CANCEL_PRINT_NTFY]
-gcode:
-    {{% set nothing = 0 %}}
-
-[gcode_macro _NTFY_PAUSE_REASON]
-gcode:
-    {{% set nothing = 0 %}}
 """
 
 # ...and where a printer plugin (Zmod's, Kiln OS's, Bespok3d) brings the
@@ -110,7 +100,7 @@ STUB_NONE = f"""{STUB_HEAD} from here: the ones that came with the printer
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
-    "13b44e913cca0b83246408c0edf6eb92a77d749aef6b8fdd5d60a9983f0ac59f",
+    "61ac66cf9f938fa5b8ab667919bf52514be90e9d80af181e1e3c72485b44fac2",
     "af5e3df2a25c06174c8812248ac92ea601db872241ca4fc2a08502f42138121f",
     "420c2320a0e3f03d44a071d71d6b338339561a3c07c4a23a0f2be7ed2966ca92",
     "36535370a6d9676ecee95aa7b011bd3eb3877fc6b572ac359c23825eedf274ec",
@@ -268,20 +258,39 @@ def _is_wrapper(options: Any) -> bool:
         RENAMED)
 
 
-def wants(config: Dict[str, Any]) -> list:
+def hooks_in(objects: Sequence[str]) -> str:
+    """Pushraker's macros among Klipper's objects, by either name; ""."""
+    have = set(objects)
+    return next((o for o in MACRO_OBJECTS if o in have), "")
+
+
+def _calls(cancel: bool, text: str, config: Dict[str, Any],
+           new: bool) -> bool:
+    """Whether a macro's text runs the hook: by its name, or by one from
+    before version 8 where Klipper still has those and they stay (new: this
+    version's macros are in, or about to be)."""
+    if RX_CALLS[cancel].search(text):
+        return True
+    m = None if new else RX_OLD_CALLS[cancel].search(text)
+    return bool(m) and any(k.lower() == "gcode_macro " + m.group(1).lower()
+                           for k in config)
+
+
+def wants(config: Dict[str, Any], new: bool = False) -> list:
     """The wrappers a printer should have, by the configuration Klipper
     runs (configfile's "config": every section as written): one for each
     command in WRAPPED the printer has a macro of its own for, unless that
-    macro runs the hook itself already. In WRAPPED's order."""
+    macro runs the hook itself already (new: see _calls). In WRAPPED's
+    order."""
     names = _macro_names(config)
     theirs = [n for n in names
               if not _is_wrapper(config.get("gcode_macro " + n))]
     out = []
     for i, command in enumerate(WRAPPED):
         own = [n for n in theirs if n.upper() == command]
-        if not own or any(RX_CALLS[i > 1].search(str(
-                (config.get("gcode_macro " + n) or {}).get("gcode") or ""))
-                for n in own):
+        if not own or any(_calls(i > 1, str(
+                (config.get("gcode_macro " + n) or {}).get("gcode") or ""),
+                config, new) for n in own):
             continue
         # The same name in other case: the one Klipper has now where
         # that's still free, so nothing changes without a reason
@@ -293,8 +302,8 @@ def wants(config: Dict[str, Any]) -> list:
     return out
 
 
-def uncovered(config: Dict[str, Any], wraps: Sequence[Sequence[str]]
-              ) -> list:
+def uncovered(config: Dict[str, Any], wraps: Sequence[Sequence[str]],
+              new: bool = False) -> list:
     """What still has no hook once `wraps` are in: "end" when the printer
     has no PRINT_END or END_PRINT macro at all and nothing else of its own
     runs the hook (the slicer's end G-code does the parking then: only its
@@ -304,7 +313,7 @@ def uncovered(config: Dict[str, Any], wraps: Sequence[Sequence[str]]
               if k.lower().startswith("gcode_macro ")
               and not RX_OWN_MACRO.match(k) and not _is_wrapper(v)]
     if any(c != "CANCEL_PRINT" for _, c in wraps) or \
-            any(RX_CALLS[0].search(t) for t in theirs):
+            any(_calls(False, t, config, new) for t in theirs):
         return []
     return ["end"]
 
@@ -384,7 +393,7 @@ def macro_version(text: Optional[str]) -> int:
 
 
 def running_version(have: Optional[Dict[str, Any]]) -> Optional[int]:
-    """The version of the macros Klipper runs, by _NTFY_HOOKS' status: 0
+    """The version of the macros Klipper runs, by MACRO_OBJECTS' status: 0
     for one from before version 3, None when Klipper has none."""
     if not have:
         return None
@@ -395,15 +404,21 @@ def running_version(have: Optional[Dict[str, Any]]) -> Optional[int]:
 
 
 async def running(client: Any) -> Optional[int]:
+    return running_version(await _hooks(client))
+
+
+async def _hooks(client: Any) -> Dict[str, Any]:
+    """The macros' own variables, as Klipper has them ({}: none)."""
     res = await client.call("printer.objects.query",
-                            {"objects": {MACRO_OBJECT: None}})
-    return running_version(((res or {}).get("status") or {}).get(
-        MACRO_OBJECT))
+                            {"objects": dict.fromkeys(MACRO_OBJECTS)})
+    st = (res or {}).get("status") or {}
+    return next((st[o] for o in MACRO_OBJECTS if st.get(o)), {})
 
 
 # Klipper's words for a configuration it can't start with name the macro,
 # or the file
-RX_BLAMES = re.compile(r"pushraker\.cf|\b_PUSHRAKER_|\b_NTFY_|_NTFY\b", re.I)
+RX_BLAMES = re.compile(
+    r"pushraker\.cf|\b_PUSHRAKER_|_PUSHRAKER\b|\b_NTFY_|_NTFY\b", re.I)
 
 
 def blamed(info: Optional[Dict[str, Any]]) -> str:
@@ -484,13 +499,18 @@ async def _write_cfg(client: Any, text: str, was: str) -> None:
                         copy=True)
 
 
-# What an owner's own macros call for the picture (the names from before
-# version 3 too)
-RX_CALLS = (re.compile(r"^[ \t]*(_PUSHRAKER_PRINT_END|_PRINT_END_NTFY)\b",
-                       re.I | re.M),
-            re.compile(r"^[ \t]*(_PUSHRAKER_CANCEL_PRINT|_CANCEL_PRINT_NTFY)\b",
-                       re.I | re.M))
-RX_OWN_MACRO = re.compile(r"gcode_macro (_pushraker_|_ntfy_|\w+_ntfy$)", re.I)
+# What an owner's own macros call for the picture: at a print's end, at a
+# cancel
+RX_CALLS = (
+    re.compile(r"^[ \t]*(_PUSHRAKER_PRINT_END|_PRINT_END_PUSHRAKER)\b",
+               re.I | re.M),
+    re.compile(r"^[ \t]*(_PUSHRAKER_CANCEL_PRINT|_CANCEL_PRINT_PUSHRAKER)\b",
+               re.I | re.M))
+# ...by the names before version 8 (_calls)
+RX_OLD_CALLS = (re.compile(r"^[ \t]*(_PRINT_END_NTFY)\b", re.I | re.M),
+                re.compile(r"^[ \t]*(_CANCEL_PRINT_NTFY)\b", re.I | re.M))
+RX_OWN_MACRO = re.compile(
+    r"gcode_macro (_pushraker_|\w+_pushraker$|_ntfy_|\w+_ntfy$)", re.I)
 
 
 async def status(client: Any, objects: Sequence[str] = (),
@@ -526,7 +546,7 @@ async def status(client: Any, objects: Sequence[str] = (),
     # since: Klipper still has those, and they're not another copy
     removed = bool(getattr(client, "macros_removed", False))
     elsewhere = not own_only and not removed \
-        and MACRO_OBJECT in set(objs) \
+        and bool(hooks_in(objs)) \
         and not (theirs is not None and included) \
         and not (stub and loads
                  and await _not_restarted(client, left, objs))
@@ -534,17 +554,15 @@ async def status(client: Any, objects: Sequence[str] = (),
     # 2, pushraker 0.4.6 and newer: they have via_console); older ones
     # only reach a pushraker installed on the printer
     console, running = True, None
-    if MACRO_OBJECT in set(objs):
+    if hooks_in(objs):
         try:
-            res = await client.call("printer.objects.query",
-                                    {"objects": {MACRO_OBJECT: None}})
-            have = ((res or {}).get("status") or {}).get(MACRO_OBJECT) or {}
+            have = await _hooks(client)
             console = "via_console" in have
             running = running_version(have)
         except Exception:
             pass
     # In a file Klipper has skipped: Replace writes the include that works
-    old_include = included and MACRO_OBJECT not in set(objs) and any(
+    old_include = included and not hooks_in(objs) and any(
         line.strip().startswith(_wrong(client))
         for line in (cfg or "").splitlines())
     current = theirs is not None and _body(theirs) == _body(ours)
@@ -568,7 +586,7 @@ async def status(client: Any, objects: Sequence[str] = (),
             "printer_cfg": cfg is not None,
             "elsewhere": elsewhere,
         # Klipper has them now (not only the file: a restart since)
-        "loaded": MACRO_OBJECT in set(objs),
+        "loaded": bool(hooks_in(objs)),
         # The version it has (0: from before 3, which don't say), None:
         # not known. Lower than the file's until Klipper restarts
         "running": running,
@@ -622,11 +640,12 @@ def _wrap_last(cfg: str, include: str = WRAP_INCLUDE) -> str:
 
 async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
                     only: Optional[Sequence[Sequence[str]]] = None,
-                    must: bool = False) -> Optional[list]:
+                    must: bool = False, new: bool = False
+                    ) -> Optional[list]:
     """The wrappers' file and its include brought to what the printer's
     configuration (klipper_config) asks for; `only`: to exactly these
-    pairs. `must`: only the file, on a full disk too (heal). Returns the
-    pairs in the file afterwards; None when the file is
+    pairs. `must`: only the file, on a full disk too (heal). `new`: see
+    _calls. Returns the pairs in the file afterwards; None when the file is
     left alone (its owner changed it). Nothing is written that is there
     already. In effect when Klipper restarts."""
     theirs = await _file_there(client, WRAP_FILE)
@@ -634,7 +653,7 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
     if have is None:
         return None
     want = list(only) if only is not None else \
-        have if config is None else wants(config)
+        have if config is None else wants(config, new)
     text = wrap_text(want)
     if (theirs is not None or want) and (
             theirs is None or _wrap_body(theirs) != _wrap_body(text)
@@ -763,11 +782,12 @@ async def page_status(client: Any, objects: Sequence[str] = (),
         if out["file"] and out["included"]:
             out["called"] = None
         return out
-    want = wants(config) if out["wraps"] is not None else []
+    want = wants(config, True) if out["wraps"] is not None else []
     out["wrap_wanted"] = [c for _, c in want]
     if out["file"] and out["included"]:
         # (wrappers their owner changed: theirs to know)
-        out["missing"] = uncovered(config, want) \
+        new = out["current"]
+        out["missing"] = uncovered(config, wants(config, new), new) \
             if out["wraps"] is not None else []
         out["called"] = not out["missing"]
     return out
@@ -813,10 +833,10 @@ async def install(client: Any, objects: Sequence[str] = (),
     # on (wrappers); with Klipper not answering, or printing, they follow
     # when it is next ready (component._wraps_follow)
     config = await klipper_config(client)
-    want = await wrap_sync(client, config)
+    want = await wrap_sync(client, config, new=True)
     out = await status(client, objects, model, own_only)
     if config is not None:
-        out["missing"] = uncovered(config, want or [])
+        out["missing"] = uncovered(config, want or [], True)
     return out
 
 

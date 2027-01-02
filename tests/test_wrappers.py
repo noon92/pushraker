@@ -40,7 +40,9 @@ sys.path.insert(0, HERE)
 import parts  # noqa: E402
 
 import test_macros as tm  # noqa: E402
-from test_macros import MACRO, NEW, check, macro  # noqa: E402
+from test_macros import MACRO, NEW, RELEASES, check, macro  # noqa: E402
+
+OLD = RELEASES["v0.5.0b4"]
 from pushraker import extensions, macros  # noqa: E402
 
 RX_INCLUDE = re.compile(r"^\[include ([^\]]+)\]\s*$")
@@ -177,7 +179,7 @@ END = macro("PRINT_END", "RESPOND MSG=\"end [{rawparams|replace('\"', \"'\")}] "
 CANCEL = macro("CANCEL_PRINT", "RESPOND MSG=\"cancel [{rawparams}]\"",
                "%s", "PARK", "HEATERS_OFF", "BASE_CANCEL_PRINT").replace(
     "gcode:", "rename_existing: BASE_CANCEL_PRINT\ngcode:")
-HOOKS_ON = "_NTFY_HOOKS_SET COMPLETE=2 CANCELLED=2 FAULT=2"
+HOOKS_ON = "_PUSHRAKER_HOOKS_SET COMPLETE=2 CANCELLED=2 FAULT=2"
 
 
 def wraps(*pairs):
@@ -189,7 +191,7 @@ BOTH = wraps(("print_end", "PRINT_END"), ("cancel_print", "CANCEL_PRINT"))
 
 def on(*texts, **kw):
     k = Klippy(*texts, **kw)
-    if "_NTFY_HOOKS_SET" in k.bodies:
+    if "_PUSHRAKER_HOOKS_SET" in k.bodies:
         k.run(HOOKS_ON)
     k.lines, k.ran = [], []
     return k
@@ -347,13 +349,20 @@ def run_wants():
         macro("print_end", "PARK"), NEW) == [("PRINT_END", "PRINT_END")])
     check("no such macro (Klipper's own CANCEL_PRINT only): none",
           wanted(NEW, macro("START_PRINT", "G28")) == [])
-    check("a macro that runs the hook itself (by hand, or the U1's "
-          "firmware by the older name): none for it", wanted(
+    check("a macro that runs the hook itself, by either of its names: none "
+          "for it", wanted(
               macro("PRINT_END", "  _PUSHRAKER_PRINT_END", "PARK"),
-              macro("CANCEL_PRINT", "_CANCEL_PRINT_NTFY", "PARK").replace(
+              macro("CANCEL_PRINT", "_CANCEL_PRINT_PUSHRAKER",
+                    "PARK").replace(
                   "gcode:", "rename_existing: CANCEL_PRINT_BASE\ngcode:"),
               NEW)
           == [])
+    by_old = macro("PRINT_END", "_PRINT_END_NTFY", "PARK")
+    check("...by a name from before version 8: none while the printer "
+          "keeps those macros; one once it has, or is getting, these",
+          macros.wants(cfg(by_old, OLD)) == []
+          and macros.wants(cfg(by_old, OLD), True)
+          == macros.wants(cfg(by_old, NEW)) == [("print_end", "PRINT_END")])
     check("...the end's hook in CANCEL_PRINT doesn't count for it",
           wanted(macro("CANCEL_PRINT", "_PUSHRAKER_PRINT_END").replace(
               "gcode:", "rename_existing: CANCEL_PRINT_BASE\ngcode:"), NEW)
@@ -373,7 +382,9 @@ def run_wants():
           un(cfg(NEW, CANCEL % ""), [("cancel_print", "CANCEL_PRINT")])
           == ["end"] and un(cfg(NEW), []) == ["end"]
           and un(cfg(NEW, END), [("print_end", "PRINT_END")]) == []
-          and un(cfg(NEW, macro("PRINT_END", "_PRINT_END_NTFY")), []) == []
+          and un(cfg(OLD, macro("MY_END", "_PRINT_END_NTFY")), []) == []
+          and un(cfg(OLD, macro("MY_END", "_PRINT_END_NTFY")), [], True)
+          == un(cfg(NEW, macro("MY_END", "_PRINT_END_NTFY")), []) == ["end"]
           and un(cfg(NEW, macro("MY_END", "_PUSHRAKER_PRINT_END")), [])
           == [])
 
@@ -617,6 +628,59 @@ async def run_install():
     await macros.remove(p)
     check("...Remove macros takes it out all the same",
           macros.wrapped_in(p.files["pushraker_wrap.conf"].decode()) == [])
+
+
+async def run_renamed():
+    print("Macros from before version 8, and a PRINT_END that calls them")
+    own = macro("PRINT_END", "_PRINT_END_NTFY", "PARK", "HEATERS_OFF") + (
+        CANCEL % "_CANCEL_PRINT_NTFY")
+    for release, text in RELEASES.items():
+        p = Printer(**{
+            "printer.cfg": macros.INCLUDE + "\n" + PRINTER_CFG,
+            "macros.cfg": own, "pushraker.cfg": text})
+        st = await macros.page_status(p)
+        check(f"{release}: known as Pushraker's, loaded, and called",
+              st["loaded"] and st["included"] and not st["elsewhere"]
+              and st["compare"] == "older" and st["outdated"]
+              and st["missing"] == [], st)
+        check("...a second copy is never added beside one that came with "
+              "the printer", (await macros.status(Printer(**{
+                  "printer.cfg": text + own})))["elsewhere"])
+        await macros.install(p)
+        files = dict(p.files)
+        check("...until Klipper restarts it goes on as before",
+              macros.hooks_in([MACRO + n for n in p.klipper.bodies])
+              == macros.OLD_MACRO_OBJECT
+              and (await macros.running(p) or 0) < 8)
+        await p.call("printer.restart")
+        end, cancel = p.ends(), p.ends("CANCEL_PRINT")
+        check("...then the picture at the end and at a cancel is taken by "
+              "the wrappers, once, and the printer's macro runs on past "
+              "the name that is gone",
+              not p.error and await macros.running(p) == 8
+              and end == ["pushraker_hook complete",
+                          'Unknown command:"_PRINT_END_NTFY"']
+              and cancel[0] == "pushraker_hook cancelled"
+              and sum("pushraker_hook" in x for x in cancel) == 1
+              and "HEATERS_OFF" in p.klipper.ran, (p.error, end, cancel))
+        await macros.wrap_sync(p, await macros.klipper_config(p), new=True)
+        check("...nothing changes after that", p.files == files)
+        await macros.remove(p)
+        await p.call("printer.restart")
+        check("...Remove macros leaves no name of theirs with NTFY in it",
+              not p.error and not [n for n in p.klipper.bodies
+                                   if "NTFY" in n.upper()],
+              list(p.klipper.bodies))
+        # ...and straight from the older ones
+        p = Printer(**{
+            "printer.cfg": macros.INCLUDE + "\n" + PRINTER_CFG,
+            "macros.cfg": own, "pushraker.cfg": text})
+        await macros.remove(p)
+        await p.call("printer.restart")
+        check("...the same straight from that release's",
+              not p.error and not [n for n in p.klipper.bodies
+                                   if "NTFY" in n.upper()],
+              list(p.klipper.bodies))
 
 
 async def run_follow():
@@ -1299,6 +1363,7 @@ if __name__ == "__main__":
     run_refused()
     run_wants()
     asyncio.run(run_install())
+    asyncio.run(run_renamed())
     asyncio.run(run_follow())
     asyncio.run(run_unsteady())
     asyncio.run(run_plain())

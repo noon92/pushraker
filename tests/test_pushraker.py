@@ -211,7 +211,7 @@ class Klippy:
         return {k: copy.deepcopy(STATE.get(k, {})) for k in objs}
 
     async def get_object_list(self, default=None):
-        return list(STATE) + ["gcode_macro _NTFY_HOOKS"]
+        return list(STATE) + ["gcode_macro _PUSHRAKER_HOOKS"]
 
     async def run_gcode(self, script, default=None):
         GCODE.append(script)
@@ -3751,7 +3751,7 @@ async def test_file_mode():
                                                             c.snapshot_url))
     await asyncio.sleep(0.05)       # (told behind the save, not in it)
     check("...the Klipper hooks are told what to do",
-          any("MACRO=_NTFY_HOOKS VARIABLE=complete VALUE=2" in g for g in GCODE)
+          any("MACRO=_PUSHRAKER_HOOKS VARIABLE=complete VALUE=2" in g for g in GCODE)
           and any("VARIABLE=fault VALUE=2" in g for g in GCODE), GCODE)
     conf = open(os.path.join(WORK, "data", "config", "pushraker.conf")).read()
     check("...pushraker.conf written as INI",
@@ -3764,31 +3764,36 @@ async def test_file_mode():
     await asyncio.sleep(0.05)
     check("the hooks are set again after a Klipper restart",
           any("VARIABLE=complete VALUE=2" in g for g in GCODE), GCODE)
-    # With _NTFY_HOOKS_SET in Klipper: one line, only for the values
+    # With _PUSHRAKER_HOOKS_SET in Klipper: one line, only for the values
     # Klipper doesn't have already
     real_list = Klippy.get_object_list
 
     async def with_set(self, default=None):
-        return await real_list(self) + ["gcode_macro _NTFY_HOOKS_SET"]
+        return await real_list(self) + ["gcode_macro _PUSHRAKER_HOOKS_SET"]
     Klippy.get_object_list = with_set
     have = dict(c.hook_values)
-    STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=0)
+    STATE["gcode_macro _PUSHRAKER_HOOKS"] = dict(have, complete=0)
     GCODE.clear()
     c.hook_values = {}
     await c._push_hooks()
-    check("...in one _NTFY_HOOKS_SET line, only what Klipper doesn't have",
-          GCODE == ["_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
-
-    async def with_both(self, default=None):
-        return await with_set(self) + ["gcode_macro _PUSHRAKER_HOOKS_SET"]
-    Klippy.get_object_list = with_both
-    GCODE.clear()
-    c.hook_values = {}
-    await c._push_hooks()
-    check("...by its new name where the macros have it",
+    check("...in one _PUSHRAKER_HOOKS_SET line, only what Klipper doesn't have",
           GCODE == ["_PUSHRAKER_HOOKS_SET COMPLETE=2"], GCODE)
+
+    # Macros from before version 8, by their names
+    async def older(self, default=None):
+        return [o.replace("_PUSHRAKER_HOOKS", "_NTFY_HOOKS")
+                for o in await with_set(self)]
+    Klippy.get_object_list = older
+    STATE["gcode_macro _NTFY_HOOKS"] = STATE.pop(
+        "gcode_macro _PUSHRAKER_HOOKS")
+    GCODE.clear()
+    c.hook_values = {}
+    await c._push_hooks()
+    check("...older macros by their older name",
+          GCODE == ["_NTFY_HOOKS_SET COMPLETE=2"], GCODE)
+    del STATE["gcode_macro _NTFY_HOOKS"]
     Klippy.get_object_list = with_set
-    STATE["gcode_macro _NTFY_HOOKS"] = have
+    STATE["gcode_macro _PUSHRAKER_HOOKS"] = have
     GCODE.clear()
     c.hook_values = {}
     await c._push_hooks()
@@ -3818,7 +3823,7 @@ async def test_file_mode():
     async def others():
         return ["pushraker-3fa9c1"]
     c._other_pushrakers = others
-    STATE["gcode_macro _NTFY_HOOKS"] = dict(have, complete=2, cancelled=2,
+    STATE["gcode_macro _PUSHRAKER_HOOKS"] = dict(have, complete=2, cancelled=2,
                                             via_console=0)
     mine = pn.cfgmod.hook_values(c.settings, c.env)
     GCODE.clear()
@@ -3829,9 +3834,9 @@ async def test_file_mode():
           and "CANCELLED=" not in GCODE[0] and "COMPLETE=" not in GCODE[0],
           (GCODE, mine))
     del c._other_pushrakers
-    STATE["gcode_macro _NTFY_HOOKS"] = have
+    STATE["gcode_macro _PUSHRAKER_HOOKS"] = have
     Klippy.get_object_list = real_list
-    del STATE["gcode_macro _NTFY_HOOKS"]
+    del STATE["gcode_macro _PUSHRAKER_HOOKS"]
     # A hand edit: picked up by the watcher
     conf_path = os.path.join(WORK, "data", "config", "pushraker.conf")
 

@@ -67,7 +67,7 @@ gcode:
     M84
     M118 USER_PRINT_END done
 """
-ON = "_NTFY_HOOKS_SET COMPLETE=2 CANCELLED=2 FAULT=2\n"
+ON = "_PUSHRAKER_HOOKS_SET COMPLETE=2 CANCELLED=2 FAULT=2\n"
 START = "G28\nM104 S200\nM140 S60\nG1 Z10 F600\n_TEST_STATE STATE=printing\n"
 
 
@@ -407,7 +407,7 @@ gcode:
               "SECTION gcode_macro PRINT_END rename=-",
               "SECTION gcode_macro _PUSHRAKER_SEND rename=-",
               "SECTION gcode_macro _PUSHRAKER_PRINT_END rename=-",
-              "SECTION gcode_macro _PRINT_END_NTFY rename=-",
+              "SECTION gcode_macro _PRINT_END_PUSHRAKER rename=-",
               "SECTION gcode_macro print_end "
               "rename=_PUSHRAKER_WRAPPED_PRINT_END"], got)
 

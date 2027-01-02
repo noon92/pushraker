@@ -118,7 +118,7 @@ tests/                    test_pushraker.py (the component against a
 
 For a picture before the print head parks, something has to run at the start of the printer's print-end and cancel macros. `harnesses/moonraker/pushraker.cfg` has the hooks (`_PUSHRAKER_PRINT_END`, `_PUSHRAKER_CANCEL_PRINT`: lift, then a console line every Pushraker reads). Three ways get them run, and a port uses the first that applies:
 
-1. **The firmware's own macros call them** (the Snapmaker U1's extended firmware, by the older names). `macros.status` says `elsewhere`; Pushraker adds and changes nothing.
+1. **The firmware's own macros call them** (the Snapmaker U1's extended firmware, which runs every macro whose name begins with `_PRINT_END_` or `_CANCEL_PRINT_`: `_PRINT_END_PUSHRAKER`, `_CANCEL_PRINT_PUSHRAKER`). `macros.status` says `elsewhere`; Pushraker adds and changes nothing.
 2. **A firmware mechanism made for it** (Zmod's `_NOTIFY`, Kiln OS's plugin file, the Bespok3d package's Klipper module): `install/plugin/`, `install/bespok3d/`.
 3. **The wrappers**, everywhere else (`src/pushraker/macros.py`: `wants`, `wrap_text`, `wrap_sync`, `heal`). Add macros writes a second file, `pushraker_wrap.conf`, with one section for each of `PRINT_END`, `END_PRINT` and `CANCEL_PRINT` (`macros.WRAPPED`) that the printer has a macro of its own for:
 
