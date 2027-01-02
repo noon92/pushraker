@@ -409,11 +409,12 @@ async def running(client: Any) -> Optional[int]:
 
 async def _hooks(client: Any) -> Dict[str, Any]:
     """The macros' own variables, as Klipper has them ({}: none). The
-    older copy's when it has two (they aren't up to date then)."""
+    newest copy's when it has two: an older one beside Pushraker's own (a
+    firmware's) stays, and is no reason to wait for an update."""
     res = await client.call("printer.objects.query",
                             {"objects": dict.fromkeys(MACRO_OBJECTS)})
     st = (res or {}).get("status") or {}
-    return min((st[o] for o in MACRO_OBJECTS if st.get(o)),
+    return max((st[o] for o in MACRO_OBJECTS if st.get(o)),
                key=lambda have: running_version(have) or 0, default={})
 
 

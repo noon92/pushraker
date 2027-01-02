@@ -3845,6 +3845,15 @@ async def test_file_mode():
           and "CANCELLED=" not in GCODE[0] and "COMPLETE=" not in GCODE[0],
           (GCODE, mine))
     del c._other_pushrakers
+    # ...which is gone again: its values come down
+    low = next(k for k in ("complete", "cancelled", "fault", "lift_mm")
+               if int(mine.get(k) or 0) < 3)
+    STATE["gcode_macro _PUSHRAKER_HOOKS"] = dict(have, **{low: 3})
+    GCODE.clear()
+    await c._push_hooks()
+    check("...and brought down once the other one is gone",
+          len(GCODE) == 1 and f"{low.upper()}={mine[low]}" in GCODE[0],
+          (GCODE, mine))
     STATE["gcode_macro _PUSHRAKER_HOOKS"] = have
     Klippy.get_object_list = real_list
     del STATE["gcode_macro _PUSHRAKER_HOOKS"]

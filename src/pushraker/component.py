@@ -4410,7 +4410,9 @@ class PushNotifications:
             for obj in loaded:
                 await self._set_hooks(kapis, objs, obj, dict(values),
                                       bool(others))
-            self.hook_values = values
+            # (raised for another Pushraker: looked at again next time, so
+            # that they come down once it's gone)
+            self.hook_values = {} if others else values
         except Exception as e:
             logging.warning("[pushraker] print hooks not set: %s",
                             i18n.in_english(e))

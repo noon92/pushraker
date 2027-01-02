@@ -650,7 +650,7 @@ async def run_renamed():
               "the printer", (await macros.status(Printer(**{
                   "printer.cfg": text + own})))["elsewhere"])
         # (these beside them, a firmware's: whichever Klipper read last,
-        # one picture, and they count as the older ones)
+        # one picture, and these count)
         for texts in ((NEW, text), (text, NEW)):
             two = Printer(**{"printer.cfg": "".join(texts) + FIRMWARE.split(
                 "\n[gcode_macro CANCEL_PRINT]")[0]})
@@ -661,10 +661,10 @@ async def run_renamed():
                     k.run("SET_GCODE_VARIABLE MACRO=" + o.split()[1]
                           + f" VARIABLE={v} VALUE=2")
             got = two.ends()
-            check("...beside these: the end is reported, older ones count",
+            check("...beside these: the end is reported, the newest counts",
                   set(got) == {"pushraker_hook complete"}
                   and "HEATERS_OFF" in k.ran
-                  and await macros.running(two) < 8, (got, k.ran))
+                  and await macros.running(two) == 8, (got, k.ran))
         await macros.install(p)
         files = dict(p.files)
         check("...until Klipper restarts it goes on as before",
@@ -700,6 +700,50 @@ async def run_renamed():
               not p.error and not [n for n in p.klipper.bodies
                                    if "NTFY" in n.upper()],
               list(p.klipper.bodies))
+
+
+async def run_two_copies():
+    print("An older copy of the firmware's, beside Pushraker's own")
+    import test_review_core as rc
+    text = RELEASES["v0.5.0b4"]
+    p = Printer(**{
+        "printer.cfg": text + macros.INCLUDE + "\n" + PRINTER_CFG,
+        "macros.cfg": OWN, "pushraker.cfg": text})
+    server, c, _log = rc.mk(["pushraker_error"])
+    server.client = p
+    c._on_printer = False
+    notes, restarts, said = {}, [], []
+
+    async def note(**kw):
+        notes.update(kw)
+
+    async def noted(key):
+        return notes.get(key)
+
+    async def told(was, now, ok, later=False):
+        said.append((now, later))
+
+    async def yes(client, cool=None):
+        return True
+    c._macros_note, c._macros_noted, c.macros_update = note, noted, told
+    real, lost = macros.restart, macros.nothing_to_lose
+
+    async def restart(client, printer):
+        restarts.append(1)
+        return await real(client, printer)
+    macros.restart, macros.nothing_to_lose = restart, yes
+    try:
+        await c._macros_replace(p, await macros.status(p))
+    finally:
+        macros.restart, macros.nothing_to_lose = real, lost
+        c._closed = True
+    loaded = [o for o in macros.MACRO_OBJECTS
+              if o in [MACRO + n for n in p.klipper.bodies]]
+    check("updated with one restart, and done: nothing is waited for or "
+          "kept, with both copies in Klipper",
+          len(loaded) == 2 and not p.error and len(restarts) == 1
+          and notes.get("kept") is None and said == [(8, False)],
+          (loaded, p.error, restarts, notes.get("kept") is None, said))
 
 
 async def run_follow():
@@ -1383,6 +1427,7 @@ if __name__ == "__main__":
     run_wants()
     asyncio.run(run_install())
     asyncio.run(run_renamed())
+    asyncio.run(run_two_copies())
     asyncio.run(run_follow())
     asyncio.run(run_unsteady())
     asyncio.run(run_plain())
